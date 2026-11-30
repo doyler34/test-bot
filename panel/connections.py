@@ -40,6 +40,25 @@ VOTE_START = re.compile(r"VOTING SYSTEM - Player '(.*)' \(with player id = \d+\)
 GAME_OVER = "SCR_BaseGameMode::OnGameStateChanged = POSTGAME"
 VOTE_END = re.compile(r"VOTING SYSTEM - Vote to kick player '(.*)' \(with player id = \d+\) (failed|succeeded)")
 PENDING_SECONDS = 600
+# Requests the server turned down that the normal game never sends: the arsenal checks and squad leader checks.
+# Selling an item the arsenal doesn't refund is left out, since modded items cause it on their own.
+REFUSED = re.compile(r"\.(?:RpcAsk|RPC_Ask)\w+: Player (.*?) \(playerID = \d+ \| UUID = ([0-9a-fA-F-]{36})\) "
+                     r"tried to (.*)")
+REFUSED_WHAT = (("buy an item to a storage container which belongs to a different character",
+                 "buying into another player's kit"),
+                ("buy an item to a storage container which is over", "buying into a container too far away"),
+                ("buy an item from the arsenal which is over", "buying from an arsenal too far away"),
+                ("buy an item which is not avialable", "buying an item that arsenal doesn't have"),
+                ("sell an item which is in the inventory of a different character", "selling another player's item"),
+                ("sell an item which is over", "selling an item too far away"),
+                ("sell an item in the arsenal which", "selling to an arsenal too far away"),
+                ("remove group", "deleting a squad they don't lead"),
+                ("while not being", "changing a squad they don't lead"))
+ADMIN_SIGN_IN = re.compile(r"NETWORK\s*(?:\(W\))?\s*: Player '(.*)' (signed in|FAILED to sign in) as server admin\.")
+EDITOR = re.compile(r"INFO: Editor (EDIT|ADMIN): Player (.*?) \(playerID = \d+ \| UUID = ([0-9a-fA-F-]{36})\) "
+                    r"opened the editor")
+RCON_DENIED = re.compile(r"\[RCON\] (\d{1,3}(?:\.\d{1,3}){3}):\d+ Authorization DENIED")
+RCON_OK = re.compile(r"\[RCON\] (\d{1,3}(?:\.\d{1,3}){3}):\d+ Authorized as Client")
 
 
 def folder_start(folder: Path) -> float | None:
@@ -138,6 +157,17 @@ class LogReader:
             return {"kind": "leave", "at": at, "text": f"{match[1]} disconnected", "ip": "", "name": match[1]}
         elif " KILL " in line and (match := KILL.fullmatch(line.rstrip())):
             return kill_event(match[2], match[3], at)
+        elif "tried to" in line and (match := REFUSED.search(line)):
+            what = next((label for start, label in REFUSED_WHAT if match[3].startswith(start) or start in match[3]), None)
+            if not what:
+                return None
+            return {"kind": "refused", "at": at, "name": match[1], "identity": match[2].lower(), "what": what}
+        elif "server admin" in line and (match := ADMIN_SIGN_IN.search(line)):
+            return {"kind": "admin", "at": at, "name": match[1], "ok": match[2] == "signed in"}
+        elif "opened the editor" in line and (match := EDITOR.search(line)):
+            return {"kind": "editor", "at": at, "mode": match[1], "name": match[2], "identity": match[3].lower()}
+        elif "[RCON]" in line and (match := RCON_DENIED.search(line) or RCON_OK.search(line)):
+            return {"kind": "rcon", "at": at, "ip": match[1], "ok": "Authorized as" in line}
         elif VM_ERROR.search(line):
             state["vm"] = at
         elif match := SCRIPT_ERROR.search(line):
@@ -179,7 +209,8 @@ def kill_event(relation, body, at):
              "distance": metres,
              "damage": damage_type(body), "zone": zone[1] if zone else None,
              "victim_at": (float(where[1]), float(where[2])) if where else None,
-             "killer": None, "killer_name": None, "killer_at": None, "by_ai": False}
+             "killer": None, "killer_name": None, "killer_at": None, "by_ai": False,
+             "floating": "No surface found" in body}
     if len(parts) == 1:
         event.update(kind="kill", text=f"{victim[1]} killed themselves", killer=event["victim"], killer_name=victim[1])
         return event

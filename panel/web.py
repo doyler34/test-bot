@@ -1161,6 +1161,9 @@ ALERT_GROUPS = (("all", "All", ()), ("teamkills", "Teamkills", ("Mass teamkill",
                 ("loadouts", "Loadouts", ("Stacked loadout",)),
                 ("exploits", "Exploits", ("XP farming", "Supply jump", "Supply transfer", "Base griefing",
                                           "Vehicle griefing", "Teleport", "Under the map")),
+                ("cheats", "Cheats", ("Refused requests", "Floating killer")),
+                ("admin", "Admin abuse", ("Admin password guessing", "Admin sign-in", "Game Master opened",
+                                          "RCON login")),
                 ("evasion", "Ban evasion", ("Ban evasion", "Warned player banned")),
                 ("actions", "Kicks and bans", ("Auto-kicked", "Auto-banned")))
 ALERTS_SHOWN = 300

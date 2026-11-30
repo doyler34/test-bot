@@ -138,6 +138,33 @@
       <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
         <input name="evasion_ping_role" value="{{ doc.evasion_ping_role }}" maxlength="100" placeholder="Admin"></label>
     </div>
+    <h3>Refused requests</h3>
+    <p class="muted">The server turning down requests the normal game never sends: buying from an arsenal too far away or one that doesn't stock the item, buying into or selling from another player's kit, changing a squad they don't lead. At least this many from one player in a game.</p>
+    <label class="check"><input type="checkbox" name="refused_on" {% if doc.refused_on %}checked{% endif %}> Post refused request alerts</label>
+    <div class="grid">
+      <label>Refused requests <input name="refused_count" type="number" min="1" max="50" value="{{ doc.refused_count }}" inputmode="numeric"></label>
+      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
+        <input name="refused_ping_role" value="{{ doc.refused_ping_role }}" maxlength="100" placeholder="Admin"></label>
+    </div>
+    <p class="muted">Most likely a modded client. Bad lag can cause one or two, so don't ban on a low count alone.</p>
+    <h3>Floating killer</h3>
+    <p class="muted">Gunfire kills where the game logged no ground under the killer. At least this many by one player in a game.</p>
+    <label class="check"><input type="checkbox" name="floating_on" {% if doc.floating_on %}checked{% endif %}> Post floating killer alerts</label>
+    <div class="grid">
+      <label>Kills in the air <input name="floating_kills" type="number" min="1" max="50" value="{{ doc.floating_kills }}" inputmode="numeric"></label>
+      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
+        <input name="floating_ping_role" value="{{ doc.floating_ping_role }}" maxlength="100" placeholder="Admin"></label>
+    </div>
+    <p class="muted">A helicopter door gunner looks the same, so check what they were in.</p>
+    <h3>Admin abuse</h3>
+    <p class="muted">Someone failing the admin password this many times in 10 minutes, someone not on the staff list signing in as admin or opening Game Master, and RCON logins from an address that isn't trusted. Failed RCON logins go on the login attack list.</p>
+    <label class="check"><input type="checkbox" name="admin_on" {% if doc.admin_on %}checked{% endif %}> Post admin abuse alerts</label>
+    <div class="grid">
+      <label>Failed admin sign-ins <input name="admin_fails" type="number" min="2" max="50" value="{{ doc.admin_fails }}" inputmode="numeric"></label>
+      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
+        <input name="admin_ping_role" value="{{ doc.admin_ping_role }}" maxlength="100" placeholder="Admin"></label>
+    </div>
+    <p class="muted">Add your own tools' addresses on the trusted IP list so their RCON logins don't alert.</p>
   </section>
   {% if recent %}
   <section class="card">

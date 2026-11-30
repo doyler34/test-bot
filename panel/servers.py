@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import json
 import logging
 import math
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from .config import PanelConfig, ServerConfig
 from . import alerts as alert_colours, archive, attacks, campaign_save, carried, loadouts, memory, monitor, netcheck
-from . import rotation as rotations, save_checks, save_history
+from . import log_checks, rotation as rotations, save_checks, save_history
 from collections import Counter
 from .alerts import Alerts
 from .connections import LogReader
@@ -161,6 +162,8 @@ class ServerState:
     joined: dict = field(default_factory=dict)
     # A rotation is being loaded: the server is stopping, swapping saves or starting.
     rotating: bool = False
+    # What the single-line log checks have counted and alerted this game.
+    log_seen: dict = field(default_factory=log_checks.new_seen)
 
 
 # How often the Monitor page gets a reading.
@@ -629,6 +632,7 @@ class ServerManager:
             for event in events:
                 if event.get("kind", "identity") == "identity" and event.get("ip") and now() - event["at"] < 300:
                     await self.ban_for_banned_ip(state, event["identity"], event["name"])
+        self.log_alerts(state, events)
         for action in self.check(state, events) + self.mass_teamkills(state, events):
             await self.auto_punish(state, *action)
         if any(e["kind"] == "gameover" and now() - e["at"] < AUTO_FRESH for e in events):
@@ -670,6 +674,24 @@ class ServerManager:
             if tally:
                 actions.append(("mines", key, event.get("killer_label") or key, tally["tk"], settings))
         return actions
+
+    def log_alerts(self, state: ServerState, events):
+        """Refused requests, floating killers, admin sign-ins, the Game Master editor and RCON logins:
+        staff alerts and the live feed. Failed RCON logins go on the login attack list."""
+        if not events:
+            return
+        names = {p["name"]: p["identity"] for p in state.players if p.get("identity")}
+
+        def identities_named(name):
+            return {names[name]} if name in names else {r["identity"] for r in self.db.by_name(name)}
+        networks = [ipaddress.ip_network(r["ip"]) for r in self.db.trusted_ips()]
+        found, attempts = log_checks.run(state.log_seen, events, self.staff_alert_settings(), self.staff_ids(),
+                                         identities_named, lambda ip: self.db.is_trusted(ip, networks), now())
+        if attempts:
+            self.db.add_attempts(attempts)
+        for title, _, text in found:
+            self.db.add_staff_alert(state.config.id, now(), f"{title} on {state.config.name}", text)
+            self.db.add_feed(state.config.id, "sus", text.replace("**", ""))
 
     def sus_settings(self) -> dict:
         """The Sus checks' settings: the defaults, then panel.local.json, then the Sus settings page."""
