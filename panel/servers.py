@@ -180,8 +180,8 @@ ATTACK_WINDOW = 600
 ARCHIVE_DAYS = 180
 KILL_LOG_SECONDS = 12 * 3600
 # After game over the end screen shows for a while, then the game loads a fresh map by itself; a rotation is loaded
-# in between.
-ROTATE_AFTER = 40
+# in between, after the same wait as the postgame reset script's.
+ROTATE_AFTER = 15
 # How long a stopping server gets to write its last save and close.
 STOP_WAIT = 180
 # The postgame reset script restarts the server within a couple of minutes of game over. The rotation is loaded as soon
