@@ -1209,55 +1209,39 @@ class ServerManager:
                 await self._send_ban(state, ban, "ban" if not ban["removed_at"] else "unban")
 
     def rotation_mode(self, state: ServerState) -> str:
-        """How a rotation gets loaded at game over: "panel" stops, swaps and starts the server itself; "script" leaves
-        it to the postgame reset script, which copies rotation-next in; "old" is a reset script without that line,
-        which would delete whatever the panel put in, so nothing is loaded at game over."""
+        """How a rotation gets loaded at game over: "panel" stops, swaps and starts the server itself; "script" waits
+        for the postgame reset script to restart the server first, then does the same."""
         if state.config.service:
             return "panel"
-        return {"ready": "script", "old": "old"}.get(rotations.reset_script(), "panel")
+        return "script" if rotations.reset_script() else "panel"
 
     def restage(self, server_id: str):
-        """Keep rotation-next holding the rotation the reset script should load next, or empty when there's none."""
+        """Keep rotation-next empty. A rotation the reset script copies in as the whole save folder loads without
+        the mission header's control points, so the panel always loads it itself, the way the Load button does."""
         state = self.states[server_id]
-        if not state.config.log_dir or self.rotation_mode(state) != "script":
-            return
-        nxt = self.db.next_rotation(server_id) if self.db.rotation_state(server_id)["enabled"] else None
-        if not nxt:
+        if state.config.log_dir:
             rotations.unstage(state.config.log_dir)
-        elif rotations.staged(state.config.log_dir) != nxt["id"]:
-            rotations.stage(state.config.log_dir, nxt["id"], nxt["folder"], nxt["mission"])
 
     def game_over(self, state: ServerState):
         """A game just ended: load the next rotation once the end screen has shown, if rotations are on."""
         if state.rotating or not self.db.rotation_state(state.config.id)["enabled"]:
             return
-        mode = self.rotation_mode(state)
-        if mode == "old" or not self.db.next_rotation(state.config.id):
+        if not self.db.next_rotation(state.config.id):
             return
         state.rotating = True
         self._tasks.append(asyncio.create_task(
-            self._after_reset(state) if mode == "script" else self._rotate_after_game(state)))
+            self._after_reset(state) if self.rotation_mode(state) == "script" else self._rotate_after_game(state)))
 
     async def _after_reset(self, state: ServerState):
-        """The reset script is restarting the server with rotation-next as its save: once it's back, say which
-        rotation is on, and ready the one after it."""
-        server = state.config.id
+        """The reset script restarts the server on a fresh game at game over. Once that's done, load the next
+        rotation with a stop and start of its own."""
         try:
-            rotation = self.db.rotation(rotations.staged(state.config.log_dir) or 0)
-            if not rotation:
-                return
             await asyncio.sleep(RESET_SETTLE)
-            if await asyncio.to_thread(rotations.loaded, state.config.log_dir, rotation["folder"], rotation["mission"]):
-                self.rotation_done(state, rotation, "game over", "Automatic")
-            else:
-                error = "the reset script didn't put the rotation in"
-                self.db.rotated(server, None, error)
-                self.db.add_staff_alert(server, now(), f"Rotation failed on {state.config.name}",
-                                        f"Couldn't load **{rotation['name']}**: {error}, so this game is a normal "
-                                        "one. Check the rotation line is in the reset script.")
-            self.restage(server)
+            rotation = self.db.next_rotation(state.config.id)
+            if rotation:
+                await self._load_rotation(state, rotation, "game over", "Automatic")
         except Exception:
-            log.exception("after the postgame reset on %s", server)
+            log.exception("after the postgame reset on %s", state.config.id)
         finally:
             state.rotating = False
 

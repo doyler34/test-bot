@@ -2187,17 +2187,11 @@ async def remove_picture(request):
 
 
 ROTATION_NAME = 60
-# What the postgame reset script needs after it deletes the save folder, so it copies the next rotation in.
-ROTATION_SCRIPT_LINE = ('[ -d "$profile_dir/rotation-next" ] && rm -rf -- "$profile_dir/profile/.save" && cp -a'
-                        ' "$profile_dir/rotation-next" "$profile_dir/profile/.save" && chown -R amp:amp'
-                        ' "$profile_dir/profile/.save"')
-
-
 async def restage(request, state):
     try:
         request.app[MANAGER].restage(state.config.id)
     except OSError as exc:
-        flash(request, f"Couldn't ready the next rotation for the reset script: {exc}", "error")
+        flash(request, f"Couldn't clear rotation-next: {exc}", "error")
 
 
 def rotation_folder(request, server_id):
@@ -2217,8 +2211,7 @@ async def rotations_page(request):
                      "next": nxt["id"] if nxt else None, "loading": st.rotating, "has_save": bool(found),
                      "mode": request.app[MANAGER].rotation_mode(st)})
     return render(request, "rotations.html", rows=rows, name_limit=ROTATION_NAME, script=rotation.RESET_SCRIPT,
-                  copy_targets=[(r["state"].config.id, r["state"].config.name) for r in rows],
-                  script_line=ROTATION_SCRIPT_LINE)
+                  copy_targets=[(r["state"].config.id, r["state"].config.name) for r in rows])
 
 
 def rotation_server(request):
