@@ -371,26 +371,18 @@ EXPLOIT_DEFAULTS = {"xp_on": True, "xp_gain": 1000, "xp_ping_role": "",
                     "vehicle_ping_role": "",
                     "ownmines_on": True, "ownmines": 3, "ownmines_ping_role": "",
                     "teleport_on": True, "teleport_km": 4, "teleport_ping_role": "",
-                    "evasion_on": True, "evasion_ping_role": "",
-                    "refused_on": True, "refused_count": 3, "refused_ping_role": "",
-                    "floating_on": True, "floating_kills": 3, "floating_ping_role": "",
-                    "admin_on": True, "admin_fails": 3, "admin_ping_role": ""}
+                    "evasion_on": True, "evasion_ping_role": ""}
 EXPLOIT_LIMITS = (("xp_gain", 100, 100000, "Game XP"), ("supply_gain", 100, 100000, "Supplies"),
                   ("grief_count", 1, 50, "Structures"), ("vehicle_roadkills", 1, 50, "Teammates run over"),
                   ("vehicle_wrecks", 1, 50, "Wrecks at a main base"), ("vehicle_spawns", 2, 100, "Vehicles taken out"),
-                  ("ownmines", 1, 50, "Mines in a base"), ("teleport_km", 1, 15, "Distance"),
-                  ("refused_count", 1, 50, "Refused requests"), ("floating_kills", 1, 50, "Kills in the air"),
-                  ("admin_fails", 2, 50, "Failed admin sign-ins"))
+                  ("ownmines", 1, 50, "Mines in a base"), ("teleport_km", 1, 15, "Distance"))
 # Which part of the page an alert belongs to, by the start of its title, for the role it pings.
 ALERT_ROLES = (("AP mine spam", "mines_ping_role"), ("Stacked loadout", "loadout_ping_role"),
                ("XP farming", "xp_ping_role"), ("Supply jump", "supply_ping_role"),
                ("Supply transfer", "supply_ping_role"), ("Base griefing", "grief_ping_role"),
                ("Vehicle griefing", "vehicle_ping_role"), ("Mines in own base", "ownmines_ping_role"),
                ("Teleport", "teleport_ping_role"), ("Under the map", "teleport_ping_role"),
-               ("Ban evasion", "evasion_ping_role"), ("Refused requests", "refused_ping_role"),
-               ("Floating killer", "floating_ping_role"), ("Admin password guessing", "admin_ping_role"),
-               ("Admin sign-in", "admin_ping_role"), ("Game Master opened", "admin_ping_role"),
-               ("RCON login", "admin_ping_role"))
+               ("Ban evasion", "evasion_ping_role"))
 
 
 def alert_role(settings, title):
@@ -450,7 +442,7 @@ def check_staffalerts(raw):
                loadout_kick=bool(raw.get("loadout_kick")), loadout_ban=bool(raw.get("loadout_ban")),
                loadout_ban_length=length("loadout_ban_length"))
     # Pages saved before the exploit checks existed leave them on with these limits.
-    for kind in ("xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion", "refused", "floating", "admin"):
+    for kind in ("xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion"):
         doc[f"{kind}_on"] = bool(raw.get(f"{kind}_on", True))
         doc[f"{kind}_ping_role"] = str(raw.get(f"{kind}_ping_role", "") or "").strip()[:100]
     for key, low, high, label in EXPLOIT_LIMITS:

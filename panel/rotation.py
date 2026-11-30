@@ -16,14 +16,10 @@ from .save_world import faction, records, split
 
 # A place this far from a spot is still named as near it.
 NEAR = 1500
-# The postgame reset script on the live box: at game over it stops the server and starts it again. If the profile has
-# a rotation-next folder it puts it in as the whole save folder first; the panel keeps that folder empty.
+# The postgame reset script on the live box: at game over it stops the server and starts it again. With the rotation
+# line added it puts the profile's rotation-next folder in as the game's save folder first.
 RESET_SCRIPT = Path("/usr/local/sbin/reforger-postgame-reset.sh")
-# Left in a server's profile while its rotations are on. A reset script with SKIP_LINE leaves that server alone at game
-# over, so the panel's load is its only restart.
-MARKER = "rotations-on"
-SKIP_LINE = ('[ -f "$profile_dir/rotations-on" ] && { log_message "Rotations on: the panel loads the next game"; '
-             'return; }')
+STAGE = "rotation-next"
 
 
 def game_folder(log_dir):
@@ -32,8 +28,8 @@ def game_folder(log_dir):
 
 
 def stage_folder(log_dir):
-    """rotation-next, which the reset script would copy in as the save folder."""
-    return Path(log_dir).parent / "rotation-next"
+    """Where the reset script picks up the next rotation: rotation-next beside the save folder, laid out like it."""
+    return Path(log_dir).parent / STAGE
 
 
 def give_to_game(folder, owner):
@@ -51,26 +47,43 @@ def give_to_game(folder, owner):
 
 
 def reset_script(path=None):
-    """"" with no postgame reset script, "skips" when it leaves servers with rotations on alone, "resets" when it
-    restarts every server at game over."""
+    """"" when there's no postgame reset script, "ready" when it copies rotation-next in, "old" when it doesn't yet."""
+    path = Path(path or RESET_SCRIPT)
     try:
-        text = Path(path or RESET_SCRIPT).read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
-    return "skips" if MARKER in text else "resets"
+    return "ready" if STAGE in text else "old"
 
 
-def mark(log_dir, on):
-    """Leave the rotations-on file in the server's profile, or take it away."""
-    marker = Path(log_dir).parent / MARKER
-    if on:
-        marker.touch()
-    else:
-        marker.unlink(missing_ok=True)
+def staged(log_dir):
+    """The id of the rotation waiting in rotation-next, or None."""
+    try:
+        return int(json.loads((stage_folder(log_dir) / "rotation.json").read_text(encoding="utf-8"))["id"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def stage(log_dir, rotation_id, folder, mission):
+    """Put a rotation in rotation-next, for the reset script to copy in at the next game over."""
+    points = [p for p in Path(folder).iterdir() if p.is_dir() and p.name.startswith("savepoint")]
+    if not points:
+        raise FileNotFoundError(f"The rotation's copy is missing from {folder}.")
+    target = stage_folder(log_dir)
+    unstage(log_dir)
+    shutil.copytree(points[0], target / "game" / mission / "playthrough000" / points[0].name)
+    (target / "rotation.json").write_text(json.dumps({"id": rotation_id}), encoding="utf-8")
+    give_to_game(target, Path(log_dir).parent)
 
 
 def unstage(log_dir):
     shutil.rmtree(stage_folder(log_dir), ignore_errors=True)
+
+
+def loaded(log_dir, folder, mission):
+    """Whether the game's save folder now holds the rotation's save, so the reset script copied it in."""
+    points = [p.name for p in Path(folder).iterdir() if p.is_dir() and p.name.startswith("savepoint")]
+    return bool(points) and (game_folder(log_dir) / mission / "playthrough000" / points[0]).is_dir()
 
 
 def newest_savepoint(log_dir):

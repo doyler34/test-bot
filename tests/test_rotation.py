@@ -1,5 +1,4 @@
 """Rotations: game setups kept as autosaves and loaded one after another at each game over."""
-import asyncio
 import json
 import shutil
 import tempfile
@@ -34,14 +33,6 @@ def put_save(log_dir, number, saved, blob):
     (point / "meta-info.json").write_text(json.dumps({"m_iSavedAtUnix": saved, "m_iStartedUnix": 1}))
     return point
 
-
-
-def setUpModule():
-    """The reset-script waits (kill after 5 s, 3 s before starting) are real time; the tests don't wait them out."""
-    for name in ("KILL_AFTER", "START_PAUSE"):
-        patcher = mock.patch.object(servers, name, 0)
-        patcher.start()
-        unittest.addModuleCleanup(patcher.stop)
 
 class Saves(unittest.TestCase):
     def setUp(self):
@@ -183,20 +174,6 @@ class GameOver(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.manager.load_rotation("one", 999, "boss"), "That rotation isn't on this server.")
         self.assertEqual(self.calls, ["stop", "start"])
 
-    async def test_a_server_hung_on_shutdown_is_killed_like_the_script_does(self):
-        hung = {"pid": 4242}
-
-        async def find():
-            self.state.found_pid = hung["pid"]
-
-        def kill(pid, sig):
-            self.assertEqual(pid, 4242)
-            hung["pid"] = 0
-        with mock.patch.object(self.manager, "find_programs", find), mock.patch.object(servers.os, "kill", kill),                 mock.patch.object(servers, "STOP_WAIT", 3):
-            self.assertEqual(await self.manager.load_rotation("one", self.rid, "boss"), "")
-        self.assertEqual(hung["pid"], 0)
-        self.assertEqual(self.calls, ["stop", "start"])
-
     def test_new_game_starts_on_the_next_rotation(self):
         self.assertIsNone(self.manager.new_game_rotation("one", "boss"))
         shutil.rmtree(rotation.game_folder(self.logs))
@@ -248,7 +225,7 @@ if __name__ == "__main__":
 
 
 class ResetScript(unittest.IsolatedAsyncioTestCase):
-    """The live box's postgame reset script restarts the server at game over; the panel then loads the rotation."""
+    """The live box's postgame reset script restarts the server itself; the panel only readies rotation-next."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -276,57 +253,56 @@ class ResetScript(unittest.IsolatedAsyncioTestCase):
             self.ids.append(self.db.add_rotation("one", name, str(kept), mission, about, "boss"))
         self.db.set_rotation_enabled("one", True)
 
-    def write_script(self, skips=False):
-        self.script.write_text('local save_dir="$profile_dir/.save"\n' + (rotation.SKIP_LINE + "\n" if skips else "")
-                               + 'rm -rf -- "$save_dir"\n')
+    def write_script(self, with_line):
+        self.script.write_text('rm -rf -- "$save_dir"\n' + ('cp -a "$profile_dir/rotation-next" "$save_dir"\n'
+                                                            if with_line else ""))
+
+    def reset_like_the_script(self):
+        """What the script does at game over: delete the save folder and copy rotation-next in."""
+        save = rotation.game_folder(self.logs).parent
+        shutil.rmtree(save)
+        shutil.copytree(rotation.stage_folder(self.logs), save)
 
     def test_which_way_a_server_rotates(self):
         self.assertEqual(self.manager.rotation_mode(self.state), "panel")
-        self.write_script()
+        self.write_script(False)
+        self.assertEqual(self.manager.rotation_mode(self.state), "old")
+        self.write_script(True)
         self.assertEqual(self.manager.rotation_mode(self.state), "script")
-        self.write_script(skips=True)
-        self.assertEqual(self.manager.rotation_mode(self.state), "panel")
 
-    def test_the_marker_is_there_only_while_rotations_are_on(self):
-        marker = self.logs.parent / rotation.MARKER
+    def test_the_next_rotation_waits_in_rotation_next(self):
+        self.write_script(True)
         self.manager.restage("one")
-        self.assertTrue(marker.exists())
+        self.assertEqual(rotation.staged(self.logs), self.ids[0])
         self.db.set_rotation_enabled("one", False)
-        self.manager.restage("one")
-        self.assertFalse(marker.exists())
-
-    async def test_a_script_that_skips_leaves_one_restart_to_the_panel(self):
-        self.write_script(skips=True)
-        with mock.patch.object(servers, "ROTATE_AFTER", 0):
-            self.manager.game_over(self.state)
-            await asyncio.wait_for(asyncio.gather(*self.manager._tasks), 10)
-        self.assertEqual(self.calls, ["stop", "start"])
-        self.assertEqual(self.db.rotation_state("one")["last_id"], self.ids[0])
-
-    async def test_the_rotation_waits_for_the_server_to_be_back(self):
-        self.write_script()
-        with mock.patch.object(servers, "RESET_SETTLE", 30):
-            self.manager.game_over(self.state)
-            await asyncio.sleep(0.1)
-            self.assertEqual(self.calls, [])
-            self.state.online, self.state.online_since = True, servers.now() + 1
-            await asyncio.wait_for(asyncio.gather(*self.manager._tasks), 10)
-        self.assertEqual(self.calls, ["stop", "start"])
-
-    def test_rotation_next_is_kept_empty(self):
-        self.write_script()
-        rotation.stage_folder(self.logs).mkdir()
         self.manager.restage("one")
         self.assertFalse(rotation.stage_folder(self.logs).exists())
 
-    async def test_after_the_reset_the_panel_loads_the_rotation_itself(self):
-        """The script's copy loses the config's purple points, so the panel stops, swaps and starts like Load."""
-        self.write_script()
+    async def test_after_the_reset_the_rotation_is_on_and_the_next_one_waits(self):
+        self.write_script(True)
+        self.manager.restage("one")
+        self.reset_like_the_script()
         with mock.patch.object(servers, "RESET_SETTLE", 0):
             self.manager.game_over(self.state)
             for task in self.manager._tasks:
                 await task
-        self.assertEqual(self.calls, ["stop", "start"])
+        self.assertEqual(self.calls, [])
         self.assertEqual(self.db.rotation_state("one")["last_id"], self.ids[0])
         self.assertEqual(self.db.staff_alerts()[0]["title"], "Rotation on Server 1")
-        self.assertFalse(rotation.stage_folder(self.logs).exists())
+        self.assertEqual(rotation.staged(self.logs), self.ids[1])
+
+    async def test_a_reset_that_didnt_copy_it_in_tells_staff(self):
+        self.write_script(True)
+        self.manager.restage("one")
+        shutil.rmtree(rotation.game_folder(self.logs).parent)
+        with mock.patch.object(servers, "RESET_SETTLE", 0):
+            self.manager.game_over(self.state)
+            for task in self.manager._tasks:
+                await task
+        self.assertEqual(self.db.staff_alerts()[0]["title"], "Rotation failed on Server 1")
+        self.assertEqual(rotation.staged(self.logs), self.ids[0])
+
+    async def test_nothing_runs_at_game_over_while_the_script_lacks_the_line(self):
+        self.write_script(False)
+        self.manager.game_over(self.state)
+        self.assertEqual((self.manager._tasks, self.calls), ([], []))

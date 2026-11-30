@@ -1,10 +1,8 @@
 import asyncio
-import ipaddress
 import json
 import logging
 import math
 import os
-import signal
 import re
 import shutil
 import tarfile
@@ -14,7 +12,7 @@ from pathlib import Path
 
 from .config import PanelConfig, ServerConfig
 from . import alerts as alert_colours, archive, attacks, campaign_save, carried, loadouts, memory, monitor, netcheck
-from . import log_checks, rotation as rotations, save_checks, save_history
+from . import rotation as rotations, save_checks, save_history
 from collections import Counter
 from .alerts import Alerts
 from .connections import LogReader
@@ -163,8 +161,6 @@ class ServerState:
     joined: dict = field(default_factory=dict)
     # A rotation is being loaded: the server is stopping, swapping saves or starting.
     rotating: bool = False
-    # What the single-line log checks have counted and alerted this game.
-    log_seen: dict = field(default_factory=log_checks.new_seen)
 
 
 # How often the Monitor page gets a reading.
@@ -181,16 +177,13 @@ ATTACK_WINDOW = 600
 ARCHIVE_DAYS = 180
 KILL_LOG_SECONDS = 12 * 3600
 # After game over the end screen shows for a while, then the game loads a fresh map by itself; a rotation is loaded
-# in between, after the same wait as the postgame reset script's.
-ROTATE_AFTER = 15
-# Stopping a server for a rotation, the way the postgame reset script does: the game often hangs on shutdown, so it's
-# killed this long after the stop, then given up to STOP_WAIT to be gone. After the save swap, a short pause and start.
-KILL_AFTER = 5
-STOP_WAIT = 90
-START_PAUSE = 3
-# The postgame reset script restarts the server within a couple of minutes of game over. The rotation is loaded as soon
-# as RCON is back after that restart, or after this long if it never comes back.
-RESET_SETTLE = 360
+# in between.
+ROTATE_AFTER = 40
+# How long a stopping server gets to write its last save and close.
+STOP_WAIT = 180
+# The postgame reset script restarts the server within a couple of minutes of game over; after this long the
+# rotation it copied in should be the game's save.
+RESET_SETTLE = 180
 
 
 class ServerManager:
@@ -229,10 +222,6 @@ class ServerManager:
             if state.config.log_dir:
                 self._tasks.append(asyncio.create_task(self._watch_logs(state)))
                 self._tasks.append(asyncio.create_task(self._watch_loadouts(state)))
-                try:
-                    self.restage(state.config.id)
-                except OSError:
-                    log.exception("marking rotations on %s failed", state.config.id)
 
     async def stop(self):
         # On 3.11 a cancel that lands as a wait_for finishes can be swallowed,
@@ -640,7 +629,6 @@ class ServerManager:
             for event in events:
                 if event.get("kind", "identity") == "identity" and event.get("ip") and now() - event["at"] < 300:
                     await self.ban_for_banned_ip(state, event["identity"], event["name"])
-        self.log_alerts(state, events)
         for action in self.check(state, events) + self.mass_teamkills(state, events):
             await self.auto_punish(state, *action)
         if any(e["kind"] == "gameover" and now() - e["at"] < AUTO_FRESH for e in events):
@@ -682,24 +670,6 @@ class ServerManager:
             if tally:
                 actions.append(("mines", key, event.get("killer_label") or key, tally["tk"], settings))
         return actions
-
-    def log_alerts(self, state: ServerState, events):
-        """Refused requests, floating killers, admin sign-ins, the Game Master editor and RCON logins:
-        staff alerts and the live feed. Failed RCON logins go on the login attack list."""
-        if not events:
-            return
-        names = {p["name"]: p["identity"] for p in state.players if p.get("identity")}
-
-        def identities_named(name):
-            return {names[name]} if name in names else {r["identity"] for r in self.db.by_name(name)}
-        networks = [ipaddress.ip_network(r["ip"]) for r in self.db.trusted_ips()]
-        found, attempts = log_checks.run(state.log_seen, events, self.staff_alert_settings(), self.staff_ids(),
-                                         identities_named, lambda ip: self.db.is_trusted(ip, networks), now())
-        if attempts:
-            self.db.add_attempts(attempts)
-        for title, _, text in found:
-            self.db.add_staff_alert(state.config.id, now(), f"{title} on {state.config.name}", text)
-            self.db.add_feed(state.config.id, "sus", text.replace("**", ""))
 
     def sus_settings(self) -> dict:
         """The Sus checks' settings: the defaults, then panel.local.json, then the Sus settings page."""
@@ -1217,44 +1187,55 @@ class ServerManager:
                 await self._send_ban(state, ban, "ban" if not ban["removed_at"] else "unban")
 
     def rotation_mode(self, state: ServerState) -> str:
-        """How a rotation gets loaded at game over: "panel" stops, swaps and starts the server itself; "script" waits
-        for the postgame reset script to restart the server first, then does the same (two restarts), for a reset
-        script that doesn't yet leave servers with rotations on alone."""
+        """How a rotation gets loaded at game over: "panel" stops, swaps and starts the server itself; "script" leaves
+        it to the postgame reset script, which copies rotation-next in; "old" is a reset script without that line,
+        which would delete whatever the panel put in, so nothing is loaded at game over."""
         if state.config.service:
             return "panel"
-        return "script" if rotations.reset_script() == "resets" else "panel"
+        return {"ready": "script", "old": "old"}.get(rotations.reset_script(), "panel")
 
     def restage(self, server_id: str):
-        """Keep rotation-next empty, and the rotations-on file there while this server has a rotation to load. A
-        rotation the reset script copies in as the whole save folder loads without the mission header's control
-        points, so the panel always loads it itself, the way the Load button does."""
+        """Keep rotation-next holding the rotation the reset script should load next, or empty when there's none."""
         state = self.states[server_id]
-        if state.config.log_dir:
+        if not state.config.log_dir or self.rotation_mode(state) != "script":
+            return
+        nxt = self.db.next_rotation(server_id) if self.db.rotation_state(server_id)["enabled"] else None
+        if not nxt:
             rotations.unstage(state.config.log_dir)
-            on = self.db.rotation_state(server_id)["enabled"] and self.db.next_rotation(server_id) is not None
-            rotations.mark(state.config.log_dir, on)
+        elif rotations.staged(state.config.log_dir) != nxt["id"]:
+            rotations.stage(state.config.log_dir, nxt["id"], nxt["folder"], nxt["mission"])
 
     def game_over(self, state: ServerState):
         """A game just ended: load the next rotation once the end screen has shown, if rotations are on."""
         if state.rotating or not self.db.rotation_state(state.config.id)["enabled"]:
             return
-        if not self.db.next_rotation(state.config.id):
+        mode = self.rotation_mode(state)
+        if mode == "old" or not self.db.next_rotation(state.config.id):
             return
         state.rotating = True
         self._tasks.append(asyncio.create_task(
-            self._after_reset(state) if self.rotation_mode(state) == "script" else self._rotate_after_game(state)))
+            self._after_reset(state) if mode == "script" else self._rotate_after_game(state)))
 
     async def _after_reset(self, state: ServerState):
-        """The reset script restarts the server on a fresh game at game over. As soon as it's back, load the next
-        rotation with a stop and start of its own."""
-        since = now()
+        """The reset script is restarting the server with rotation-next as its save: once it's back, say which
+        rotation is on, and ready the one after it."""
+        server = state.config.id
         try:
-            await self.wait_back_up(state, since)
-            rotation = self.db.next_rotation(state.config.id)
-            if rotation:
-                await self._load_rotation(state, rotation, "game over", "Automatic")
+            rotation = self.db.rotation(rotations.staged(state.config.log_dir) or 0)
+            if not rotation:
+                return
+            await asyncio.sleep(RESET_SETTLE)
+            if await asyncio.to_thread(rotations.loaded, state.config.log_dir, rotation["folder"], rotation["mission"]):
+                self.rotation_done(state, rotation, "game over", "Automatic")
+            else:
+                error = "the reset script didn't put the rotation in"
+                self.db.rotated(server, None, error)
+                self.db.add_staff_alert(server, now(), f"Rotation failed on {state.config.name}",
+                                        f"Couldn't load **{rotation['name']}**: {error}, so this game is a normal "
+                                        "one. Check the rotation line is in the reset script.")
+            self.restage(server)
         except Exception:
-            log.exception("after the postgame reset on %s", state.config.id)
+            log.exception("after the postgame reset on %s", server)
         finally:
             state.rotating = False
 
@@ -1307,9 +1288,6 @@ class ServerManager:
             stopped = True
             await self.wait_stopped(state)
             await asyncio.to_thread(rotations.install, state.config.log_dir, rotation["folder"], rotation["mission"])
-            if hasattr(os, "sync"):
-                os.sync()
-            await asyncio.sleep(START_PAUSE)
             await self.server_power(state, "start")
             stopped = False
         except Exception as exc:
@@ -1352,25 +1330,8 @@ class ServerManager:
         else:
             raise RconError("the panel can't start or stop this server: it has no service and no AMP login")
 
-    async def wait_back_up(self, state: ServerState, since: int, pause=3):
-        """Wait for RCON to connect again after `since`, which it does once the restarted server has loaded."""
-        for _ in range(int(RESET_SETTLE / pause)):
-            if state.online and state.online_since > since:
-                return
-            await asyncio.sleep(pause)
-
-    async def wait_stopped(self, state: ServerState, pause=1):
-        """After a stop, like the reset script: kill the game if it's still running KILL_AFTER seconds later (it often
-        hangs on shutdown), then wait for it to be gone."""
-        if not state.config.service:
-            await asyncio.sleep(KILL_AFTER)
-            await self.find_programs()
-            if state.found_pid:
-                try:
-                    os.kill(state.found_pid, getattr(signal, "SIGKILL", signal.SIGTERM))
-                    log.warning("%s hung on shutdown, killed it", state.config.id)
-                except OSError:
-                    pass
+    async def wait_stopped(self, state: ServerState, pause=3):
+        """Wait for the game program to close after a stop, so its last save is written before the swap."""
         for _ in range(int(STOP_WAIT / pause)):
             if state.config.service:
                 running = await self.sampler(state.config.service) is not None
