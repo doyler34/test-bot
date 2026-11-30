@@ -184,9 +184,9 @@ KILL_LOG_SECONDS = 12 * 3600
 ROTATE_AFTER = 40
 # How long a stopping server gets to write its last save and close.
 STOP_WAIT = 180
-# The postgame reset script restarts the server within a couple of minutes of game over; after this long the
-# rotation it copied in should be the game's save.
-RESET_SETTLE = 180
+# The postgame reset script restarts the server within a couple of minutes of game over. The rotation is loaded as soon
+# as RCON is back after that restart, or after this long if it never comes back.
+RESET_SETTLE = 360
 
 
 class ServerManager:
@@ -1233,10 +1233,11 @@ class ServerManager:
             self._after_reset(state) if self.rotation_mode(state) == "script" else self._rotate_after_game(state)))
 
     async def _after_reset(self, state: ServerState):
-        """The reset script restarts the server on a fresh game at game over. Once that's done, load the next
+        """The reset script restarts the server on a fresh game at game over. As soon as it's back, load the next
         rotation with a stop and start of its own."""
+        since = now()
         try:
-            await asyncio.sleep(RESET_SETTLE)
+            await self.wait_back_up(state, since)
             rotation = self.db.next_rotation(state.config.id)
             if rotation:
                 await self._load_rotation(state, rotation, "game over", "Automatic")
@@ -1335,6 +1336,13 @@ class ServerManager:
             await self.amp_power(state, action)
         else:
             raise RconError("the panel can't start or stop this server: it has no service and no AMP login")
+
+    async def wait_back_up(self, state: ServerState, since: int, pause=3):
+        """Wait for RCON to connect again after `since`, which it does once the restarted server has loaded."""
+        for _ in range(int(RESET_SETTLE / pause)):
+            if state.online and state.online_since > since:
+                return
+            await asyncio.sleep(pause)
 
     async def wait_stopped(self, state: ServerState, pause=3):
         """Wait for the game program to close after a stop, so its last save is written before the swap."""

@@ -1,4 +1,5 @@
 """Rotations: game setups kept as autosaves and loaded one after another at each game over."""
+import asyncio
 import json
 import shutil
 import tempfile
@@ -260,6 +261,16 @@ class ResetScript(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.manager.rotation_mode(self.state), "panel")
         self.write_script()
         self.assertEqual(self.manager.rotation_mode(self.state), "script")
+
+    async def test_the_rotation_waits_for_the_server_to_be_back(self):
+        self.write_script()
+        with mock.patch.object(servers, "RESET_SETTLE", 30):
+            self.manager.game_over(self.state)
+            await asyncio.sleep(0.1)
+            self.assertEqual(self.calls, [])
+            self.state.online, self.state.online_since = True, servers.now() + 1
+            await asyncio.wait_for(asyncio.gather(*self.manager._tasks), 10)
+        self.assertEqual(self.calls, ["stop", "start"])
 
     def test_rotation_next_is_kept_empty(self):
         self.write_script()
