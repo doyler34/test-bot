@@ -4,6 +4,7 @@ import json
 import logging
 import math
 import os
+import signal
 import re
 import shutil
 import tarfile
@@ -182,8 +183,11 @@ KILL_LOG_SECONDS = 12 * 3600
 # After game over the end screen shows for a while, then the game loads a fresh map by itself; a rotation is loaded
 # in between, after the same wait as the postgame reset script's.
 ROTATE_AFTER = 15
-# How long a stopping server gets to write its last save and close.
-STOP_WAIT = 180
+# Stopping a server for a rotation, the way the postgame reset script does: the game often hangs on shutdown, so it's
+# killed this long after the stop, then given up to STOP_WAIT to be gone. After the save swap, a short pause and start.
+KILL_AFTER = 5
+STOP_WAIT = 90
+START_PAUSE = 3
 # The postgame reset script restarts the server within a couple of minutes of game over. The rotation is loaded as soon
 # as RCON is back after that restart, or after this long if it never comes back.
 RESET_SETTLE = 360
@@ -1303,6 +1307,9 @@ class ServerManager:
             stopped = True
             await self.wait_stopped(state)
             await asyncio.to_thread(rotations.install, state.config.log_dir, rotation["folder"], rotation["mission"])
+            if hasattr(os, "sync"):
+                os.sync()
+            await asyncio.sleep(START_PAUSE)
             await self.server_power(state, "start")
             stopped = False
         except Exception as exc:
@@ -1352,8 +1359,18 @@ class ServerManager:
                 return
             await asyncio.sleep(pause)
 
-    async def wait_stopped(self, state: ServerState, pause=3):
-        """Wait for the game program to close after a stop, so its last save is written before the swap."""
+    async def wait_stopped(self, state: ServerState, pause=1):
+        """After a stop, like the reset script: kill the game if it's still running KILL_AFTER seconds later (it often
+        hangs on shutdown), then wait for it to be gone."""
+        if not state.config.service:
+            await asyncio.sleep(KILL_AFTER)
+            await self.find_programs()
+            if state.found_pid:
+                try:
+                    os.kill(state.found_pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+                    log.warning("%s hung on shutdown, killed it", state.config.id)
+                except OSError:
+                    pass
         for _ in range(int(STOP_WAIT / pause)):
             if state.config.service:
                 running = await self.sampler(state.config.service) is not None

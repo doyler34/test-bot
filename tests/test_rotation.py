@@ -35,6 +35,14 @@ def put_save(log_dir, number, saved, blob):
     return point
 
 
+
+def setUpModule():
+    """The reset-script waits (kill after 5 s, 3 s before starting) are real time; the tests don't wait them out."""
+    for name in ("KILL_AFTER", "START_PAUSE"):
+        patcher = mock.patch.object(servers, name, 0)
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
+
 class Saves(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -173,6 +181,20 @@ class GameOver(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(servers, "STOP_WAIT", 3):
             self.assertEqual(await self.manager.load_rotation("one", self.rid, "boss"), "")
             self.assertEqual(await self.manager.load_rotation("one", 999, "boss"), "That rotation isn't on this server.")
+        self.assertEqual(self.calls, ["stop", "start"])
+
+    async def test_a_server_hung_on_shutdown_is_killed_like_the_script_does(self):
+        hung = {"pid": 4242}
+
+        async def find():
+            self.state.found_pid = hung["pid"]
+
+        def kill(pid, sig):
+            self.assertEqual(pid, 4242)
+            hung["pid"] = 0
+        with mock.patch.object(self.manager, "find_programs", find), mock.patch.object(servers.os, "kill", kill),                 mock.patch.object(servers, "STOP_WAIT", 3):
+            self.assertEqual(await self.manager.load_rotation("one", self.rid, "boss"), "")
+        self.assertEqual(hung["pid"], 0)
         self.assertEqual(self.calls, ["stop", "start"])
 
     def test_new_game_starts_on_the_next_rotation(self):
