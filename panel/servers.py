@@ -225,6 +225,10 @@ class ServerManager:
             if state.config.log_dir:
                 self._tasks.append(asyncio.create_task(self._watch_logs(state)))
                 self._tasks.append(asyncio.create_task(self._watch_loadouts(state)))
+                try:
+                    self.restage(state.config.id)
+                except OSError:
+                    log.exception("marking rotations on %s failed", state.config.id)
 
     async def stop(self):
         # On 3.11 a cancel that lands as a wait_for finishes can be swallowed,
@@ -1210,17 +1214,21 @@ class ServerManager:
 
     def rotation_mode(self, state: ServerState) -> str:
         """How a rotation gets loaded at game over: "panel" stops, swaps and starts the server itself; "script" waits
-        for the postgame reset script to restart the server first, then does the same."""
+        for the postgame reset script to restart the server first, then does the same (two restarts), for a reset
+        script that doesn't yet leave servers with rotations on alone."""
         if state.config.service:
             return "panel"
-        return "script" if rotations.reset_script() else "panel"
+        return "script" if rotations.reset_script() == "resets" else "panel"
 
     def restage(self, server_id: str):
-        """Keep rotation-next empty. A rotation the reset script copies in as the whole save folder loads without
-        the mission header's control points, so the panel always loads it itself, the way the Load button does."""
+        """Keep rotation-next empty, and the rotations-on file there while this server has a rotation to load. A
+        rotation the reset script copies in as the whole save folder loads without the mission header's control
+        points, so the panel always loads it itself, the way the Load button does."""
         state = self.states[server_id]
         if state.config.log_dir:
             rotations.unstage(state.config.log_dir)
+            on = self.db.rotation_state(server_id)["enabled"] and self.db.next_rotation(server_id) is not None
+            rotations.mark(state.config.log_dir, on)
 
     def game_over(self, state: ServerState):
         """A game just ended: load the next rotation once the end screen has shown, if rotations are on."""

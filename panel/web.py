@@ -2211,7 +2211,8 @@ async def rotations_page(request):
                      "next": nxt["id"] if nxt else None, "loading": st.rotating, "has_save": bool(found),
                      "mode": request.app[MANAGER].rotation_mode(st)})
     return render(request, "rotations.html", rows=rows, name_limit=ROTATION_NAME, script=rotation.RESET_SCRIPT,
-                  copy_targets=[(r["state"].config.id, r["state"].config.name) for r in rows])
+                  copy_targets=[(r["state"].config.id, r["state"].config.name) for r in rows],
+                  skip_line=rotation.SKIP_LINE)
 
 
 def rotation_server(request):

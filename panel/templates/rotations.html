@@ -14,7 +14,8 @@
     {% elif row.status.enabled %}<span class="badge on">On</span>{% else %}<span class="badge off">Off</span>{% endif %}
   </div>
   {% if row.mode == "script" %}
-  <p class="muted">At game over the postgame reset restarts this server, then the panel loads the next rotation with a second restart, so the purple points from the config come through.</p>
+  <p class="muted">At game over the postgame reset ({{ script }}) restarts this server, then the panel loads the next rotation with a second restart. For one restart, add this line to the script, just under <code>local save_dir="$profile_dir/.save"</code>, so it leaves servers with rotations on to the panel:</p>
+  <pre class="mono">{{ skip_line }}</pre>
   {% endif %}
   {% if row.status.last_at %}
   <p class="muted">

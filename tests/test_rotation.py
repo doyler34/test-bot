@@ -254,13 +254,32 @@ class ResetScript(unittest.IsolatedAsyncioTestCase):
             self.ids.append(self.db.add_rotation("one", name, str(kept), mission, about, "boss"))
         self.db.set_rotation_enabled("one", True)
 
-    def write_script(self):
-        self.script.write_text('rm -rf -- "$save_dir"\n')
+    def write_script(self, skips=False):
+        self.script.write_text('local save_dir="$profile_dir/.save"\n' + (rotation.SKIP_LINE + "\n" if skips else "")
+                               + 'rm -rf -- "$save_dir"\n')
 
     def test_which_way_a_server_rotates(self):
         self.assertEqual(self.manager.rotation_mode(self.state), "panel")
         self.write_script()
         self.assertEqual(self.manager.rotation_mode(self.state), "script")
+        self.write_script(skips=True)
+        self.assertEqual(self.manager.rotation_mode(self.state), "panel")
+
+    def test_the_marker_is_there_only_while_rotations_are_on(self):
+        marker = self.logs.parent / rotation.MARKER
+        self.manager.restage("one")
+        self.assertTrue(marker.exists())
+        self.db.set_rotation_enabled("one", False)
+        self.manager.restage("one")
+        self.assertFalse(marker.exists())
+
+    async def test_a_script_that_skips_leaves_one_restart_to_the_panel(self):
+        self.write_script(skips=True)
+        with mock.patch.object(servers, "ROTATE_AFTER", 0):
+            self.manager.game_over(self.state)
+            await asyncio.wait_for(asyncio.gather(*self.manager._tasks), 10)
+        self.assertEqual(self.calls, ["stop", "start"])
+        self.assertEqual(self.db.rotation_state("one")["last_id"], self.ids[0])
 
     async def test_the_rotation_waits_for_the_server_to_be_back(self):
         self.write_script()

@@ -19,6 +19,11 @@ NEAR = 1500
 # The postgame reset script on the live box: at game over it stops the server and starts it again. If the profile has
 # a rotation-next folder it puts it in as the whole save folder first; the panel keeps that folder empty.
 RESET_SCRIPT = Path("/usr/local/sbin/reforger-postgame-reset.sh")
+# Left in a server's profile while its rotations are on. A reset script with SKIP_LINE leaves that server alone at game
+# over, so the panel's load is its only restart.
+MARKER = "rotations-on"
+SKIP_LINE = ('[ -f "$profile_dir/rotations-on" ] && { log_message "Rotations on: the panel loads the next game"; '
+             'return; }')
 
 
 def game_folder(log_dir):
@@ -46,8 +51,22 @@ def give_to_game(folder, owner):
 
 
 def reset_script(path=None):
-    """Whether this box has the postgame reset script, which restarts servers at game over."""
-    return Path(path or RESET_SCRIPT).is_file()
+    """"" with no postgame reset script, "skips" when it leaves servers with rotations on alone, "resets" when it
+    restarts every server at game over."""
+    try:
+        text = Path(path or RESET_SCRIPT).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return "skips" if MARKER in text else "resets"
+
+
+def mark(log_dir, on):
+    """Leave the rotations-on file in the server's profile, or take it away."""
+    marker = Path(log_dir).parent / MARKER
+    if on:
+        marker.touch()
+    else:
+        marker.unlink(missing_ok=True)
 
 
 def unstage(log_dir):
