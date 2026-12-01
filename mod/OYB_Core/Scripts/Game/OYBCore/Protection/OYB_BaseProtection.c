@@ -119,6 +119,33 @@ class OYB_BaseProtection
 		faction = m_aZoneFactions[i];
 	}
 
+	// The zones as text for the rings on an admin's or GM's screen:
+	// "FACTION x z radius" per zone, separated by |.
+	string ZonesText()
+	{
+		if (m_aZoneCentres.IsEmpty())
+			FindZones();
+
+		array<string> parts = {};
+		for (int i = 0; i < m_aZoneCentres.Count(); i++)
+		{
+			vector c = m_aZoneCentres[i];
+			parts.Insert(string.Format("%1 %2 %3 %4", m_aZoneFactions[i].GetFactionKey(), c[0], c[2], m_aZoneRadii[i]));
+		}
+
+		return SCR_StringHelper.Join("|", parts);
+	}
+
+	float WarnBand()
+	{
+		return WARN_BAND;
+	}
+
+	bool CanSeeRings(int playerId)
+	{
+		return Exempt(GetGame().GetPlayerManager(), playerId);
+	}
+
 	protected void FindZones()
 	{
 		int before = m_aZoneCentres.Count();
