@@ -643,6 +643,108 @@ def save_player_settings(base, afk, afk_players, teamkill, rules=""):
     write_whole(folder / "players.json", json.dumps(data, indent=1) + "\n")
 
 
+def core_file(base, name):
+    """One of OYB Core's own settings files on this server, as a dict ({} when missing)."""
+    profile = profile_folder(base)
+    path = profile / VEHICLE_FOLDER / name if profile else None
+    if not path or not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    return data if isinstance(data, dict) else {}
+
+
+def save_core_file(base, name, data):
+    profile = profile_folder(base)
+    if profile is None:
+        raise FileError("This server has no game profile folder yet. Start it once first.")
+    folder = profile / VEHICLE_FOLDER
+    if not folder.exists():
+        folder.mkdir()
+        hand_over(folder)
+    write_whole(folder / name, json.dumps(data, indent=1) + "\n")
+
+
+# OYB Core's settings that the panel sets: (file, key, label, default, low, high). Whole numbers and
+# switches only; "share" is stored as a fraction but set here in percent.
+CORE_SETTINGS = {
+    "protection.json": (("enabled", "Main base protection on", True, None, None),
+                        ("safeZone", "Your own main base is safe", True, None, None),
+                        ("killZone", "Enemies in a main base are killed", True, None, None),
+                        ("share", "Zone reaches this % of the way to the nearest base", 50, 10, 90),
+                        ("minRadius", "Smallest zone (m)", 100, 25, 1000),
+                        ("maxRadius", "Biggest zone (m)", 350, 50, 2000),
+                        ("graceSeconds", "Seconds to leave an enemy main base", 10, 0, 120),
+                        ("minGraphics", "Keep grass and shadows at a minimum", True, None, None)),
+    "teams.json": (("maxGap", "Most players one side can be ahead (0 is off)", 3, 0, 64),
+                   ("teamSelectMinutes", "Kick anyone without a side after this many minutes (0 is off)", 5, 0, 60),
+                   ("teamSelectMinPlayers", "...only when this many or more are on", 90, 0, 256)),
+    "cleanup.json": (("abovePercent", "Only when the GM vehicle bar is over this %", 600, 0, 5000),
+                     ("minutes", "...remove ones abandoned this many minutes (0 is off)", 30, 0, 600),
+                     ("playerDistance", "...when no player is within (m)", 800, 100, 5000),
+                     ("baseDistance", "...and no base is within (m)", 300, 0, 2000),
+                     ("wreckMinutes", "Remove wrecks after this many minutes, whatever the bar (0 is off)", 5, 0, 120),
+                     ("wreckPlayerDistance", "...when no player is within (m)", 200, 0, 2000)),
+}
+
+
+def core_settings(base, name):
+    """[(key, label, value, low, high)] for one Core settings file, defaults filled in."""
+    data = core_file(base, name)
+    found = []
+    for key, label, default, low, high in CORE_SETTINGS[name]:
+        value = data.get(key, default)
+        if key == "share" and isinstance(value, (int, float)) and not isinstance(value, bool) and value <= 1:
+            value = round(value * 100)
+        if isinstance(default, bool):
+            value = bool(value)
+        elif not isinstance(value, (int, float)) or isinstance(value, bool):
+            value = default
+        found.append((key, label, value, low, high))
+    return found
+
+
+def save_core_settings(base, name, form):
+    """Write one Core settings file from a form: switches are present or not, numbers checked
+    against their range. Keys the panel doesn't set (balanceFactions) are kept."""
+    data = core_file(base, name)
+    for key, label, default, low, high in CORE_SETTINGS[name]:
+        if isinstance(default, bool):
+            data[key] = bool(form.get(key))
+            continue
+        try:
+            value = int(str(form.get(key, "")).strip())
+        except ValueError:
+            raise FileError(f"{label.lstrip('.')} has to be a whole number.")
+        if not low <= value <= high:
+            raise FileError(f"{label.lstrip('.')} is {low} to {high}.")
+        data[key] = value / 100 if key == "share" else value
+    save_core_file(base, name, data)
+
+
+LIVE_FILE = "live.json"
+
+
+def live_state(base):
+    """What OYB Core's live.json holds: {"messageId", "title", "text", "restartId", "restartAt"}."""
+    data = core_file(base, LIVE_FILE)
+    return {"messageId": int(data.get("messageId") or 0), "title": str(data.get("title") or ""),
+            "text": str(data.get("text") or ""), "restartId": int(data.get("restartId") or 0),
+            "restartAt": int(data.get("restartAt") or 0)}
+
+
+def send_live_message(base, title, text):
+    data = live_state(base)
+    data.update(messageId=data["messageId"] + 1, title=title, text=text)
+    save_core_file(base, LIVE_FILE, data)
+
+
+def set_live_restart(base, at):
+    """at is Unix time, or 0 for no restart coming."""
+    data = live_state(base)
+    data.update(restartId=data["restartId"] + 1, restartAt=at)
+    save_core_file(base, LIVE_FILE, data)
+
+
 def new_game(root, base):
     """Put this server's save aside so its next start is a fresh game. The save is moved
     to a folder of its own, not deleted. Returns where it went, or None if there was none."""

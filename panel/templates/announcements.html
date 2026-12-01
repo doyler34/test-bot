@@ -6,6 +6,37 @@
 {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
 
 <section class="card">
+  <h2>Message everyone now</h2>
+  <p class="muted small">Pops up on every player's screen within about 10 seconds, during the game. Needs OYB Core on the server.</p>
+  <form method="post" action="/announcements/{{ inst }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="message">
+    <label>Heading <input name="title" maxlength="60" value="Admins"></label>
+    <p><label>Message<br><input name="text" maxlength="{{ max_length }}" required placeholder="Base raids at Montignac are being watched."></label></p>
+    <button>Send</button>
+  </form>
+</section>
+
+{% if can_power %}
+<section class="card">
+  <h2>Restart with a warning</h2>
+  {% if restart_in %}
+  <p>Restarting in about {{ (restart_in / 60)|round(0, "ceil")|int }} minutes.</p>
+  <form method="post" action="/announcements/{{ inst }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="cancel_restart">
+    <button class="ghost">Cancel the restart</button>
+  </form>
+  {% else %}
+  <p class="muted small">Players get on-screen warnings at 10, 5 and 1 minute, then the panel restarts the server. If the panel itself restarts first, the restart doesn't happen.</p>
+  <form method="post" action="/announcements/{{ inst }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="restart">
+    <label>Restart in <input name="minutes" type="number" min="1" max="60" step="1" value="10" class="price"> minutes</label>
+    <button>Start the countdown</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
   <h2>Announcements</h2>
   <form method="post" action="/announcements/{{ inst }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -33,4 +64,21 @@
     <button>Save</button>
   </form>
 </section>
+
+{% for name, heading, note in [("protection.json", "Main base protection", "Each side's MOB: safe for its own side, deadly for the other."),
+                               ("teams.json", "Team balance and the team-select kick", "Admins and Game Masters are left alone."),
+                               ("cleanup.json", "Abandoned vehicle cleanup", "Empty vehicles away from players and bases, wrecks included.")] %}
+<section class="card">
+  <h2>{{ heading }}</h2>
+  <p class="muted small">{{ note }} OYB Core reads this when a game starts.</p>
+  <form method="post" action="/announcements/{{ inst }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ name }}">
+    {% for key, label, value, low, high in core[name] %}
+    <p>{% if low is none %}<label><input type="checkbox" name="{{ key }}" value="1"{% if value %} checked{% endif %}> {{ label }}</label>
+       {% else %}<label>{{ label }} <input name="{{ key }}" type="number" min="{{ low }}" max="{{ high }}" step="1" value="{{ value }}" class="price"></label>{% endif %}</p>
+    {% endfor %}
+    <button>Save</button>
+  </form>
+</section>
+{% endfor %}
 {% endblock %}

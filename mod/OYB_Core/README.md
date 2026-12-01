@@ -168,3 +168,89 @@ Files: `OYB_VehicleBudget.c` (building-menu costs for the list),
 `OYB_VehicleDepot.c` (depot, catalogue data, game mode and player controller
 additions), `OYB_VehicleLimits.c` (counting and limits), `OYB_VehicleMenu.c`
 (the building menu) and `OYB_VehicleSettings.c` (settings and the panel's list).
+
+## Main base protection
+
+`Scripts/Game/OYBCore/Protection/OYB_BaseProtection.c`, Conflict only. Each
+side's MOB gets a zone that reaches half way to the nearest other base, kept
+between 100 and 350 m, so it never covers a point.
+
+- **Your own main base:** you can't be hurt and your weapon is safe while
+  you're inside it. A hint says so when you walk in.
+- **The enemy main base:** the outer 50 m warns you. Further in, you get a
+  countdown (10 s by default) and are killed if you're still inside.
+- Admins and Game Masters are left alone.
+
+Optional `$profile:OYB_Core/protection.json`, read when a game starts:
+`{ "enabled": true, "safeZone": true, "killZone": true, "share": 0.5,
+"minRadius": 100, "maxRadius": 350, "graceSeconds": 10, "minGraphics": true }`.
+The log says `OYB_CORE protection: on true, safe zone true, ...` and
+`OYB_CORE protection: killed <name> inside the enemy main base`.
+
+Not covered: vehicle and static turrets inside your own base can still fire
+(the safe weapon is the character's own).
+
+## Minimum graphics
+
+`Scripts/Game/OYBCore/Protection/OYB_MinimumGraphics.c`. Each player's game
+keeps grass distance at 150 m (or the game's maximum, if lower), grass detail
+at 2 and distant shadows at 1, checking every 5 s, so nobody turns grass off to
+see people lying in it. It tells the player once when it raises theirs.
+`"minGraphics": false` in protection.json turns it off.
+
+## Team balance and the team-select kick
+
+`Scripts/Game/OYBCore/Teams/OYB_Teams.c`.
+
+- **Balance:** nobody can join US or USSR while it already has 3 or more
+  players than the other. They get a hint saying which side to join. FIA is
+  left to the normal side caps.
+- **Team-select kick:** once 90 or more are on, anyone who still hasn't
+  picked a side 5 minutes after joining is warned, then kicked a minute later,
+  to free the slot.
+- Admins and Game Masters are left alone by both.
+
+Optional `$profile:OYB_Core/teams.json`, read when a game starts:
+`{ "maxGap": 3, "balanceFactions": ["US", "USSR"], "teamSelectMinutes": 5,
+"teamSelectMinPlayers": 90 }`. 0 turns either off. The log says
+`OYB_CORE teams: balance gap 3 ...` and `OYB_CORE teams: kicked <name> for not
+picking a side in 5 minutes`.
+
+## Live messages and restart warnings
+
+`Scripts/Game/OYBCore/Live/OYB_Live.c`, set on the panel's **Announcements**
+tab. The panel writes `$profile:OYB_Core/live.json`; the server reads it every
+5 seconds during the game.
+
+- **Message everyone now:** pops up on every player's screen once.
+- **Restart with a warning:** players are warned as the restart passes 10, 5
+  and 1 minute (one warning per mark, saying the real time left), then the
+  panel restarts the server through AMP. If the panel restarts during the
+  countdown, the server restart doesn't happen.
+
+The log says `OYB_CORE live: message N sent to everyone: ...` and
+`OYB_CORE live: restart warning, 5 minutes to go`.
+
+## Abandoned vehicle cleanup
+
+`Scripts/Game/OYBCore/Vehicles/OYB_VehicleCleanup.c`. Nothing is removed until
+the vehicle bar a Game Master sees bottom right goes over 600% (every vehicle
+and static gun on the map against the GM vehicle budget of 50). Over that,
+vehicles that have been empty, more than 800 m from every player and more than
+300 m from every base for 30 minutes are removed, the longest-abandoned first,
+until the bar is back to 600%. Wrecks go sooner, whatever the bar says: a
+destroyed vehicle with no player within 200 m for 5 minutes is removed, bases
+included. Set on the panel's Announcements tab, or
+`$profile:OYB_Core/cleanup.json`:
+`{ "abovePercent": 600, "budgetMax": 50, "minutes": 30, "playerDistance": 800, "baseDistance": 300,
+"wreckMinutes": 5, "wreckPlayerDistance": 200 }`.
+The log names every vehicle removed.
+
+## Earplugs
+
+`Scripts/Game/OYBCore/Earplugs/OYB_Earplugs.c`. F2 (Left Bumper + D-pad down
+on a controller) turns game sounds down to a quarter and back, with an
+"Earplugs in / out" hint. Voice chat, radio, music and menus stay as they are,
+and the player's saved volume setting is never touched. The key is rebindable
+under Settings > Keybinds > OYB (`Configs/System/chimeraInputCommon.conf` and
+`keyBindingMenu.conf`; the OYB section is shared with OYB Arsenal's keys).

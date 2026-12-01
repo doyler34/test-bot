@@ -464,6 +464,32 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         await self.login("chief")
         self.assertEqual((await self.client.get("/announcements/Plus01")).status, 403)
 
+    async def test_core_settings_and_live_messages_are_written_for_oyb_core(self):
+        folder = self.vehicle_profile()
+        token = await self.login("boss")
+        page = await (await self.client.get("/announcements/Plus01")).text()
+        self.assertIn("Main base protection", page)
+        self.assertIn('name="maxGap" type="number" min="0" max="64" step="1" value="3"', page)
+        post = lambda **data: self.client.post("/announcements/Plus01", data={"csrf": token, **data})
+        await post(action="protection.json", enabled="1", killZone="1", share="40", minRadius="120",
+                   maxRadius="300", graceSeconds="15")
+        saved = json.loads((folder / "protection.json").read_text())
+        # Unticked boxes are off; the zone share is a fraction for Core.
+        self.assertEqual((saved["enabled"], saved["safeZone"], saved["killZone"], saved["share"], saved["minGraphics"]),
+                         (True, False, True, 0.4, False))
+        (folder / "teams.json").write_text('{"balanceFactions": ["US", "FIA"]}')
+        await post(action="teams.json", maxGap="2", teamSelectMinutes="0", teamSelectMinPlayers="60")
+        await post(action="teams.json", maxGap="99", teamSelectMinutes="0", teamSelectMinPlayers="60")  # too big
+        saved = json.loads((folder / "teams.json").read_text())
+        self.assertEqual((saved["maxGap"], saved["teamSelectMinutes"], saved["balanceFactions"]), (2, 0, ["US", "FIA"]))
+        await post(action="message", title="", text="  Stop  base raping ")
+        await post(action="message", title="GM", text="Event at 8")
+        saved = json.loads((folder / "live.json").read_text())
+        self.assertEqual((saved["messageId"], saved["title"], saved["text"]), (2, "GM", "Event at 8"))
+        await self.login("chief")
+        self.assertEqual((await self.client.post("/announcements/Plus01", data={"csrf": token, "action": "message",
+                                                                                  "text": "x"})).status, 403)
+
     async def test_costs_are_written_for_the_next_game_and_download_as_excel(self):
         folder = self.vehicle_profile()
         m998, covered, mi8 = ("{V1}Prefabs/Vehicles/Wheeled/M998/M998.et",

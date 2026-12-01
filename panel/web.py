@@ -4216,6 +4216,28 @@ async def vehicles_change(request):
     raise web.HTTPFound(back)
 
 
+RESTARTS = web.AppKey("restarts", dict)
+
+
+async def restart_later(app, inst, base, instance, delay, by):
+    """The restart the warnings counted down to. Lost if the panel itself restarts first."""
+    try:
+        await asyncio.sleep(delay)
+        await app[AMP].power(instance, "restart")
+        log.info("restarted %s after the warning, as %s asked", inst, by)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        log.exception("restarting %s after the warning failed", inst)
+    finally:
+        if app[RESTARTS].get(inst) is asyncio.current_task():
+            app[RESTARTS].pop(inst, None)
+        try:
+            files.set_live_restart(base, 0)
+        except (files.FileError, OSError):
+            pass
+
+
 async def announcements_page(request):
     """The hints OYB Core shows each player: a heading, and one message at a time under it."""
     require_on(request, "announcements")
@@ -4228,8 +4250,16 @@ async def announcements_page(request):
         players = files.player_settings(base)
     except (OSError, ValueError) as exc:
         error = f"Couldn't read the OYB Core files: {exc}"
+    core, live = {}, {"restartAt": 0}
+    try:
+        core = {name: files.core_settings(base, name) for name in files.CORE_SETTINGS}
+        live = files.live_state(base)
+    except (OSError, ValueError) as exc:
+        error = error or f"Couldn't read the OYB Core files: {exc}"
+    restart_in = max(0, live["restartAt"] - int(time.time())) if inst in request.app[RESTARTS] else 0
     return render(request, "announcements.html", inst=inst, tabs=manage_tabs(request, inst, "announcements"), error=error,
-                  found=found, players=players, rules_max=files.RULES_MAX_LENGTH, max_messages=files.ANNOUNCE_MAX_MESSAGES, max_length=files.ANNOUNCE_MAX_LENGTH)
+                  found=found, players=players, rules_max=files.RULES_MAX_LENGTH, max_messages=files.ANNOUNCE_MAX_MESSAGES, max_length=files.ANNOUNCE_MAX_LENGTH,
+                  core=core, restart_in=restart_in, can_power=allowed_on(request, "power", inst))
 
 
 async def announcements_change(request):
@@ -4241,6 +4271,60 @@ async def announcements_change(request):
 
     def fail(text):
         flash(request, text, "error")
+        raise web.HTTPFound(back)
+
+    if form.get("action") == "message":
+        title = " ".join(form.get("title", "").split())[:60] or "Admins"
+        text = " ".join(form.get("text", "").split())
+        if not text or len(text) > files.ANNOUNCE_MAX_LENGTH:
+            fail(f"The message is 1 to {files.ANNOUNCE_MAX_LENGTH} letters.")
+        try:
+            files.send_live_message(base, title, text)
+        except (files.FileError, OSError) as exc:
+            fail(f"The server's file couldn't be written: {exc}")
+        audit(request, "live message", inst, "", text)
+        flash(request, "Sent. Everyone on the server sees it within about 10 seconds.")
+        raise web.HTTPFound(back)
+
+    if form.get("action") in ("restart", "cancel_restart"):
+        require_on(request, "power")
+        task = request.app[RESTARTS].pop(inst, None)
+        if task:
+            task.cancel()
+        if form.get("action") == "cancel_restart":
+            try:
+                files.set_live_restart(base, 0)
+            except (files.FileError, OSError) as exc:
+                fail(f"The server's file couldn't be written: {exc}")
+            audit(request, "restart cancelled", inst)
+            flash(request, "Restart cancelled. Players won't get any more warnings.")
+            raise web.HTTPFound(back)
+        try:
+            minutes = int(form.get("minutes", "").strip())
+        except ValueError:
+            minutes = 0
+        if not 1 <= minutes <= 60:
+            fail("The restart is 1 to 60 minutes away.")
+        try:
+            instance = await amp_instance(request, inst)
+            files.set_live_restart(base, int(time.time()) + minutes * 60)
+        except (AmpError, files.FileError, OSError) as exc:
+            fail(str(exc))
+        request.app[RESTARTS][inst] = asyncio.create_task(
+            restart_later(request.app, inst, base, instance, minutes * 60, request[USER]["username"]))
+        audit(request, "restart with warning", inst, "", f"in {minutes} min")
+        flash(request, f"{inst} restarts in {minutes} minutes. Players get warnings at 10, 5 and 1 minute.")
+        raise web.HTTPFound(back)
+
+    if form.get("action") in files.CORE_SETTINGS:
+        name = form.get("action")
+        try:
+            files.save_core_settings(base, name, form)
+        except (files.FileError, OSError) as exc:
+            audit(request, "core settings", inst, name, str(exc), ok=False)
+            fail(str(exc))
+        audit(request, "core settings", inst, name, ", ".join(f"{k}={form.get(k, 'off')}" for k, *_ in files.CORE_SETTINGS[name]))
+        flash(request, "Saved. Restart the mission or start a new game for it to apply.")
         raise web.HTTPFound(back)
 
     if form.get("action") == "players":
@@ -5108,6 +5192,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app[CONSOLE] = {}
     app[SETUPS] = {}
     app[SETUP_TASKS] = set()
+    app[RESTARTS] = {}
     app[SITE_LIVE] = {}
     app[FILES_ROOT] = files.instances_root(config.servers)
     app[PICTURES] = Path(config.database).resolve().parent / "server-pictures"
