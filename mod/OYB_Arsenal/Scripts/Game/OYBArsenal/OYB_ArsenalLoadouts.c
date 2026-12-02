@@ -165,6 +165,15 @@ modded class SCR_PlayerController
 		if (!character)
 			return;
 
+		// No enemy radios in a saved kit (OYB_ArsenalEnemyRadios.c).
+		array<string> radios = OYB_EnemyRadios.Carried(character, character.GetFaction());
+		if (!radios.IsEmpty())
+		{
+			PrintFormat("OYB_ARSENAL loadout save refused for player %1: enemy radio %2", GetPlayerId(), SCR_StringHelper.Join(", ", radios));
+			OYB_SendMessage(string.Format("Can't save with an enemy radio (%1). Drop it first.", SCR_StringHelper.Join(", ", radios)));
+			return;
+		}
+
 		string loadout = OYB_WriteKit(character);
 		if (loadout.IsEmpty())
 		{
@@ -234,6 +243,17 @@ modded class SCR_PlayerController
 		map<ResourceName, int> carried = new map<ResourceName, int>();
 		OYB_CountPrefabs(saved, wanted);
 		OYB_CountPrefabs(OYB_WriteKit(character), carried);
+
+		// A kit saved with an enemy radio before that was refused can't bring it back.
+		array<ResourceName> kitPrefabs = {};
+		foreach (ResourceName kitItem, int kitItemCount : wanted)
+			kitPrefabs.Insert(kitItem);
+		array<string> kitRadios = OYB_EnemyRadios.InPrefabs(kitPrefabs, character.GetFaction());
+		if (!kitRadios.IsEmpty())
+		{
+			OYB_SendMessage(string.Format("Loadout %1 has an enemy radio (%2). Save the slot again without it.", slot + 1, SCR_StringHelper.Join(", ", kitRadios)));
+			return;
+		}
 
 		// Items from a mod that's no longer loaded can't be spawned, and the game
 		// would stop halfway through the kit after the supplies were taken.
@@ -372,7 +392,7 @@ modded class SCR_PlayerController
 		IEntity arsenalEntity = resourceComponent.GetOwner();
 		SCR_ArsenalComponent arsenal = SCR_ArsenalComponent.FindArsenalComponent(arsenalEntity);
 		InventoryStorageManagerComponent inventory = character.GetCharacterController().GetInventoryStorageManager();
-		if (!arsenal || !arsenal.OYB_IsFull() || !inventory || !inventory.ValidateStorageRequest(arsenalEntity) || vector.DistanceSq(character.GetOrigin(), arsenalEntity.GetOrigin()) > OYB_MAX_ARSENAL_DISTANCE_SQ)
+		if (!arsenal || !arsenal.OYB_IsFull() || !inventory || !inventory.ValidateItemRequest(arsenalEntity) || vector.DistanceSq(character.GetOrigin(), arsenalEntity.GetOrigin()) > OYB_MAX_ARSENAL_DISTANCE_SQ)
 			return null;
 
 		return arsenal;
@@ -718,6 +738,12 @@ modded class SCR_PlayerController
 			OYB_RpcDo_LoadoutNames(names);
 		else
 			Rpc(OYB_RpcDo_LoadoutNames, names);
+	}
+
+	// For other OYB Arsenal files (the respawn-kit check).
+	void OYB_TellLoadout(string text)
+	{
+		OYB_SendMessage(text);
 	}
 
 	protected void OYB_SendMessage(string text)

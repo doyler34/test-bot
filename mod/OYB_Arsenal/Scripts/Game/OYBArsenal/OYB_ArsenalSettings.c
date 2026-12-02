@@ -356,7 +356,7 @@ modded class SCR_ResourcePlayerControllerInventoryComponent
 		IEntity arsenalEntity = resourceComponent.GetOwner();
 		if (!storageParent && vector.DistanceSq(buyer.GetOrigin(), storagePosition) > MAX_REFUNDING_DISTANCE_SQ)
 			return;
-		if (vector.DistanceSq(arsenalEntity.GetOrigin(), storagePosition) > MAX_REFUNDING_DISTANCE_SQ || !inventory.ValidateStorageRequest(arsenalEntity))
+		if (vector.DistanceSq(arsenalEntity.GetOrigin(), storagePosition) > MAX_REFUNDING_DISTANCE_SQ || !inventory.ValidateItemRequest(arsenalEntity))
 			return;
 
 		SCR_ArsenalComponent arsenal = SCR_ArsenalComponent.FindArsenalComponent(arsenalEntity);

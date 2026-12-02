@@ -51,7 +51,7 @@ modded class SCR_InventoryStorageBaseUI
 	//------------------------------------------------------------------------------------------------
 	// Filtering
 
-	override protected void GetAllItems(out notnull array<IEntity> pItemsInStorage, BaseInventoryStorageComponent pStorage = null)
+	override void GetAllItems(out notnull array<IEntity> pItemsInStorage, BaseInventoryStorageComponent pStorage = null)
 	{
 		super.GetAllItems(pItemsInStorage, pStorage);
 		OYB_FilterArsenalItems(pItemsInStorage, pStorage);
@@ -395,16 +395,17 @@ modded class SCR_InventoryStorageBaseUI
 		AlignableSlot.SetHorizontalAlign(categoryRow, LayoutHorizontalAlign.Stretch);
 
 		// The inventory already uses MenuTabLeft / MenuTabRight (Q / E, LB / RB) to
-		// turn the grid's pages, so categories cycle on MenuFilter instead.
-		SCR_InputButtonComponent cycle = OYB_CreateNavButton(categoryRow, "MenuFilter", "Category");
+		// turn the grid's pages, so categories cycle on their own key (X / Menu by
+		// default, rebindable under Settings > Keybinds > OYB).
+		SCR_InputButtonComponent cycle = OYB_CreateNavButton(categoryRow, "OYB_ArsenalCategory", "Category");
 		if (cycle)
 			cycle.m_OnActivated.Insert(OYB_OnNextCategory);
 
 		// The Weapon key and < M16A2 > pick which carried weapon the Fits list
-		// and attachment fitting work on. On a controller MenuRefresh is the same
-		// button as Requisition, so there the key is hidden and the weapon in
+		// and attachment fitting work on. On a controller its default (X) is the
+		// same button as Requisition, so there the key is hidden and the weapon in
 		// hand is used.
-		m_OYB_WeaponKey = OYB_CreateNavButton(categoryRow, "MenuRefresh", "Weapon");
+		m_OYB_WeaponKey = OYB_CreateNavButton(categoryRow, "OYB_ArsenalWeapon", "Weapon");
 		if (m_OYB_WeaponKey)
 			m_OYB_WeaponKey.m_OnActivated.Insert(OYB_OnWeaponKey);
 
@@ -496,7 +497,7 @@ modded class SCR_InventoryStorageBaseUI
 		// Key buttons, so they work from a keyboard or controller with their
 		// prompt shown, and can still be clicked.
 		// MenuSave shares X with Category inside the inventory.
-		SCR_InputButtonComponent save = OYB_CreateNavButton(row, "MenuFavourite", "Save");
+		SCR_InputButtonComponent save = OYB_CreateNavButton(row, "OYB_ArsenalSave", "Save");
 		if (save)
 			save.m_OnActivated.Insert(OYB_OnSaveKey);
 
@@ -644,9 +645,10 @@ modded class SCR_InventoryStorageBaseUI
 		m_aOYB_CategoryCounts.Clear();
 	}
 
-	// V on keyboard (the game's MenuDelete, a click action). Space (MenuDeploy)
-	// only works on the respawn screen and MenuRename is R, the Weapon key.
-	protected static const string OYB_LOAD_ACTION = "MenuDelete";
+	// V on keyboard by default. All four arsenal keys are OYB's own actions
+	// (Configs/System/chimeraInputCommon.conf), so players can rebind them
+	// under Settings > Keybinds > OYB without changing the game's menu keys.
+	protected static const string OYB_LOAD_ACTION = "OYB_ArsenalLoad";
 
 	protected void OYB_UpdateLoadoutText()
 	{
