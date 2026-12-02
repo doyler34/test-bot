@@ -1,0 +1,23 @@
+Vehicle {
+ ID "BBCBA43A9778AE21"
+ components {
+  ActionsManagerComponent "{C97BE5489221AE18}" {
+   additionalActions {
+    OYB_ToggleVehicleLockAction "{6E2B9D41C7A35F18}" {
+     ParentContextList {
+      "door_l01"
+      "door_l01_int"
+      "driver"
+      "hatch_driver"
+      "pilot"
+     }
+     UIInfo SCR_ActionUIInfo "{6E2B9D41C7A35F19}" {
+      Name "Lock vehicle"
+      m_sIconName "server-locked"
+     }
+     "Sort Priority" 10
+    }
+   }
+  }
+ }
+}

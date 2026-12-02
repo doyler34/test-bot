@@ -1,0 +1,19 @@
+SCR_ChimeraCharacter {
+ ID "520EC961A090B1EE"
+ components {
+  ActionsManagerComponent "{520EA1D2F659CE02}" {
+   additionalActions {
+    OYB_GiveVehicleAccessAction "{7A4C1E93B58D2F60}" {
+     ParentContextList {
+      "default"
+     }
+     UIInfo UIInfo "{7A4C1E93B58D2F61}" {
+      Name "Give vehicle access"
+     }
+     VisibilityRange 1.5
+     "Sort Priority" 2000
+    }
+   }
+  }
+ }
+}
