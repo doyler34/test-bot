@@ -1,11 +1,11 @@
-// Base protection rings for admins and Game Masters. OYB_ToggleBaseRings (F3,
-// rebindable under Settings > Keybinds > OYB) shows or hides each main base's
-// zone in the world, in the side's colour: a fence on the outer edge, where the
-// warning starts, and a ring further in where enemies get killed. Only drawn on
-// the admin's own screen; the server checks the role before sending the zones.
+// Base protection rings for admins and Game Masters. The "Base rings" button
+// on the Game Master toolbar (Configs/Editor/ActionLists/Toolbar/EditToolbar.conf)
+// shows or hides each main base's zone in the world, in the side's colour: a
+// fence on the outer edge, where the warning starts, and a ring further in where
+// enemies get killed. Only drawn on the admin's own screen; the server checks
+// the role before sending the zones.
 class OYB_BaseRings
 {
-	protected static const string ACTION = "OYB_ToggleBaseRings";
 	protected static const float STEP = 5;
 	protected static const int CHUNK = 32;
 	protected static const int POST_EVERY = 4;
@@ -15,10 +15,10 @@ class OYB_BaseRings
 
 	protected static ref OYB_BaseRings s_Instance;
 
-	protected bool m_bListening;
 	protected bool m_bOn;
 	protected string m_sZones;
 	protected ref array<ref Shape> m_aShapes = {};
+	protected ref ScriptInvokerBool m_OnChanged = new ScriptInvokerBool();
 
 	static OYB_BaseRings Get()
 	{
@@ -28,18 +28,22 @@ class OYB_BaseRings
 		return s_Instance;
 	}
 
-	void Listen()
+	bool IsOn()
 	{
-		if (m_bListening)
-			return;
-
-		GetGame().GetInputManager().AddActionListener(ACTION, EActionTrigger.DOWN, Toggle);
-		m_bListening = true;
+		return m_bOn;
 	}
 
-	protected void Toggle()
+	ScriptInvokerBool GetOnChanged()
 	{
-		if (m_bOn)
+		return m_OnChanged;
+	}
+
+	void SetOn(bool on)
+	{
+		if (on == m_bOn)
+			return;
+
+		if (!on)
 		{
 			Hide();
 			SCR_HintManagerComponent.ShowCustomHint("Base rings hidden", "Base protection", 2);
@@ -47,6 +51,7 @@ class OYB_BaseRings
 		}
 
 		m_bOn = true;
+		m_OnChanged.Invoke(true);
 		Request();
 		GetGame().GetCallqueue().CallLater(Request, REFRESH_MS, true);
 	}
@@ -57,6 +62,7 @@ class OYB_BaseRings
 		m_sZones = string.Empty;
 		m_aShapes.Clear();
 		GetGame().GetCallqueue().Remove(Request);
+		m_OnChanged.Invoke(false);
 	}
 
 	protected void Request()
@@ -161,14 +167,6 @@ class OYB_BaseRings
 
 modded class SCR_PlayerController
 {
-	override void OnControlledEntityChanged(IEntity from, IEntity to)
-	{
-		super.OnControlledEntityChanged(from, to);
-
-		if (GetGame().GetPlayerController() == this)
-			OYB_BaseRings.Get().Listen();
-	}
-
 	void OYB_RequestBaseRings()
 	{
 		if (Replication.IsServer())
@@ -196,5 +194,48 @@ modded class SCR_PlayerController
 	protected void OYB_RpcDo_BaseRings(bool allowed, string zones, float warnBand)
 	{
 		OYB_BaseRings.Get().Received(allowed, zones, warnBand);
+	}
+}
+
+// The Game Master toolbar button: lit while the rings are shown.
+[BaseContainerProps(), SCR_BaseContainerCustomTitleUIInfo("m_Info")]
+class OYB_BaseRingsToolbarAction : SCR_BaseToggleToolbarAction
+{
+	override bool IsServer()
+	{
+		return false;
+	}
+
+	override bool CanBeShown(SCR_EditableEntityComponent hoveredEntity, notnull set<SCR_EditableEntityComponent> selectedEntities, vector cursorWorldPosition, int flags)
+	{
+		return true;
+	}
+
+	override bool CanBePerformed(SCR_EditableEntityComponent hoveredEntity, notnull set<SCR_EditableEntityComponent> selectedEntities, vector cursorWorldPosition, int flags)
+	{
+		return true;
+	}
+
+	override void Perform(SCR_EditableEntityComponent hoveredEntity, notnull set<SCR_EditableEntityComponent> selectedEntities, vector cursorWorldPosition, int flags, int param = -1)
+	{
+		OYB_BaseRings rings = OYB_BaseRings.Get();
+		rings.SetOn(!rings.IsOn());
+	}
+
+	override void Track()
+	{
+		OYB_BaseRings rings = OYB_BaseRings.Get();
+		rings.GetOnChanged().Insert(OnChanged);
+		OnChanged(rings.IsOn());
+	}
+
+	override void Untrack()
+	{
+		OYB_BaseRings.Get().GetOnChanged().Remove(OnChanged);
+	}
+
+	protected void OnChanged(bool on)
+	{
+		Toggle(on, on);
 	}
 }
