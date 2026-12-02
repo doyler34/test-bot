@@ -11,6 +11,9 @@
 //    vehicle's storage, its supplies and its support stations (repair, refuel,
 //    rearm, heal). Anyone locked out who still ends up inside is put out.
 //  - Ownership, the lock and given access end when the owner dies or leaves.
+//  - Locking and unlocking click like a key turning (the vehicle's own
+//    ignition key sounds, SOUND_VEHICLE_IGNITIONKEY_ON / _OFF), heard nearby.
+//  - AI on the owner's side won't use a locked vehicle either.
 // The state lives on the SCR_VehicleSpawnProtectionComponent every vehicle has.
 class OYB_VehicleLock
 {
@@ -220,13 +223,42 @@ modded class SCR_VehicleSpawnProtectionComponent
 	protected int m_iOYBOwner;
 	[RplProp()]
 	protected string m_sOYBFaction;
-	[RplProp()]
+	[RplProp(onRplName: "OYB_OnLockReplicated")]
 	protected bool m_bOYBLocked;
 	// Player ids the owner gave access to, as ",4,17," (empty: none).
 	[RplProp()]
 	protected string m_sOYBAccess;
 
 	protected int m_iOYBTrackedOwner;
+	protected int m_iOYBCreated;
+
+	override void OnPostInit(IEntity owner)
+	{
+		super.OnPostInit(owner);
+		m_iOYBCreated = System.GetTickCount();
+	}
+
+	// Clients hear the click when the lock changes, not when the vehicle first streams in.
+	protected void OYB_OnLockReplicated()
+	{
+		if (System.GetTickCount() - m_iOYBCreated > 3000)
+			OYB_PlayLockSound(m_bOYBLocked);
+	}
+
+	protected void OYB_PlayLockSound(bool locked)
+	{
+		if (RplSession.Mode() == RplMode.Dedicated)
+			return;
+
+		SoundComponent sound = SoundComponent.Cast(GetOwner().FindComponent(SoundComponent));
+		if (!sound)
+			return;
+
+		if (locked)
+			sound.SoundEvent("SOUND_VEHICLE_IGNITIONKEY_ON");
+		else
+			sound.SoundEvent("SOUND_VEHICLE_IGNITIONKEY_OFF");
+	}
 
 	int OYB_GetOwner()
 	{
@@ -246,12 +278,15 @@ modded class SCR_VehicleSpawnProtectionComponent
 	// Server.
 	void OYB_SetState(int owner, string faction, bool locked, string access)
 	{
+		bool click = locked != m_bOYBLocked;
 		m_iOYBOwner = owner;
 		m_sOYBFaction = faction;
 		m_bOYBLocked = locked;
 		m_sOYBAccess = access;
 		Replication.BumpMe();
 		OYB_OnOwnerReplicated();
+		if (click)
+			OYB_PlayLockSound(locked);
 	}
 
 	// Server.
@@ -259,6 +294,7 @@ modded class SCR_VehicleSpawnProtectionComponent
 	{
 		m_bOYBLocked = locked;
 		Replication.BumpMe();
+		OYB_PlayLockSound(locked);
 	}
 
 	// Server.
@@ -696,5 +732,35 @@ modded class SCR_BaseGameMode
 
 		if (Replication.IsServer())
 			OYB_VehicleLock.Get().Release(playerId);
+	}
+}
+
+// AI keeps out of vehicles that are locked against it (on the owner's side and not in the owner's squad).
+modded class SCR_AIGoalReaction_GetInVehicle
+{
+	override void PerformReaction(notnull SCR_AIUtilityComponent utility, SCR_AIMessageBase message)
+	{
+		SCR_AIMessage_GetIn msg = SCR_AIMessage_GetIn.Cast(message);
+		if (msg && OYB_VehicleLock.LockedFor(msg.m_Vehicle, utility.m_OwnerEntity))
+			return;
+
+		super.PerformReaction(utility, message);
+	}
+
+	override void PerformReaction(notnull SCR_AIGroupUtilityComponent utility, SCR_AIMessageBase message)
+	{
+		SCR_AIMessage_GetIn msg = SCR_AIMessage_GetIn.Cast(message);
+		if (msg && msg.m_Vehicle && utility.m_Owner)
+		{
+			array<AIAgent> agents = {};
+			utility.m_Owner.GetAgents(agents);
+			foreach (AIAgent agent : agents)
+			{
+				if (agent && OYB_VehicleLock.LockedFor(msg.m_Vehicle, agent.GetControlledEntity()))
+					return;
+			}
+		}
+
+		super.PerformReaction(utility, message);
 	}
 }
