@@ -24,6 +24,8 @@ from .suspicion import DEFAULTS, Detector, check_settings
 from .resend_watch import ResendWatch
 from .tk_burst import IGNORED_DAMAGE, TkBurst
 
+AMP_SYNC_SECONDS = 30       # how often the servers (home page cards) are matched to AMP's instance list
+
 # How much of the log end a crash report shows: enough to see what went wrong, short enough for Discord.
 CRASH_LINES = 25
 CRASH_CHARS = 3200
@@ -206,22 +208,78 @@ class ServerManager:
         self._config_admins: dict[str, tuple] = {}
         # Starts or stops a server through AMP: async (state, "start" | "stop"), set by the web app.
         self.amp_power = None
+        # AMP (panel.amp.Amp) and the instances folder, set by the web app: the servers then follow AMP
+        self.amp = None
+        self.instances_root = None
+        self._state_tasks: dict[str, list[asyncio.Task]] = {}
 
     def start(self):
-        for state in self.states.values():
-            if state.config.configured:
-                self._tasks.append(asyncio.create_task(self._run(state)))
-            else:
-                state.error = "RCON is not set up in panel.local.json"
+        for state in list(self.states.values()):
+            self._start_state(state)
         if any(s.config.service for s in self.states.values()):
             self._tasks.append(asyncio.create_task(self._watch_memory()))
         self._tasks.append(asyncio.create_task(self._watch_monitor()))
         self._tasks.append(asyncio.create_task(self._watch_attacks()))
         self._tasks.append(asyncio.create_task(self._maintain()))
-        for state in self.states.values():
-            if state.config.log_dir:
-                self._tasks.append(asyncio.create_task(self._watch_logs(state)))
-                self._tasks.append(asyncio.create_task(self._watch_loadouts(state)))
+        if self.amp and self.instances_root:
+            self._tasks.append(asyncio.create_task(self._watch_amp()))
+
+    def _start_state(self, state: ServerState):
+        tasks = self._state_tasks.setdefault(state.config.id, [])
+        if state.config.configured:
+            tasks.append(asyncio.create_task(self._run(state)))
+        else:
+            state.error = ("RCON is not set up in this server's serverconfig.json" if state.config.amp_instance
+                           else "RCON is not set up in panel.local.json")
+        if state.config.log_dir:
+            tasks.append(asyncio.create_task(self._watch_logs(state)))
+            tasks.append(asyncio.create_task(self._watch_loadouts(state)))
+        self._tasks.extend(tasks)
+
+    def add_server(self, config: ServerConfig) -> ServerState:
+        """A server that wasn't there when the panel started (a new AMP instance)."""
+        state = ServerState(config, detector=Detector(self.config.suspicion))
+        self.states[config.id] = state
+        self._start_state(state)
+        log.info("server %s added (AMP instance %s)", config.id, config.amp_instance)
+        return state
+
+    async def remove_server(self, server_id: str):
+        """Stops watching a server and drops it (its AMP instance was deleted)."""
+        state = self.states.pop(server_id, None)
+        tasks = self._state_tasks.pop(server_id, [])
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.wait(tasks, timeout=2)
+        self._tasks = [t for t in self._tasks if t not in tasks]
+        if state and state.client:
+            state.client.close()
+        log.info("server %s removed (no AMP instance any more)", server_id)
+
+    async def sync_amp(self):
+        """One pass of following AMP. AMP not answering changes nothing, so a hiccup never hides servers."""
+        from . import amp_cards
+        try:
+            instances = await self.amp.instances()
+        except Exception as exc:
+            log.warning("AMP instance list not read, servers left as they are: %s", exc)
+            return
+        add, drop = await asyncio.to_thread(amp_cards.plan, self.states, instances, Path(self.instances_root))
+        for server_id in drop:
+            await self.remove_server(server_id)
+        for config in add:
+            self.add_server(config)
+
+    async def _watch_amp(self):
+        while not self._stopping:
+            try:
+                await self.sync_amp()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("following AMP's instances failed")
+            await asyncio.sleep(AMP_SYNC_SECONDS)
 
     async def stop(self):
         # On 3.11 a cancel that lands as a wait_for finishes can be swallowed,
@@ -232,7 +290,7 @@ class ServerManager:
                 task.cancel()
             _, pending = await asyncio.wait(self._tasks, timeout=1)
             self._tasks = list(pending)
-        for state in self.states.values():
+        for state in list(self.states.values()):
             if state.client:
                 state.client.close()
         await self.alerts.close()
@@ -259,7 +317,7 @@ class ServerManager:
 
     async def _watch_memory(self):
         while not self._stopping:
-            for state in self.states.values():
+            for state in list(self.states.values()):
                 if state.config.service:
                     try:
                         await self.refresh_memory(state)
@@ -284,7 +342,7 @@ class ServerManager:
                 if beat % 4 == 0:
                     await self.find_programs(proc_root)
                 beat += 1
-                await asyncio.gather(*(self.monitor_server(state, proc_root) for state in self.states.values()))
+                await asyncio.gather(*(self.monitor_server(state, proc_root) for state in list(self.states.values())))
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -1003,7 +1061,7 @@ class ServerManager:
         """Admin IDs from each server's own serverconfig.json (AMP keeps it beside the
         logs). Only Reforger IDs count; Steam IDs there can't be matched to a player."""
         found = set()
-        for state in self.states.values():
+        for state in list(self.states.values()):
             found |= {a for a in self.server_config_admins(state) or () if valid_identity(a)}
         return found
 
@@ -1099,7 +1157,7 @@ class ServerManager:
     async def kick_everywhere(self, identity: str) -> list[str]:
         """Kick this account from every server it is on right now."""
         kicked = []
-        for state in self.states.values():
+        for state in list(self.states.values()):
             for player in list(state.players):
                 if player["identity"] == identity:
                     self._ip_kicked[identity] = now()
@@ -1135,7 +1193,7 @@ class ServerManager:
 
     async def _push_locked(self, ban, action: str) -> dict[str, str]:
         results = {}
-        for state in self.states.values():
+        for state in list(self.states.values()):
             if not state.config.configured:
                 continue
             if action == "unban" and "ban" not in self.db.synced(ban["id"]).get(state.config.id, set()):
@@ -1167,7 +1225,7 @@ class ServerManager:
         async with self._ban_lock:
             self.db.clear_synced(ban["id"])
             results = {}
-            for state in self.states.values():
+            for state in list(self.states.values()):
                 if not state.config.configured:
                     continue
                 if state.online:

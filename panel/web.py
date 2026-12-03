@@ -5209,6 +5209,9 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
             raise AmpError(f"AMP has no instance called {name or '(unknown)'}")
         await app[AMP].power(instance, action)
     app[MANAGER].amp_power = amp_power
+    # the servers (home page cards) follow AMP: new Reforger instances appear, deleted ones go
+    app[MANAGER].amp = app[AMP]
+    app[MANAGER].instances_root = app[FILES_ROOT]
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(HERE / "templates"),
                              autoescape=True, trim_blocks=True, lstrip_blocks=True)
     env.filters.update(axis=_axis, rolename=lambda role: auth.ROLE_NAMES.get(role, role), ts=_ts, ago=_ago, clock=_clock, hms=_hms, until=_until, span=_span, gb=memory.gb,
