@@ -27,7 +27,7 @@ from bot.mortar.solution import OUT_OF_RANGE, apply_wind, bearing, parse_grid, p
 from bot.mortar.wind import Wind
 
 from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_TEAMKILL
-from . import archive, attacks, auth, ballistics, campaign_save, rotation, console, files, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
+from . import archive, attacks, auth, ballistics, campaign_save, console, files, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
@@ -2183,140 +2183,6 @@ async def remove_picture(request):
     raise web.HTTPFound("/settings/pictures")
 
 
-ROTATION_NAME = 60
-# What the postgame reset script needs after it deletes the save folder, so it copies the next rotation in.
-ROTATION_SCRIPT_LINE = ('[ -d "$profile_dir/rotation-next" ] && rm -rf -- "$profile_dir/profile/.save" && cp -a'
-                        ' "$profile_dir/rotation-next" "$profile_dir/profile/.save" && chown -R amp:amp'
-                        ' "$profile_dir/profile/.save"')
-
-
-async def restage(request, state):
-    try:
-        request.app[MANAGER].restage(state.config.id)
-    except OSError as exc:
-        flash(request, f"Couldn't ready the next rotation for the reset script: {exc}", "error")
-
-
-def rotation_folder(request, server_id):
-    return Path(request.app[CONFIG].database).resolve().parent / "rotations" / server_id / str(time.time_ns())
-
-
-async def rotations_page(request):
-    require(request, "rotations")
-    db = request.app[DB]
-    rows = []
-    for st in request.app[MANAGER].states.values():
-        if not st.config.log_dir:
-            continue
-        found = await asyncio.to_thread(rotation.newest_savepoint, st.config.log_dir)
-        nxt = db.next_rotation(st.config.id)
-        rows.append({"state": st, "rotations": db.rotations(st.config.id), "status": db.rotation_state(st.config.id),
-                     "next": nxt["id"] if nxt else None, "loading": st.rotating, "has_save": bool(found),
-                     "mode": request.app[MANAGER].rotation_mode(st)})
-    return render(request, "rotations.html", rows=rows, name_limit=ROTATION_NAME, script=rotation.RESET_SCRIPT,
-                  copy_targets=[(r["state"].config.id, r["state"].config.name) for r in rows],
-                  script_line=ROTATION_SCRIPT_LINE)
-
-
-def rotation_server(request):
-    server_id = request.match_info["id"]
-    state = request.app[MANAGER].states.get(server_id)
-    if not state or not state.config.log_dir:
-        raise web.HTTPNotFound(text="No such server.")
-    return state
-
-
-def rotation_row(request, state):
-    row = request.app[DB].rotation(int(request.match_info["rid"]))
-    if not row or row["server"] != state.config.id:
-        raise web.HTTPNotFound(text="No such rotation.")
-    return row
-
-
-async def capture_rotation(request):
-    require(request, "rotations")
-    state = rotation_server(request)
-    name = " ".join(str((await request.post()).get("name", "")).split())[:ROTATION_NAME]
-    if not name:
-        flash(request, "Give the rotation a name.", "error")
-        raise web.HTTPFound("/settings/rotations")
-    folder = rotation_folder(request, state.config.id)
-    try:
-        mission, about = await asyncio.to_thread(rotation.capture, state.config.log_dir, folder)
-    except (OSError, ValueError, IndexError, struct.error) as exc:
-        shutil.rmtree(folder, ignore_errors=True)
-        audit(request, "rotation save failed", state.config.id, detail=str(exc), ok=False)
-        flash(request, f"Couldn't save it: {exc}", "error")
-        raise web.HTTPFound("/settings/rotations")
-    request.app[DB].add_rotation(state.config.id, name, str(folder), mission, about, request[USER]["username"])
-    audit(request, "rotation saved", state.config.id, target=name)
-    flash(request, f"Saved {name}.")
-    await restage(request, state)
-    raise web.HTTPFound("/settings/rotations")
-
-
-async def change_rotation(request):
-    require(request, "rotations")
-    state = rotation_server(request)
-    row = rotation_row(request, state)
-    db, what = request.app[DB], request.match_info["what"]
-    if what in ("up", "down"):
-        db.move_rotation(row["id"], -1 if what == "up" else 1)
-    elif what in ("on", "off"):
-        db.set_rotation_active(row["id"], what == "on")
-        audit(request, f"rotation switched {what}", state.config.id, target=row["name"])
-    elif what == "delete":
-        db.delete_rotation(row["id"])
-        shutil.rmtree(row["folder"], ignore_errors=True)
-        audit(request, "rotation deleted", state.config.id, target=row["name"])
-        flash(request, f"Deleted {row['name']}.")
-    elif what == "copy":
-        await copy_rotation(request, state, row)
-    elif what == "load":
-        require(request, "power")
-        error = await request.app[MANAGER].load_rotation(state.config.id, row["id"], request[USER]["username"])
-        flash(request, f"Couldn't load it: {error}" if error else f"Loaded {row['name']}. The server is starting.",
-              "error" if error else "ok")
-    else:
-        raise web.HTTPNotFound()
-    await restage(request, state)
-    raise web.HTTPFound("/settings/rotations")
-
-
-async def copy_rotation(request, state, row):
-    """Copy a rotation to another server, which starts its own copy at the end of its list."""
-    target = request.app[MANAGER].states.get(str((await request.post()).get("to", "")))
-    if not target or not target.config.log_dir or target is state:
-        flash(request, "Pick another server to copy it to.", "error")
-        return
-    found = await asyncio.to_thread(rotation.newest_savepoint, target.config.log_dir)
-    if found and found[1] != row["mission"]:
-        flash(request, f"{target.config.name} is on a different scenario, so {row['name']} can't load there.", "error")
-        return
-    folder = rotation_folder(request, target.config.id)
-    try:
-        await asyncio.to_thread(shutil.copytree, row["folder"], folder)
-    except OSError as exc:
-        shutil.rmtree(folder, ignore_errors=True)
-        flash(request, f"Couldn't copy it: {exc}", "error")
-        return
-    request.app[DB].add_rotation(target.config.id, row["name"], str(folder), row["mission"], row["about"],
-                                 request[USER]["username"])
-    audit(request, "rotation copied", target.config.id, target=row["name"], detail=f"from {state.config.name}")
-    flash(request, f"Copied {row['name']} to {target.config.name}.")
-    await restage(request, target)
-
-
-async def switch_rotations(request):
-    require(request, "rotations")
-    state = rotation_server(request)
-    on = request.match_info["what"] == "on"
-    request.app[DB].set_rotation_enabled(state.config.id, on)
-    audit(request, f"rotations switched {'on' if on else 'off'}", state.config.id)
-    await restage(request, state)
-    raise web.HTTPFound("/settings/rotations")
-
-
 async def picture_serve(request):
     name = request.match_info["name"]
     stem, _, ext = name.rpartition(".")
@@ -3285,12 +3151,6 @@ async def manage_newgame(request):
     manager = request.app[MANAGER]
     state = next((st for st in manager.states.values()
                   if (st.config.amp_instance or amp_instance_name(st.config.log_dir)) == inst), None)
-    rotation = None
-    if state:
-        try:
-            rotation = manager.new_game_rotation(state.config.id, request[USER]["username"])
-        except OSError as exc:
-            problem = f" Its next rotation couldn't be put in ({exc}), so it's a normal new game."
     if was_running:
         try:
             await request.app[AMP].instance_power(inst, "start")
@@ -3298,8 +3158,7 @@ async def manage_newgame(request):
             problem = f" It didn't start again ({exc}). Start it from here."
     audit(request, "new game", inst, detail=f"old save kept at {kept}", ok=not problem)
     alert(request, f"New game: {inst}", f"By {request[USER]['username']}. The old save is kept at {kept}.", colour=GOLD)
-    on = f" It starts on the rotation {rotation['name']}." if rotation else ""
-    flash(request, f"{inst} is on a new game.{on} Its old save is kept at {kept}." + problem,
+    flash(request, f"{inst} is on a new game. Its old save is kept at {kept}." + problem,
           "error" if problem else "ok")
     raise web.HTTPFound(back)
 
@@ -5324,10 +5183,6 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_post("/settings/pictures/{id}/remove", remove_picture)
     app.router.add_post("/settings/pictures/{id}/details", save_card_details)
     app.router.add_get("/server-picture/{name}", picture_serve)
-    app.router.add_get("/settings/rotations", rotations_page)
-    app.router.add_post("/settings/rotations/{id}/save", capture_rotation)
-    app.router.add_post("/settings/rotations/{id}/turn/{what:on|off}", switch_rotations)
-    app.router.add_post(r"/settings/rotations/{id}/{rid:\d+}/{what}", change_rotation)
     app.router.add_get("/control", control_redirect)
     app.router.add_post("/server/{id}/power/{action}", control_power)
     app.router.add_get("/server/{id}/kills.json", control_kills)
