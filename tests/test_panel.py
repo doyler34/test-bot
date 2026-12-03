@@ -2121,7 +2121,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("server-1 and server-3 would both be called Classic", clash)
             await self.client.post("/discord/names", data={"csrf": token, "action": "publish",
                 "doc": json.dumps({"names": {"server-3": "Classic #2"}})})
-        self.assertEqual(json.loads(self.db.discord_doc("names")["published"]), {"names": {"server-3": "Classic #2"}})
+        self.assertEqual(json.loads(self.db.discord_doc("names")["published"]), {"names": {"server-3": "Classic #2"}, "hidden": [], "logs": {}})
 
     async def test_server_info(self):
         await self.login("boss", "boss-password")

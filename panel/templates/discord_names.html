@@ -10,14 +10,24 @@
       <section class="card">
         <h2>What each server is called in Discord</h2>
         <p class="muted">Used everywhere the bot names a server: the SERVER STATUS channels, the #servers card, match alerts and results, and the match-notification buttons. Leave a box empty to keep the default.</p>
+        <p class="muted"><b>Show in SERVER STATUS</b> off removes that server's status channel from Discord (on puts it back). <b>Follows</b> picks which AMP server it shows; the bot switches over within a minute, no restart.</p>
         {% if not servers %}
         <p class="warn">The bot hasn't sent its list of servers yet. Make sure it's running and has been updated, then reload this page.</p>
         {% endif %}
         <div class="dc-names">
           {% for s in servers %}
+          {% set picked = (doc.get("logs") or {}).get(s.id, "") %}
           <div class="dc-name">
             <div><b>{{ s.id }}</b>{% if not s.enabled %} <span class="pill">not running</span>{% endif %}<br><span class="muted">Default: {{ s.default }}</span></div>
             <input data-server="{{ s.id }}" data-default="{{ s.default }}" value="{{ doc.names.get(s.id, '') }}" placeholder="{{ s.default }}" maxlength="40">
+            <label class="check"><input type="checkbox" data-show="{{ s.id }}" {% if s.id not in (doc.get("hidden") or []) %}checked{% endif %}> Show in SERVER STATUS</label>
+            <label>Follows
+              <select data-follow="{{ s.id }}">
+                <option value="">What the bot's servers.local.json says{% if s.log_dir and not picked %} ({{ s.log_dir.split('/instances/')[-1].split('/')[0] }}){% endif %}</option>
+                {% for c in amp_logs %}<option value="{{ c.value }}" {% if c.value == picked %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
+                {% if picked and picked not in amp_logs|map(attribute="value")|list %}<option value="{{ picked }}" selected>{{ picked.split('/instances/')[-1].split('/')[0] }} (no longer in AMP)</option>{% endif %}
+              </select>
+            </label>
           </div>
           {% endfor %}
         </div>

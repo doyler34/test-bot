@@ -316,7 +316,8 @@ function namesEditor() {
   const name = (input) => input.value.trim() || input.dataset.default;
   function draw() {
     const stats = h("div", { class: "dc-channels" }, h("div", { class: "dc-category" }, "⌄ SERVER STATUS"),
-      inputs.map((input, i) => h("div", { class: "dc-channel" }, `${["🟢", "🟡", "🟢"][i % 3]} ${name(input)} · ${["46 min", "Waiting for match", "1h 12m"][i % 3]}`)));
+      inputs.filter((input) => { const c = form.querySelector(`[data-show="${input.dataset.server}"]`); return !c || c.checked; })
+        .map((input, i) => h("div", { class: "dc-channel" }, `${["🟢", "🟡", "🟢"][i % 3]} ${name(input)} · ${["46 min", "Waiting for match", "1h 12m"][i % 3]}`)));
     const buttons = h("div", { class: "dc-row" }, inputs.map((input) => h("span", { class: "dc-btn s-blurple" }, `🔔 ${name(input)}`)));
     preview.replaceChildren(h("p", { class: "kicker" }, "Stats channels"), stats,
       h("p", { class: "kicker" }, "Match notification buttons"), buttons);
@@ -325,7 +326,10 @@ function namesEditor() {
   form.addEventListener("submit", () => {
     const names = {};
     for (const input of inputs) if (input.value.trim()) names[input.dataset.server] = input.value.trim();
-    document.getElementById("dc-doc").value = JSON.stringify({ names });
+    const hidden = [...form.querySelectorAll("[data-show]")].filter((c) => !c.checked).map((c) => c.dataset.show);
+    const logs = {};
+    for (const pick of form.querySelectorAll("[data-follow]")) if (pick.value) logs[pick.dataset.follow] = pick.value;
+    document.getElementById("dc-doc").value = JSON.stringify({ names, hidden, logs });
   });
   draw();
 }

@@ -20,6 +20,21 @@ LABELS = {"server-1": "Classic", "server-2": "3x Everon", "server-3": "Classic #
 
 # Names published from OYB Control; they win over everything below.
 OVERRIDES: dict[str, str] = {}
+# Also from OYB Control (Discord > Server names): servers whose SERVER STATUS channel is hidden, and the
+# log folder (AMP instance) each server follows instead of the one in servers.local.json.
+HIDDEN: set[str] = set()
+LOGS: dict[str, str] = {}
+
+
+def apply_links(bot):
+    """Point each server at the logs OYB Control picked (a picked server is switched on); servers with none
+    picked go back to servers.local.json."""
+    from dataclasses import replace
+    if not hasattr(bot, "_file_servers"):
+        bot._file_servers = tuple(bot.config.servers)
+    servers = tuple(replace(s, log_dir=LOGS[s.id], enabled=True) if LOGS.get(s.id) else s
+                    for s in bot._file_servers)
+    object.__setattr__(bot.config, "servers", servers)
 
 
 def default_label(server):
@@ -67,7 +82,7 @@ class ServerStats:
         self._applied_state = {}
 
     def stat_keys(self):
-        keys = [server.id for server in self.bot.config.servers]
+        keys = [server.id for server in self.bot.config.servers if server.id not in HIDDEN]
         if self.admin_role_id:
             keys.append("admins")
         keys += ["arma", "vc"]
@@ -236,6 +251,7 @@ class ServerStats:
         guild = self.bot.get_guild(self.bot.config.guild_id)
         if guild is None or self.category is None:
             return
+        await self._sync_tiles(guild)
         counts = self._in_game()
         servers = {s.id: s for s in self.bot.config.servers}
         now = time.time()
@@ -262,6 +278,28 @@ class ServerStats:
         # Redraw the #servers card with the same value at the same moment.
         if renamed_server and hasattr(self.bot, "refresh_servers"):
             await self.bot.refresh_servers()
+
+    async def _sync_tiles(self, guild):
+        """Hidden in OYB Control: the server's channel is deleted. Shown again: it's made again."""
+        wanted = self.stat_keys()
+        server_ids = {s.id for s in self.bot.config.servers}
+        for key in [k for k in self.channels if k in server_ids and k not in wanted]:
+            channel = self.channels.pop(key)
+            self._applied_state.pop(key, None)
+            with self.db:
+                self.db.execute("DELETE FROM stat_channels WHERE key=?", (key,))
+            try:
+                await channel.delete(reason="Hidden in OYB Control")
+                LOG.info("Removed the %s status channel (hidden in OYB Control)", key)
+            except discord.HTTPException:
+                LOG.warning("Could not remove the %s status channel", key)
+        missing = [k for k in wanted if k not in self.channels]
+        if missing:
+            existing = [c for c in guild.voice_channels
+                        if getattr(c, "category", None) is not None and c.category.id == self.category.id]
+            claimed = {c.id for c in self.channels.values()}
+            for key in missing:
+                await self._ensure_channel(guild, key, existing, claimed)
 
     async def run(self):
         while not self.bot.is_closed():

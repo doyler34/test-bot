@@ -247,6 +247,14 @@ class Welcome:
         self.docs["names"] = found
         server_stats.OVERRIDES.clear()
         server_stats.OVERRIDES.update(found[0].get("names", {}))
+        server_stats.HIDDEN.clear()
+        server_stats.HIDDEN.update(found[0].get("hidden", []))
+        logs = dict(found[0].get("logs", {}))
+        if logs != server_stats.LOGS:
+            server_stats.LOGS.clear()
+            server_stats.LOGS.update(logs)
+            if getattr(self.bot, "_booted", False) and hasattr(self.bot, "relink_servers"):
+                asyncio.get_event_loop().create_task(self.bot.relink_servers())
 
     def published(self, key):
         found = read_doc(self.path, key)
@@ -685,7 +693,8 @@ class Welcome:
         channels = [{"id": str(c.id), "name": c.name, "category": c.category.name if c.category else ""}
                     for c in guild.text_channels]
         servers = [{"id": s.id, "default": server_stats.default_label(s), "label": server_stats.label_for(s),
-                    "enabled": s.enabled, "settings": getattr(s, "settings", "")}
+                    "enabled": s.enabled, "settings": getattr(s, "settings", ""),
+                    "log_dir": getattr(s, "log_dir", ""), "hidden": s.id in server_stats.HIDDEN}
                    for s in getattr(self.bot.config, "servers", [])]
         from bot.discord import server_notifications
         configured = [s for s in getattr(self.bot.config, "servers", []) if hasattr(s, "rules")]

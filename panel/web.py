@@ -4804,6 +4804,17 @@ def discord_context(key, **extra):
     return {**base, **extra}
 
 
+def amp_log_choices(request):
+    """The game servers the panel follows (AMP instances), for Discord > Server names' "Follows" lists."""
+    from .amp_cards import linked_instance
+    found = []
+    for state in request.app[MANAGER].states.values():
+        name = linked_instance(state.config)
+        if name and state.config.log_dir:
+            found.append({"value": state.config.log_dir, "label": f"{state.config.name} ({name})"})
+    return sorted(found, key=lambda c: c["label"].lower())
+
+
 async def discord_page(request):
     key = request.match_info["page"]
     require(request, f"discord:{key}")
@@ -4821,7 +4832,8 @@ async def discord_page(request):
         state["doc"] = check(report["ban_settings"])[0]
     recent = request.app[DB].staff_alerts(10) if key == "staffalerts" else []
     return render(request, f"discord_{key}.html", bridge=report, default_doc=defaults(), problems=[], **state,
-                  recent=recent, pick=page_channel(request, key), **discord_context(key))
+                  recent=recent, pick=page_channel(request, key), amp_logs=amp_log_choices(request),
+                  **discord_context(key))
 
 
 async def discord_save(request):
@@ -4868,7 +4880,8 @@ async def save_doc(request, key, label, template, context):
     if action == "publish" or problems:
         state = discord_state(request, key, defaults, check)
         return render(request, template, bridge=bridge(request), default_doc=defaults(), problems=problems,
-                      pick=page_channel(request, key), **{**state, "doc": doc}, **context)
+                      pick=page_channel(request, key), amp_logs=amp_log_choices(request),
+                      **{**state, "doc": doc}, **context)
     audit(request, f"save {label} draft")
     flash(request, "Draft saved. Nothing changes in Discord until you publish.")
     raise web.HTTPFound(back)

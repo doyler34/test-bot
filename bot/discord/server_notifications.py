@@ -38,6 +38,7 @@ from bot.discord.match_results import MatchResults
 from bot.ranks.message_xp import award_message
 from bot.storage.maintenance import Maintenance
 from bot.discord.server_stats import ServerStats
+from bot.discord import server_stats
 
 logger = logging.getLogger("reforger.notifications")
 ANNOUNCEMENT_TTL = 30 * 60
@@ -142,6 +143,7 @@ class NotificationBot(TimerBot):
         self.monitors = []
         self._jobs = []
         self._trackers = []
+        self._server_jobs = {}
         self.rank_sync = RankSync(self)
         self.rank_command = RankCommand(self)
         migrate_combat(self.account_links.db)
@@ -306,61 +308,10 @@ class NotificationBot(TimerBot):
                 await self.close()
                 return
             self._booted = True
+            server_stats.apply_links(self)
             for server in self.config.servers:
-                if not server.enabled:
-                    continue
-
-                async def started(elapsed, server=server):
-                    age = max(0.0, elapsed)
-                    self.match_times[server.id] = (time.time() - age, time.monotonic() - age)
-                    self.live_board.start(server.id, label_for(server),
-                                          datetime.fromtimestamp(time.time() - age))
-                    self._dirty_cards.add(server.id)
-                    await self.refresh_servers()
-                    await self.server_stats.tick()  # push the state change immediately
-                    monitor = next(m for sid, m in self.monitors if sid == server.id)
-                    # Recovered old matches must not trigger a fresh notification.
-                    if elapsed >= ANNOUNCEMENT_TTL:
-                        return
-                    if server.id in MATCH_PING.get("off", []):
-                        logger.info("Match alerts for %s are turned off in OYB Control", server.id)
-                        return
-                    now = time.time()
-                    channel = self.announce_channel or self.channels_by_server.get(server.id)
-                    if channel is None:
-                        return
-                    self.store.enqueue(
-                        server.id, monitor.session_key, channel.id,
-                        label_for(server), now - elapsed, now,
-                    )
-
-                async def ended(server=server):
-                    self.live_board.finish(server.id)
-                    played = self.match_times.pop(server.id, None)
-                    if played is not None:
-                        # Post that match's own board once the ingestor has the
-                        # closing kills; the window is the match's own span.
-                        self.match_results.schedule(
-                            server.id, label_for(server),
-                            datetime.fromtimestamp(played[0]), datetime.now())
-                    self._dirty_cards.add(server.id)
-                    await self.refresh_servers()
-                    await self.server_stats.tick()  # push the state change immediately
-
-                monitor = ReforgerMonitor(
-                    log_dir=server.log_dir, on_session_start=started,
-                    on_session_end=ended, stale_seconds=self.config.stale_seconds,
-                    a2s_host=server.a2s_host, a2s_port=server.a2s_port,
-                )
-                self.monitors.append((server.id, monitor))
-                self._jobs.append(asyncio.create_task(monitor.run()))
-                if os.getenv("PLAYTIME_ENABLED", "").strip().lower() in ("1", "true", "yes", "on"):
-                    from bot.tracking.playtime_tracker import Tracker
-                    tracker = Tracker(server.log_dir,
-                                      os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"),
-                                      server.id)
-                    self._trackers.append(tracker)
-                    self._jobs.append(asyncio.create_task(tracker.run()))
+                if server.enabled:
+                    self._start_monitor(server)
             self._jobs.append(asyncio.create_task(self.delivery_loop()))
             self._jobs.append(asyncio.create_task(self.rank_sync.run()))
             self._jobs.append(asyncio.create_task(self.combat_ingestor.run()))
@@ -375,6 +326,81 @@ class NotificationBot(TimerBot):
             self._jobs.append(asyncio.create_task(self.mortar_web.run()))
             logger.info("Ready: one combined servers card + announcements channel; %s active game monitors",
                         len(self.monitors))
+
+    def _start_monitor(self, server):
+        """Follow one game server's logs: match start / end, playtime. Kept per server so OYB Control can
+        point a server at another AMP instance without restarting the bot (relink_servers)."""
+        async def started(elapsed, server=server):
+            age = max(0.0, elapsed)
+            self.match_times[server.id] = (time.time() - age, time.monotonic() - age)
+            self.live_board.start(server.id, label_for(server),
+                                  datetime.fromtimestamp(time.time() - age))
+            self._dirty_cards.add(server.id)
+            await self.refresh_servers()
+            await self.server_stats.tick()  # push the state change immediately
+            monitor = next(m for sid, m in self.monitors if sid == server.id)
+            # Recovered old matches must not trigger a fresh notification.
+            if elapsed >= ANNOUNCEMENT_TTL:
+                return
+            if server.id in MATCH_PING.get("off", []):
+                logger.info("Match alerts for %s are turned off in OYB Control", server.id)
+                return
+            now = time.time()
+            channel = self.announce_channel or self.channels_by_server.get(server.id)
+            if channel is None:
+                return
+            self.store.enqueue(
+                server.id, monitor.session_key, channel.id,
+                label_for(server), now - elapsed, now,
+            )
+
+        async def ended(server=server):
+            self.live_board.finish(server.id)
+            played = self.match_times.pop(server.id, None)
+            if played is not None:
+                # Post that match's own board once the ingestor has the
+                # closing kills; the window is the match's own span.
+                self.match_results.schedule(
+                    server.id, label_for(server),
+                    datetime.fromtimestamp(played[0]), datetime.now())
+            self._dirty_cards.add(server.id)
+            await self.refresh_servers()
+            await self.server_stats.tick()  # push the state change immediately
+
+        monitor = ReforgerMonitor(
+            log_dir=server.log_dir, on_session_start=started,
+            on_session_end=ended, stale_seconds=self.config.stale_seconds,
+            a2s_host=server.a2s_host, a2s_port=server.a2s_port,
+        )
+        self.monitors.append((server.id, monitor))
+        jobs = [asyncio.create_task(monitor.run())]
+        if os.getenv("PLAYTIME_ENABLED", "").strip().lower() in ("1", "true", "yes", "on"):
+            from bot.tracking.playtime_tracker import Tracker
+            tracker = Tracker(server.log_dir,
+                              os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"),
+                              server.id)
+            self._trackers.append(tracker)
+            jobs.append(asyncio.create_task(tracker.run()))
+        self._jobs.extend(jobs)
+        self._server_jobs[server.id] = jobs
+
+    async def relink_servers(self):
+        """OYB Control changed which logs a server follows: stop its old monitor and start one on the new logs."""
+        before = {s.id: s for s in self.config.servers}
+        server_stats.apply_links(self)
+        for server in self.config.servers:
+            old = before.get(server.id)
+            if old is not None and old.log_dir == server.log_dir and old.enabled == server.enabled:
+                continue
+            for job in self._server_jobs.pop(server.id, []):
+                job.cancel()
+            self.monitors = [(sid, m) for sid, m in self.monitors if sid != server.id]
+            self._trackers = [tr for tr in self._trackers if getattr(tr, "server", None) != server.id]
+            self.match_times.pop(server.id, None)
+            if server.enabled:
+                self._start_monitor(server)
+            logger.info("%s now follows %s (set in OYB Control)", server.id, server.log_dir or "nothing")
+            self._dirty_cards.add(server.id)
 
     async def _servers_channel(self, guild):
         picked = os.getenv("SERVERS_CHANNEL_ID", "").strip()

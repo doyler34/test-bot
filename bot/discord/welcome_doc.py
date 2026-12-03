@@ -210,7 +210,7 @@ def fill_greeting(text, mention, name, server, members, start):
 
 
 def default_names():
-    return {"names": {}}
+    return {"names": {}, "hidden": [], "logs": {}}
 
 
 def check_names(raw):
@@ -233,7 +233,18 @@ def check_names(raw):
         if name.lower() in taken:
             problems.append(f"{taken[name.lower()]} and {server_id} are both called {name}; give each its own name.")
         taken[name.lower()] = server_id
-    return {"names": names}, problems
+    # SERVER STATUS channels turned off, and the log folder (AMP instance) each server follows
+    hidden = sorted({str(s) for s in raw.get("hidden") or [] if re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", str(s))})
+    logs = {}
+    for server_id, path in (raw.get("logs") or {}).items() if isinstance(raw.get("logs"), dict) else []:
+        path = str(path or "").strip()
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", str(server_id)) or not path:
+            continue
+        if not re.fullmatch(r"/[A-Za-z0-9_./-]{1,300}", path) or ".." in path:
+            problems.append(f"{server_id}: that log folder can't be used.")
+            continue
+        logs[str(server_id)] = path
+    return {"names": names, "hidden": hidden, "logs": logs}, problems
 
 
 def default_serverinfo():

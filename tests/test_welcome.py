@@ -396,7 +396,8 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls, ["stats", "card"])
         bridge = json.loads(Path(self.tmp.name, "bridge.json").read_text())
         self.assertEqual([{k: v for k, v in s.items() if k != "settings"} for s in bridge["servers"]],
-                         [{"id": "server-3", "default": "Classic #2", "label": "Classic #2", "enabled": True}])
+                         [{"id": "server-3", "default": "Classic #2", "label": "Classic #2", "enabled": True,
+                           "log_dir": "", "hidden": False}])
         # A fresh bot knows the names before it first draws anything.
         server_stats.OVERRIDES.clear()
         Welcome(self.bot)
@@ -481,8 +482,17 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
 
     def test_names_must_differ(self):
         doc, problems = welcome_doc.check_names({"names": {"server-1": " Classic ", "server-3": "classic", "bad id!": "x"}})
-        self.assertEqual(doc, {"names": {"server-1": "Classic", "server-3": "classic"}})
+        self.assertEqual(doc, {"names": {"server-1": "Classic", "server-3": "classic"}, "hidden": [], "logs": {}})
         self.assertEqual(problems, ["server-1 and server-3 are both called classic; give each its own name."])
+
+    def test_names_carry_hidden_and_followed_servers(self):
+        doc, problems = welcome_doc.check_names({
+            "names": {}, "hidden": ["server-2", "bad id!"],
+            "logs": {"server-1": "/home/amp/.ampdata/instances/Server101/arma-reforger/1874900/AReforgerMaster/logs",
+                     "server-3": "/etc/../x"}})
+        self.assertEqual(doc["hidden"], ["server-2"])
+        self.assertEqual(doc["logs"], {"server-1": "/home/amp/.ampdata/instances/Server101/arma-reforger/1874900/AReforgerMaster/logs"})
+        self.assertEqual(problems, ["server-3: that log folder can't be used."])
 
     def post(self, post_id, **changes):
         doc = {"channel_id": 300, "title": "Event night", "colour": "#D9A441",

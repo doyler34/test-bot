@@ -137,6 +137,35 @@ class ServerStatsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.stats.channels), {"server-1", "server-2", "server-3", "arma", "vc"})
         self.assertEqual(self.guild.creates, 5)
 
+    async def test_hidden_in_oyb_control_removes_and_restores_the_channel(self):
+        await self.stats.prepare(self.guild)
+        two = self.stats.channels["server-2"]
+        server_stats.HIDDEN.add("server-2")
+        try:
+            await self.stats.tick()
+            self.assertNotIn("server-2", self.stats.channels)
+            self.assertNotIn(two, self.guild.voice_channels)
+            server_stats.HIDDEN.discard("server-2")
+            await self.stats.tick()
+            self.assertIn("server-2", self.stats.channels)
+            self.assertIn(self.stats.channels["server-2"], self.guild.voice_channels)
+        finally:
+            server_stats.HIDDEN.clear()
+
+    async def test_links_point_servers_at_other_logs(self):
+        bot = SimpleNamespace(config=SimpleNamespace(servers=self.servers))
+        server_stats.LOGS.update({"server-3": "/home/amp/.ampdata/instances/Server301/logs"})
+        try:
+            server_stats.apply_links(bot)
+            three = next(s for s in bot.config.servers if s.id == "server-3")
+            self.assertEqual((three.log_dir, three.enabled), ("/home/amp/.ampdata/instances/Server301/logs", True))
+            server_stats.LOGS.clear()
+            server_stats.apply_links(bot)                  # nothing picked: back to servers.local.json
+            three = next(s for s in bot.config.servers if s.id == "server-3")
+            self.assertEqual((three.log_dir, three.enabled), ("/tmp/server-3", False))
+        finally:
+            server_stats.LOGS.clear()
+
     async def test_prepare_adopts_existing_tiles_and_removes_duplicates(self):
         # First run creates the five tiles.
         await self.stats.prepare(self.guild)
