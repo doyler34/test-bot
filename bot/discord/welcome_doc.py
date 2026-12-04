@@ -382,8 +382,14 @@ EXPLOIT_DEFAULTS = {"xp_on": True, "xp_gain": 1000, "xp_ping_role": "",
                     "vehicle_ping_role": "",
                     "ownmines_on": True, "ownmines": 3, "ownmines_ping_role": "",
                     "teleport_on": True, "teleport_km": 4, "teleport_ping_role": "",
-                    "evasion_on": True, "evasion_ping_role": ""}
-EXPLOIT_LIMITS = (("xp_gain", 100, 100000, "Game XP"), ("supply_gain", 100, 100000, "Supplies"),
+                    "evasion_on": True, "evasion_ping_role": "",
+                    **{f"{kind}_discord": way for kind, way in (("xp", "repeat"), ("teleport", "repeat"),
+                                                                ("ownmines", "panel"), ("spawns", "panel"))},
+                    "mines_discord_tk": 2}
+# Where an alert goes: Discord straight away, Discord only if the same player is caught again that game,
+# or the panel only (the Watch page and the live feed).
+DISCORD_WAYS = (("now", "Discord"), ("repeat", "Discord 2nd time"), ("panel", "Panel only"))
+EXPLOIT_LIMITS = (("xp_gain", 100, 100000, "Game XP per 10 minutes"), ("supply_gain", 100, 100000, "Supplies"),
                   ("grief_count", 1, 50, "Structures"), ("vehicle_roadkills", 1, 50, "Teammates run over"),
                   ("vehicle_wrecks", 1, 50, "Wrecks at a main base"), ("vehicle_spawns", 2, 100, "Vehicles taken out"),
                   ("ownmines", 1, 50, "Mines in a base"), ("teleport_km", 1, 15, "Distance"))
@@ -458,6 +464,10 @@ def check_staffalerts(raw):
         doc[f"{kind}_ping_role"] = str(raw.get(f"{kind}_ping_role", "") or "").strip()[:100]
     for key, low, high, label in EXPLOIT_LIMITS:
         doc[key] = number(key, low, high, label)
+    for kind in ("xp", "teleport", "ownmines", "spawns"):
+        way = raw.get(f"{kind}_discord")
+        doc[f"{kind}_discord"] = way if way in dict(DISCORD_WAYS) else EXPLOIT_DEFAULTS[f"{kind}_discord"]
+    doc["mines_discord_tk"] = number("mines_discord_tk", 0, 50, "Teammates before Discord")
     return doc, problems
 
 

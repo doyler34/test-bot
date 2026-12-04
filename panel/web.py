@@ -4720,7 +4720,8 @@ def discord_context(key, **extra):
             "text_ids": text_ids, "channel_settings": welcome_doc.CHANNEL_SETTINGS,
             "page_channels": welcome_doc.PAGE_CHANNELS,
             "role_settings": welcome_doc.ROLE_SETTINGS,
-            "auto_lengths": [(s, length_text(s) if s else "Permanent") for s in welcome_doc.AUTO_BAN_LENGTHS]}
+            "auto_lengths": [(s, length_text(s) if s else "Permanent") for s in welcome_doc.AUTO_BAN_LENGTHS],
+            "discord_ways": welcome_doc.DISCORD_WAYS}
     return {**base, **extra}
 
 

@@ -22,9 +22,9 @@ def build(alerts, incidents, unusual, resolve, groups, server_names, labels):
             c = cases[identity] = {"identity": identity, "name": name, "flags": [], "kinds": {}, "latest": 0, "aim": None}
         return c
 
-    def add(c, kind, at, title, text, server):
+    def add(c, kind, at, title, text, server, quiet=False):
         c["flags"].append({"kind": kind, "label": labels.get(kind, kind), "at": at, "title": title, "text": text,
-                           "server": server})
+                           "server": server, "quiet": quiet})
         c["kinds"][kind] = c["kinds"].get(kind, 0) + 1
         c["latest"] = max(c["latest"], at or 0)
 
@@ -36,11 +36,12 @@ def build(alerts, incidents, unusual, resolve, groups, server_names, labels):
         text = a["text"].replace("**", "")
         found = BOLD.search(a["text"])
         identity = resolve(found.group(1)) if found else None
+        quiet = bool(dict(a).get("quiet"))
         if identity:
-            add(case(identity, found.group(1)), kind, a["at"], title, text, server)
+            add(case(identity, found.group(1)), kind, a["at"], title, text, server, quiet)
         else:
             loose.append({"kind": kind, "label": labels.get(kind, kind), "at": a["at"], "title": title, "text": text,
-                          "server": server})
+                          "server": server, "quiet": quiet})
 
     for i in incidents:
         for p in i["players"]:

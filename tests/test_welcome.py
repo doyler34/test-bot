@@ -206,6 +206,15 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(staff.messages), 1)
         self.assertEqual(staff.messages[0].embeds[0].title, "🚨 Mass teamkill on Server 1")
 
+    async def test_quiet_staff_alerts_stay_on_the_panel(self):
+        staff = Channel(400, "staff")
+        self.guild.text_channels.append(staff)
+        self.panel.add_staff_alert("eu1", int(time.time()), "Teleport on Server 1", "**Rook** moved 7 km", quiet=True)
+        self.panel.add_staff_alert("eu1", int(time.time()), "Supply jump on Server 1", "A depot gained 2000")
+        with patch.dict(os.environ, {"STAFF_ALERT_CHANNEL_ID": "400"}):
+            await self.welcome.staff_alerts(self.guild)
+        self.assertEqual([m.embeds[0].title for m in staff.messages], ["🚨 Supply jump on Server 1"])
+
     async def test_staff_alerts_ping_the_chosen_role(self):
         staff = Channel(400, "staff")
         self.guild.text_channels.append(staff)

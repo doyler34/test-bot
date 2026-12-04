@@ -78,7 +78,8 @@ if (form && form.dataset.kind === "staffalerts") {
       ...Object.fromEntries(["xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion"].flatMap((kind) => [
         [`${kind}_on`, field(`${kind}_on`).checked], [`${kind}_ping_role`, field(`${kind}_ping_role`).value]])),
       ...Object.fromEntries(["xp_gain", "supply_gain", "grief_count", "vehicle_roadkills", "vehicle_wrecks",
-        "vehicle_spawns", "ownmines", "teleport_km"].map((key) => [key, field(key).value])) });
+        "vehicle_spawns", "ownmines", "teleport_km", "mines_discord_tk", "xp_discord", "teleport_discord",
+        "ownmines_discord", "spawns_discord"].map((key) => [key, field(key).value])) });
   });
 }
 if (form && form.dataset.kind === "feedback") {

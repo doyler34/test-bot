@@ -1,21 +1,40 @@
 {% extends "discord_base.html" %}
 {% block editor %}
+{% macro ping(name) %}<label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
+        <input name="{{ name }}" value="{{ doc[name] }}" maxlength="100" placeholder="Admin"></label>{% endmacro %}
+{% macro way(kind, what) %}
+    <label class="rule-way">{{ what }} goes to
+      <select name="{{ kind }}_discord">{% for value, label in discord_ways %}<option value="{{ value }}" {% if doc[kind ~ "_discord"] == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% macro head(title, on_name, route) %}
+    <header class="rule-head">
+      <h2>{{ title }}</h2>
+      <span class="rule-route {{ route }}">{{ {"now": "Discord", "repeat": "Discord 2nd time", "panel": "Panel only", "mixed": "Mixed"}[route] }}</span>
+      <label class="rule-switch"><input type="checkbox" name="{{ on_name }}" {% if doc[on_name] %}checked{% endif %} aria-label="{{ title }} on"><span aria-hidden="true"></span></label>
+    </header>
+{% endmacro %}
 {% set report = bridge.get("staff_alerts") or {} %}
 <form method="post" action="/discord/staffalerts" id="dc-editor" data-kind="staffalerts">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="doc" id="dc-doc">
-  <section class="card">
-    <h2>Mass teamkills</h2>
-    <p class="muted">When one player teamkills this many people this quickly, the bot posts it in the staff channel straight away, with who did it, on which server, and who they killed.</p>
-    <label class="check"><input type="checkbox" name="on" {% if doc.on %}checked{% endif %}> Post mass teamkill alerts</label>
+  <ul class="rule-key">
+    <li><span class="rule-route now">Discord</span> Posts straight away</li>
+    <li><span class="rule-route repeat">Discord 2nd time</span> Only if the same player is caught again that game</li>
+    <li><span class="rule-route panel">Panel only</span> Watch page and live feed, never Discord</li>
+    <li class="muted">Three or more players caught together between two saves (a heli ride, a base capture) always stay on the panel.</li>
+  </ul>
+
+  <h3 class="rule-group">Straight to Discord</h3>
+  <div class="rule-grid">
+  <section class="card rule">
+    {{ head("Mass teamkills", "on", "now") }}
+    <p class="muted">One player teamkilling this many people this quickly. At most once every 5 minutes per player.</p>
     <div class="grid">
       <label>Teamkills <input name="count" type="number" min="2" max="20" value="{{ doc.count }}" inputmode="numeric"></label>
       <label>Within (seconds) <input name="seconds" type="number" min="10" max="600" value="{{ doc.seconds }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional, e.g. Admin; blank pings nobody)</span>
-        <input name="ping_role" value="{{ doc.ping_role }}" maxlength="100" placeholder="Admin"></label>
+      {{ ping("ping_role") }}
     </div>
-    <p class="muted">Each player is reported at most once every 5 minutes, so one rampage is one alert. It also shows as a Sus line in the live feed.</p>
-    <h3>Automatic kick or ban</h3>
+    <details class="rule-more"><summary>Automatic kick or ban</summary>
     <div class="grid">
       <div class="auto-action" data-auto>
         <label class="check"><input type="checkbox" name="tk_kick_on" {% if doc.tk_kick %}checked{% endif %}> Automatic kick</label>
@@ -28,19 +47,65 @@
       <label>Ban for
         <select name="tk_ban_length">{% for value, label in auto_lengths %}<option value="{{ value }}" {% if value == doc.tk_ban_length %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     </div>
-    <p class="muted">Counted within the same number of seconds as above, even with the alert turned off. Only gunfire teamkills count here, since a mortar or grenade on teammates can be an accident; the alert still counts them all. Switch one on to use it. Admins are never kicked or banned automatically. Each one is posted in the staff channel, the live feed and the audit log.</p>
+    <p class="muted">Counted within the same seconds as above, even with the alert off. Only gunfire teamkills count, since a mortar or grenade can be an accident. Admins are never kicked or banned automatically.</p>
+    </details>
   </section>
-  <section class="card">
-    <h2>AP mine spam</h2>
-    <p class="muted">An AP mine kill shows in the log as an explosion to the foot, credited to whoever placed it, even from kilometres away or after they've left. When one player reaches this many in one game (enemies, teammates and after they've left all count), the bot posts it in the staff channel once, with who they killed.</p>
-    <label class="check"><input type="checkbox" name="mines_on" {% if doc.mines_on %}checked{% endif %}> Post AP mine alerts</label>
+
+  <section class="card rule">
+    {{ head("Stacked loadouts", "loadout_on", "now") }}
+    <p class="muted">The supplies refund glitch: more scopes or morphine than this, carried or in the arsenal loadout they spawned from. Once a game per player.</p>
     <div class="grid">
-      <label>Mine kills in one game <input name="mines" type="number" min="2" max="50" value="{{ doc.mines }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional, e.g. Admin; blank pings nobody)</span>
-        <input name="mines_ping_role" value="{{ doc.mines_ping_role }}" maxlength="100" placeholder="Admin"></label>
+      <label>Scopes, more than <input name="loadout_scopes" type="number" min="1" max="100" value="{{ doc.loadout_scopes }}" inputmode="numeric"></label>
+      <label>Morphine, more than <input name="loadout_morphine" type="number" min="1" max="200" value="{{ doc.loadout_morphine }}" inputmode="numeric"></label>
+      {{ ping("loadout_ping_role") }}
     </div>
-    <p class="muted">A game runs until the server restarts. The Sus line in the live feed keeps counting for the rest of the game either way.</p>
-    <h3>Automatic kick or ban</h3>
+    <details class="rule-more"><summary>Automatic kick or ban</summary>
+    <div class="grid">
+      <label class="check"><input type="checkbox" name="loadout_kick" {% if doc.loadout_kick %}checked{% endif %}> Automatic kick</label>
+      <label class="check"><input type="checkbox" name="loadout_ban" {% if doc.loadout_ban %}checked{% endif %}> Automatic ban</label>
+      <label>Ban for
+        <select name="loadout_ban_length">{% for value, label in auto_lengths %}<option value="{{ value }}" {% if value == doc.loadout_ban_length %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="muted">Both on: kicked first, banned if a save 5 minutes later still has it. FIA only get the alert, since they pick kit up off the field. Admins are never kicked or banned automatically.</p>
+    </details>
+  </section>
+
+  <section class="card rule">
+    {{ head("Supply jumps and transfers", "supply_on", "now") }}
+    <p class="muted">One storage gaining this many supplies between two saves, from nowhere or from another storage with no truck involved.</p>
+    <div class="grid">
+      <label>Supplies between two saves <input name="supply_gain" type="number" min="100" max="100000" value="{{ doc.supply_gain }}" inputmode="numeric"></label>
+      {{ ping("supply_ping_role") }}
+    </div>
+  </section>
+
+  <section class="card rule">
+    {{ head("Base griefing", "grief_on", "now") }}
+    <p class="muted">This many of their own side's structures gone between two saves with the same player within 75 m. The builder removing their own doesn't count.</p>
+    <div class="grid">
+      <label>Structures removed <input name="grief_count" type="number" min="1" max="50" value="{{ doc.grief_count }}" inputmode="numeric"></label>
+      {{ ping("grief_ping_role") }}
+    </div>
+  </section>
+
+  <section class="card rule">
+    {{ head("Ban evasion", "evasion_on", "now") }}
+    <p class="muted">Joining with the Steam ID or BattlEye GUID of a banned account. Same-IP accounts are already banned automatically.</p>
+    <div class="grid">{{ ping("evasion_ping_role") }}</div>
+  </section>
+  </div>
+
+  <h3 class="rule-group">Checked before Discord</h3>
+  <div class="rule-grid">
+  <section class="card rule">
+    {{ head("AP mine spam", "mines_on", "mixed") }}
+    <p class="muted">Mine kills (an explosion to the foot) by one player in one game. Mining the enemy is fair play, so Discord only hears once teammates die to them.</p>
+    <div class="grid">
+      <label>Mine kills to flag <input name="mines" type="number" min="2" max="50" value="{{ doc.mines }}" inputmode="numeric"></label>
+      <label>Teammates killed before Discord <input name="mines_discord_tk" type="number" min="0" max="50" value="{{ doc.mines_discord_tk }}" inputmode="numeric"></label>
+      {{ ping("mines_ping_role") }}
+    </div>
+    <details class="rule-more"><summary>Automatic kick or ban</summary>
     <div class="grid">
       <div class="auto-action" data-auto>
         <label class="check"><input type="checkbox" name="mines_kick_on" {% if doc.mines_kick %}checked{% endif %}> Automatic kick</label>
@@ -53,92 +118,53 @@
       <label>Ban for
         <select name="mines_ban_length">{% for value, label in auto_lengths %}<option value="{{ value }}" {% if value == doc.mines_ban_length %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     </div>
-    <p class="muted">Counted over the whole game. Only teammates killed by their mines count here, since mining the enemy is fair play; the alert above still counts every mine kill, so you can see who's laying loads of them. A ban still happens if they've left, since their mines keep killing. Switch one on to use it. Admins are never kicked or banned automatically. Each one is posted in the staff channel, the live feed and the audit log.</p>
+    <p class="muted">Only teammates killed count here. A ban still happens if they've left, since their mines keep killing. Admins are never kicked or banned automatically.</p>
+    </details>
   </section>
-  <section class="card">
-    <h2>Stacked loadouts</h2>
-    <p class="muted">The supplies refund glitch shows up as a player stuffed with scopes or morphine. After each autosave the panel counts both in what every player's character is carrying, and in the arsenal loadout it spawned from (a loadout saved earlier, or on the other side, doesn't count). When someone has more than this, the bot posts it in the staff channel once per game, with how many they had.</p>
-    <label class="check"><input type="checkbox" name="loadout_on" {% if doc.loadout_on %}checked{% endif %}> Post stacked loadout alerts</label>
+
+  <section class="card rule">
+    {{ head("XP farming", "xp_on", doc.xp_discord) }}
+    <p class="muted">Game XP gained without a single kill, scaled to the time between saves. Capturing or defending a base gives a lot, so keep it high.</p>
     <div class="grid">
-      <label>More than this many scopes <input name="loadout_scopes" type="number" min="1" max="100" value="{{ doc.loadout_scopes }}" inputmode="numeric"></label>
-      <label>More than this much morphine <input name="loadout_morphine" type="number" min="1" max="200" value="{{ doc.loadout_morphine }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional, e.g. Admin; blank pings nobody)</span>
-        <input name="loadout_ping_role" value="{{ doc.loadout_ping_role }}" maxlength="100" placeholder="Admin"></label>
+      <label>Game XP per 10 minutes <input name="xp_gain" type="number" min="100" max="100000" value="{{ doc.xp_gain }}" inputmode="numeric"></label>
+      {{ way("xp", "It") }}
+      {{ ping("xp_ping_role") }}
     </div>
-    <h3>Automatic kick or ban</h3>
-    <div class="grid">
-      <label class="check"><input type="checkbox" name="loadout_kick" {% if doc.loadout_kick %}checked{% endif %}> Automatic kick</label>
-      <label class="check"><input type="checkbox" name="loadout_ban" {% if doc.loadout_ban %}checked{% endif %}> Automatic ban</label>
-      <label>Ban for
-        <select name="loadout_ban_length">{% for value, label in auto_lengths %}<option value="{{ value }}" {% if value == doc.loadout_ban_length %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    </div>
-    <p class="muted">Kick only: kicked each time a save still shows the loadout (at most every 5 minutes). Ban only: banned straight away. Both: kicked the first time, and banned if a save 5 minutes or more after the kick still has it. Someone who has already left can't be kicked, so with the ban on they're banned. FIA players only get the alert, never a kick or ban, since they pick kit up off the field; check whether they hand it in for supplies. Admins are never kicked or banned automatically. Each one is posted in the staff channel, the live feed and the audit log.</p>
   </section>
-  <section class="card">
-    <h2>Exploit checks</h2>
-    <p class="muted">After each autosave the panel compares it with the one before. Each check posts in the staff channel and the live feed once a game per player, storage or base. They only alert for now: nothing here kicks or bans, so check before acting. Saves come anywhere from under a minute to ten minutes apart.</p>
-    <h3>XP farming</h3>
-    <p class="muted">A player whose game XP goes up by at least this much between two autosaves without a single kill. Capturing a base gives a lot at once, so keep this high.</p>
-    <label class="check"><input type="checkbox" name="xp_on" {% if doc.xp_on %}checked{% endif %}> Post XP farming alerts</label>
+
+  <section class="card rule">
+    {{ head("Teleporting and under the map", "teleport_on", doc.teleport_discord) }}
+    <p class="muted">On foot in both saves, same life, and moved this far; or on foot below sea level. Under the map always goes to Discord.</p>
     <div class="grid">
-      <label>Game XP between two saves <input name="xp_gain" type="number" min="100" max="100000" value="{{ doc.xp_gain }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="xp_ping_role" value="{{ doc.xp_ping_role }}" maxlength="100" placeholder="Admin"></label>
+      <label>Kilometres between two saves <input name="teleport_km" type="number" min="1" max="15" value="{{ doc.teleport_km }}" inputmode="numeric"></label>
+      {{ way("teleport", "A teleport") }}
+      {{ ping("teleport_ping_role") }}
     </div>
-    <h3>Supply jumps and transfers</h3>
-    <p class="muted">One storage gaining at least this many supplies between two autosaves. A jump is when the supplies on the map went up by that much overall, so they came from nowhere. A transfer is when another storage lost about the same amount and no truck's load changed.</p>
-    <label class="check"><input type="checkbox" name="supply_on" {% if doc.supply_on %}checked{% endif %}> Post supply alerts</label>
-    <div class="grid">
-      <label>Supplies between two saves <input name="supply_gain" type="number" min="100" max="100000" value="{{ doc.supply_gain }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="supply_ping_role" value="{{ doc.supply_ping_role }}" maxlength="100" placeholder="Admin"></label>
-    </div>
-    <p class="muted">The map's own depots don't have a position in the save, so those alerts can't say which base.</p>
-    <h3>Base griefing</h3>
-    <p class="muted">At least this many structures built by their own side disappearing between two autosaves with the same player nearby (within 75 m). The builder taking down their own doesn't count.</p>
-    <label class="check"><input type="checkbox" name="grief_on" {% if doc.grief_on %}checked{% endif %}> Post base griefing alerts</label>
-    <div class="grid">
-      <label>Structures removed <input name="grief_count" type="number" min="1" max="50" value="{{ doc.grief_count }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="grief_ping_role" value="{{ doc.grief_ping_role }}" maxlength="100" placeholder="Admin"></label>
-    </div>
-    <p class="muted">Enemies blowing things up won't trigger it, since they're on the other side. Check the GM log for who deleted them.</p>
-    <h3>Vehicle griefing</h3>
-    <p class="muted">A player running over this many teammates in one game, vehicles wrecked at their own side's main base, or one player taking out this many vehicles in a game.</p>
-    <label class="check"><input type="checkbox" name="vehicle_on" {% if doc.vehicle_on %}checked{% endif %}> Post vehicle griefing alerts</label>
+  </section>
+
+  <section class="card rule">
+    {{ head("Vehicle griefing", "vehicle_on", "mixed") }}
+    <p class="muted">Teammates run over and wrecks at a main base go to Discord. One player taking out lots of vehicles is usually logistics, so that part is held back.</p>
     <div class="grid">
       <label>Teammates run over <input name="vehicle_roadkills" type="number" min="1" max="50" value="{{ doc.vehicle_roadkills }}" inputmode="numeric"></label>
       <label>Wrecks at a main base <input name="vehicle_wrecks" type="number" min="1" max="50" value="{{ doc.vehicle_wrecks }}" inputmode="numeric"></label>
       <label>Vehicles taken out <input name="vehicle_spawns" type="number" min="2" max="100" value="{{ doc.vehicle_spawns }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="vehicle_ping_role" value="{{ doc.vehicle_ping_role }}" maxlength="100" placeholder="Admin"></label>
-    </div>
-    <h3>Mines in own base</h3>
-    <p class="muted">At least this many mines of a side inside a base that side holds (within 75 m of its HQ), where its own players walk. Mines further out may be defending it.</p>
-    <label class="check"><input type="checkbox" name="ownmines_on" {% if doc.ownmines_on %}checked{% endif %}> Post own-base mine alerts</label>
-    <div class="grid">
-      <label>Mines in one base <input name="ownmines" type="number" min="1" max="50" value="{{ doc.ownmines }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="ownmines_ping_role" value="{{ doc.ownmines_ping_role }}" maxlength="100" placeholder="Admin"></label>
-    </div>
-    <p class="muted">The save doesn't say who placed a mine, so this names the base, not a player.</p>
-    <h3>Teleporting and under the map</h3>
-    <p class="muted">A player on foot in both autosaves, on the same life, who moved at least this far between them, or a player on foot below sea level.</p>
-    <label class="check"><input type="checkbox" name="teleport_on" {% if doc.teleport_on %}checked{% endif %}> Post teleport and under-the-map alerts</label>
-    <div class="grid">
-      <label>Kilometres between two saves <input name="teleport_km" type="number" min="1" max="15" value="{{ doc.teleport_km }}" inputmode="numeric"></label>
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="teleport_ping_role" value="{{ doc.teleport_ping_role }}" maxlength="100" placeholder="Admin"></label>
-    </div>
-    <p class="muted">A vehicle ride in between can look like a teleport, so this one needs checking.</p>
-    <h3>Ban evasion</h3>
-    <p class="muted">Someone joining with the same Steam ID or BattlEye GUID as an account that's banned. Same-IP accounts are already banned automatically.</p>
-    <label class="check"><input type="checkbox" name="evasion_on" {% if doc.evasion_on %}checked{% endif %}> Post ban evasion alerts</label>
-    <div class="grid">
-      <label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
-        <input name="evasion_ping_role" value="{{ doc.evasion_ping_role }}" maxlength="100" placeholder="Admin"></label>
+      {{ way("spawns", "Vehicles taken out") }}
+      {{ ping("vehicle_ping_role") }}
     </div>
   </section>
+
+  <section class="card rule">
+    {{ head("Mines in own base", "ownmines_on", doc.ownmines_discord) }}
+    <p class="muted">This many of a side's mines within 75 m of its own HQ. Usually defence, and the save can't say who placed them.</p>
+    <div class="grid">
+      <label>Mines in one base <input name="ownmines" type="number" min="1" max="50" value="{{ doc.ownmines }}" inputmode="numeric"></label>
+      {{ way("ownmines", "It") }}
+      {{ ping("ownmines_ping_role") }}
+    </div>
+  </section>
+  </div>
+
   {% if recent %}
   <section class="card">
     <h2>Recent alerts</h2>
@@ -147,7 +173,7 @@
     </ul>
   </section>
   {% endif %}
-  <div class="dc-actions">
+  <div class="dc-actions rule-save">
     <button name="action" value="publish">Save</button>
     {% if draft %}<button name="action" value="discard" class="ghost" data-confirm="Throw away the unsaved changes and go back to what's in use?">Discard changes</button>{% endif %}
   </div>

@@ -783,6 +783,18 @@ class MassTeamkillTests(unittest.TestCase):
         sus = [r for r in self.db.feed("one") if r["kind"] == "sus"]
         self.assertEqual(len(sus), 1)
         self.assertIn("7 players", sus[0]["text"])
+        self.assertEqual(alerts[0]["quiet"], 1)
+
+    def test_mines_reach_discord_once_teammates_die(self):
+        at = now()
+        mine = lambda n, relation: {"kind": "kill", "at": at + n, "relation": relation, "killer": BUFORD,
+                                    "killer_name": "Buford", "killer_label": "Buford", "victim": person(n),
+                                    "victim_name": f"V{n}", "damage": "EXPLOSIVE", "zone": "LFoot", "distance": 300.0}
+        state = self.manager.states["one"]
+        self.manager.check(state, [mine(n, "ENEMY") for n in range(5)])
+        self.manager.check(state, [mine(5, "TK")])
+        self.manager.check(state, [mine(6, "TK"), mine(7, "TK")])
+        self.assertEqual([a["quiet"] for a in self.db.staff_alerts()[::-1]], [1, 0])
 
     def test_mine_alerts_have_their_own_switch(self):
         self.db.publish_discord_doc("staffalerts", json.dumps({"on": True, "mines_on": False, "mines": 3}), "gaz")

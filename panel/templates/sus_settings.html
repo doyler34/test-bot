@@ -1,14 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Sus settings · OYB Control{% endblock %}
+{% block title %}Sus checks · OYB Control{% endblock %}
 {% block body %}
-<h1>Sus settings</h1>
-<p class="muted">When each Sus check fires. A flag shows in the live feed and counts toward Sus flags on the home page. Higher numbers mean fewer flags. Changes apply straight away to every server. AP mine spam is set on <a href="/discord/staffalerts">Discord → Staff alerts</a>.</p>
+{% set moved = [] %}{% for key in defaults if values[key] != defaults[key] %}{% if moved.append(key) %}{% endif %}{% endfor %}
+<div class="home-head">
+  <div>
+    <p class="home-hello">Flags in the live feed and on the Watch page</p>
+    <h1 class="home-title">Sus checks</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>Checks</dt><dd>{{ groups|length }}</dd></div>
+    <div><dt>Changed</dt><dd>{{ moved|length }}</dd></div>
+  </dl>
+</div>
+<p class="rule-legend">Higher numbers mean fewer flags. Changes apply straight away to every server. None of these post in Discord: <a href="/discord/staffalerts">Staff alerts</a> does that, and sets AP mine spam.</p>
 {% for p in problems %}<div class="flash error">{{ p }}</div>{% endfor %}
 <form method="post" action="/sus-settings">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="rule-grid">
   {% for title, about, fields in groups %}
-  <section class="card">
-    <h2>{{ title }}</h2>
+  <section class="card rule">
+    <header class="rule-head"><h2>{{ title }}</h2><span class="rule-route panel">Panel only</span></header>
     <p class="muted">{{ about }}</p>
     <div class="grid">
       {% for key, label, unit in fields %}
@@ -22,7 +33,8 @@
     </div>
   </section>
   {% endfor %}
-  <div class="dc-actions">
+  </div>
+  <div class="dc-actions rule-save">
     <button>Save</button>
     <button name="action" value="reset" class="ghost" formnovalidate data-confirm="Put every Sus setting back to its default?">Reset to defaults</button>
   </div>

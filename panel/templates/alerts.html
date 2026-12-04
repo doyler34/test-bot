@@ -46,11 +46,11 @@
     {% endif %}
     {% if c.flags %}
     <ol class="case-flags">
-      {% for f in c.flags[:2] %}<li class="k-{{ f.kind }}"><b>{{ f.title }}</b> <span>{{ f.text }}</span> <em>{{ f.server }} · {{ f.at|ago }}</em></li>{% endfor %}
+      {% for f in c.flags[:2] %}<li class="k-{{ f.kind }}"><b>{{ f.title }}</b> <span>{{ f.text }}</span> <em>{{ f.server }} · {{ f.at|ago }}{% if f.quiet %} · not in Discord{% endif %}</em></li>{% endfor %}
     </ol>
     {% if c.flags|length > 2 %}
     <details class="case-more"><summary>{{ c.flags|length - 2 }} more</summary>
-      <ol class="case-flags">{% for f in c.flags[2:] %}<li class="k-{{ f.kind }}"><b>{{ f.title }}</b> <span>{{ f.text }}</span> <em>{{ f.server }} · {{ f.at|ago }}</em></li>{% endfor %}</ol>
+      <ol class="case-flags">{% for f in c.flags[2:] %}<li class="k-{{ f.kind }}"><b>{{ f.title }}</b> <span>{{ f.text }}</span> <em>{{ f.server }} · {{ f.at|ago }}{% if f.quiet %} · not in Discord{% endif %}</em></li>{% endfor %}</ol>
     </details>
     {% endif %}
     {% endif %}
@@ -69,7 +69,7 @@
   <h2>Other alerts</h2>
   <p class="muted">Server events, and alerts that name nobody the panel knows.</p>
   {% for a in loose %}
-  <div class="loose k-{{ a.kind }}"><b>{{ a.title }}</b><span>{{ a.text }}</span><em>{{ a.server or "Box" }} · <span title="{{ a.at|ts }}">{{ a.at|ago }}</span></em></div>
+  <div class="loose k-{{ a.kind }}"><b>{{ a.title }}</b><span>{{ a.text }}</span><em>{{ a.server or "Box" }} · <span title="{{ a.at|ts }}">{{ a.at|ago }}</span>{% if a.quiet %} · not in Discord{% endif %}</em></div>
   {% else %}
   <p class="muted">None.</p>
   {% endfor %}

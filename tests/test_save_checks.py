@@ -127,6 +127,34 @@ class Checks(unittest.TestCase):
         self.assertEqual(self.run_checks(before, after, xp_on=False, teleport_on=False), [])
 
 
+class Grouping(unittest.TestCase):
+    def test_a_group_ride_is_one_quiet_finding(self):
+        before = {"player": {i: player(x=1000) for i in (A, B, C)}}
+        after = {"player": {i: player(x=7000) for i in (A, B, C)}}
+        found = Checks.run_checks(Checks(), before, after)
+        self.assertEqual(len(found), 1)
+        title, once, text, way = found[0]
+        self.assertEqual((title, once[0], way), ("Teleport", "group", "panel"))
+        self.assertIn("3 players at once", text)
+
+    def test_two_players_are_still_checked_one_by_one(self):
+        before = {"player": {i: player(x=1000) for i in (A, B)}}
+        after = {"player": {i: player(x=7000) for i in (A, B)}}
+        found = Checks.run_checks(Checks(), before, after)
+        self.assertEqual([(f[0], f[3]) for f in found], [("Teleport", "repeat")] * 2)
+
+    def test_xp_scales_with_the_time_between_saves(self):
+        before, after = {"player": {A: player(xp=0)}}, {"player": {A: player(xp=1500)}}
+        self.assertEqual(Checks.run_checks(Checks(), before, after, gap=1200), [])
+        self.assertEqual(titles(Checks.run_checks(Checks(), before, after, gap=600)), ["XP farming"])
+
+    def test_routes_follow_the_settings(self):
+        self.assertEqual(save_checks.route("XP farming", ("xp", A), {"xp_discord": "now"}), "now")
+        self.assertEqual(save_checks.route("Vehicle griefing", ("spawns", A), SETTINGS), "panel")
+        self.assertEqual(save_checks.route("Vehicle griefing", ("roadkill", A), SETTINGS), "now")
+        self.assertEqual(save_checks.route("Under the map", ("under", A), SETTINGS), "now")
+
+
 class Wiring(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.db = PanelDB(":memory:")
@@ -135,12 +163,29 @@ class Wiring(unittest.IsolatedAsyncioTestCase):
         self.state = self.manager.states["one"]
 
     def test_each_finding_is_sent_once_a_game(self):
-        before, after = {"player": {A: player(xp=0)}}, {"player": {A: player(xp=5000)}}
+        before, after = {"player": {A: player(y=-20)}}, {"player": {A: player(y=-20)}}
         self.manager.save_checks(self.state, 100, 1000, 1300, before, after)
         self.manager.save_checks(self.state, 100, 1300, 1600, before, after)
-        self.assertEqual([a["title"] for a in self.db.staff_alerts()], ["XP farming on Server 1"])
+        self.assertEqual([(a["title"], a["quiet"]) for a in self.db.staff_alerts()], [("Under the map on Server 1", 0)])
         self.manager.save_checks(self.state, 200, 2000, 2300, before, after)
         self.assertEqual(len(self.db.staff_alerts()), 2)
+
+    def test_xp_farming_reaches_discord_the_second_time(self):
+        before, after = {"player": {A: player(xp=0)}}, {"player": {A: player(xp=5000)}}
+        for start in (1000, 1300, 1600):
+            self.manager.save_checks(self.state, 100, start, start + 300, before, after)
+        alerts = self.db.staff_alerts()[::-1]
+        self.assertEqual([a["quiet"] for a in alerts], [1, 0])
+        self.assertTrue(alerts[1]["text"].endswith("Second time this game."))
+        self.assertEqual(len(self.db.feed("one", 10)), 1)
+
+    def test_panel_only_findings_never_reach_discord(self):
+        self.manager.save_checks(self.state, 100, 1000, 1300, {},
+                                 {"base": {"b": {"faction": "US", "x": 3000.0, "z": 3000.0}},
+                                  "mine": {f"m{n}": {"name": "M15_US", "faction": "US", "x": 3010.0, "z": 3000.0}
+                                           for n in range(3)}})
+        self.assertEqual([(a["title"], a["quiet"]) for a in self.db.staff_alerts()],
+                         [("Mines in own base on Server 1", 1)])
 
     def test_live_kills_count_between_the_saves(self):
         self.manager.check(self.state, [{"kind": "kill", "at": 1100, "killer": A, "killer_name": "Alpha",
@@ -199,6 +244,12 @@ class Settings(unittest.TestCase):
         doc, problems = welcome_doc.check_staffalerts({**SETTINGS, "teleport_km": 99, "xp_on": False})
         self.assertEqual((doc["teleport_km"], doc["xp_on"]), (15, False))
         self.assertIn("Distance has to be between 1 and 15.", problems)
+
+    def test_discord_routes_are_checked(self):
+        doc, problems = welcome_doc.check_staffalerts({**SETTINGS, "xp_discord": "now", "teleport_discord": "loud",
+                                                       "mines_discord_tk": 0})
+        self.assertEqual((doc["xp_discord"], doc["teleport_discord"], doc["mines_discord_tk"], problems),
+                         ("now", "repeat", 0, []))
 
     def test_each_part_pings_its_own_role(self):
         settings = {**SETTINGS, "ping_role": "Mods", "grief_ping_role": "Builders", "teleport_ping_role": "Admins"}

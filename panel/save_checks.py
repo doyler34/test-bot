@@ -1,7 +1,9 @@
 """Exploit checks that compare one autosave with the one before it.
 
 Each check gives staff alerts as (title, once, text): `once` is what it's about (a player, a storage, a base),
-so the same thing is reported once a game. They only alert; nothing here kicks or bans."""
+so the same thing is reported once a game. run() adds where each one goes: "now" to Discord straight away,
+"repeat" to Discord only the second time that player is caught in a game, "panel" to the panel only.
+They only alert; nothing here kicks or bans."""
 from math import hypot
 
 # A friendly player this close to a structure when it went is "near" it.
@@ -17,6 +19,11 @@ SAME_AMOUNT = 0.15
 # Below this height a player on foot is under the map (the sea is at 0, and there's no diving).
 UNDER_MAP = -2
 MINE_SIDES = (("PMN", "USSR"), ("TM62", "USSR"), ("M14", "US"), ("M15", "US"))
+# This many players caught by the same check between the same two autosaves is something they did together:
+# a helicopter or truck ride, a base capture. Not a cheat, so it stays in the panel as one line.
+GROUP = 3
+# XP limits are per this many seconds between autosaves, so a long gap doesn't flag normal play.
+XP_PER = 600
 
 
 def mine_side(name):
@@ -55,7 +62,7 @@ def xp_farming(before, after, gap, kills, s, name):
         if not old or p.get("xp") is None or old.get("xp") is None:
             continue
         gain = p["xp"] - old["xp"]
-        if gain >= s["xp_gain"] and not kills.get(identity):
+        if gain >= s["xp_gain"] * max(1, gap / XP_PER) and not kills.get(identity):
             yield ("XP farming", ("xp", identity),
                    f"**{name(identity)}** gained {gain} game XP in {minutes(gap)} between two autosaves without a "
                    f"kill (from {old['xp']} to {p['xp']}).")
@@ -181,8 +188,34 @@ def movement(before, after, gap, s, name):
                    "in both, without dying. A vehicle ride in between can do this, so check before acting.")
 
 
+def together(found, title, what, name_of):
+    """Several players caught by one check in the same pair of saves: one panel line instead of one each."""
+    hit = [f for f in found if f[0] == title]
+    if len(hit) < GROUP:
+        return found
+    who = ", ".join(name_of(f[1][1]) for f in hit[:10]) + (f" and {len(hit) - 10} more" if len(hit) > 10 else "")
+    rest = [f for f in found if f[0] != title]
+    return rest + [(title, ("group", title, tuple(sorted(f[1][1] for f in hit))),
+                    f"{len(hit)} players at once between two autosaves ({who}): {what}")]
+
+
+def route(title, once, s):
+    """Where a finding goes: "now", "repeat" or "panel" (see the top of this file)."""
+    if once[0] == "group":
+        return "panel"
+    if title == "XP farming":
+        return s.get("xp_discord", "repeat")
+    if title == "Teleport":
+        return s.get("teleport_discord", "repeat")
+    if title == "Mines in own base":
+        return s.get("ownmines_discord", "panel")
+    if once[0] == "spawns":
+        return s.get("spawns_discord", "panel")
+    return "now"
+
+
 def run(before, after, gap, s, name, kills, game_vehicles, roadkills, home_wrecks):
-    """Every alert this pair of autosaves gives, for the checks switched on."""
+    """Every alert this pair of autosaves gives, for the checks switched on, as (title, once, text, route)."""
     found = []
     if s["xp_on"]:
         found += xp_farming(before, after, gap, kills, s, name)
@@ -196,4 +229,6 @@ def run(before, after, gap, s, name, kills, game_vehicles, roadkills, home_wreck
         found += own_mines(after, s)
     if s["teleport_on"]:
         found += movement(before, after, gap, s, name)
-    return found
+    found = together(found, "Teleport", "they moved together, most likely one helicopter or truck ride.", name)
+    found = together(found, "XP farming", "they gained XP together, most likely capturing or defending a base.", name)
+    return [(title, once, text, route(title, once, s)) for title, once, text in found]

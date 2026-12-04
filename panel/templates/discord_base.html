@@ -19,8 +19,22 @@
   </nav>
 </div>
 {% else %}
-<h1>{{ heading or dict(pages)[page] }}</h1>
-{% if about %}<p class="muted dc-about">{{ about }}</p>{% endif %}
+{% set loud_kinds = ["on", "mines_on", "loadout_on", "supply_on", "grief_on", "vehicle_on", "teleport_on", "evasion_on", "xp_on", "ownmines_on"] %}
+{% set checked = [] %}{% set quiet = [] %}
+{% for k in loud_kinds if doc[k] %}{% if checked.append(k) %}{% endif %}{% endfor %}
+{% for kind in ("xp", "teleport", "ownmines", "spawns") if doc[kind ~ "_discord"] != "now" %}{% if quiet.append(kind) %}{% endif %}{% endfor %}
+{% set autos = [doc.tk_kick, doc.tk_ban, doc.mines_kick, doc.mines_ban, doc.loadout_kick, doc.loadout_ban]|select|list %}
+<div class="home-head">
+  <div>
+    <p class="home-hello">What reaches the staff channel</p>
+    <h1 class="home-title">Staff alerts</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>Checks on</dt><dd>{{ checked|length }}</dd></div>
+    <div><dt>Held back</dt><dd>{{ quiet|length }}</dd></div>
+    <div><dt>Auto bans</dt><dd class="{{ 'hot' if autos }}">{{ autos|length }}</dd></div>
+  </dl>
+</div>
 {% endif %}
 <div class="dc-shell">
   <div class="dc-main">

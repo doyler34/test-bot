@@ -88,13 +88,16 @@ def read_link_actions(path, after):
 
 def read_staff_alerts(path, after):
     """Alerts OYB Control queued for the staff channel since the last one posted.
-    Only recent ones: a stale alert about a teamkiller who left long ago helps nobody."""
+    Only recent ones: a stale alert about a teamkiller who left long ago helps nobody.
+    Quiet ones are for the panel's Watch page only."""
     if not Path(path).is_file():
         return []
     try:
         with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+            quiet = any(r[1] == "quiet" for r in db.execute("PRAGMA table_info(staff_alerts)"))
             return db.execute("SELECT id, server, at, title, text FROM staff_alerts WHERE id > ? AND created > ?"
-                              " ORDER BY id", (after, time.time() - 900)).fetchall()
+                              + (" AND quiet = 0" if quiet else "") + " ORDER BY id",
+                              (after, time.time() - 900)).fetchall()
     except sqlite3.Error:
         return []
 
