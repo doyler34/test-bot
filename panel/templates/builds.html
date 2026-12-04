@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Builds · {{ s.name }} · OYB Control{% endblock %}
+{% block body %}
+<p class="kicker"><a href="/server/{{ s.id }}">← {{ s.name }}</a></p>
+<div class="home-head">
+  <div>
+    <p class="home-hello">Built from the build menu this game</p>
+    <h1 class="home-title">Builds</h1>
+  </div>
+  {% if found %}
+  <dl class="home-totals">
+    <div><dt>Pieces</dt><dd>{{ found.pieces }}</dd></div>
+    <div><dt>Builders</dt><dd>{{ found.builders|length }}</dd></div>
+    <div><dt>Half built</dt><dd>{{ found.building }}</dd></div>
+  </dl>
+  {% endif %}
+</div>
+
+{% if not found %}
+<p class="muted">No autosave read for this server yet. Builds show here after the next one.</p>
+{% else %}
+<div class="odd-bar">
+  <nav class="watch-periods" aria-label="Side">
+    <a href="/server/{{ s.id }}/builds"{% if not show %} class="on"{% endif %}>All</a>
+    {% for side in sides %}<a href="?side={{ side }}"{% if side == show %} class="on"{% endif %}>{{ side }} <small>{{ found.sides[side] }}</small></a>{% endfor %}
+  </nav>
+  <span class="muted">From the autosave {{ saved|ago }}. Anything taken down since is gone from the save.</span>
+</div>
+
+{% if not found.pieces %}
+<p class="muted">Nothing built{% if show %} by {{ show }}{% endif %} this game yet.</p>
+{% else %}
+<div class="bd-top">
+  <section class="card bd-feed">
+    <h2>Latest</h2>
+    <ol>
+      {% for p in found.latest %}
+      <li>
+        <span class="bd-side s-{{ p.side or 'none' }}">{{ p.side or "?" }}</span>
+        <span class="bd-what"><b>{{ p.name }}</b>{% if not p.done %} <span class="pill gold">{{ (p.progress * 100)|round|int }}% built</span>{% endif %}
+          <small><a href="/player/{{ p.author }}">{{ p.who }}</a>{% if p.author in online %} <i class="bd-on" title="On now"></i>{% endif %} · {{ p.base or "out in the field" }}</small></span>
+        <time title="{{ p.at|ts if p.at }}">{{ p.at|ago if p.at else "" }}</time>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="card bd-who">
+    <h2>Builders</h2>
+    {% set most = found.builders[0].count %}
+    {% macro row(w, most) %}
+      <li>
+        <a href="/player/{{ w.identity }}"><b>{{ w.name }}</b></a>
+        <span class="bd-side s-{{ w.side or 'none' }}">{{ w.side or "?" }}</span>
+        <span class="bd-n">{{ w.count }}</span>
+        <i class="bd-bar"><i style="width: {{ 100 * w.count / most }}%"></i></i>
+        <small class="muted">{% for name, n in w.kinds.most_common(2) %}{{ name }} ×{{ n }}{{ ", " if not loop.last }}{% endfor %} · mostly {{ w.bases.most_common(1)[0][0] }}</small>
+      </li>
+    {% endmacro %}
+    <ol>{% for w in found.builders[:8] %}{{ row(w, most) }}{% endfor %}</ol>
+    {% if found.builders|length > 8 %}
+    <details class="rule-more"><summary>All {{ found.builders|length }} builders</summary>
+      <ol>{% for w in found.builders[8:] %}{{ row(w, most) }}{% endfor %}</ol>
+    </details>
+    {% endif %}
+  </section>
+</div>
+
+<h3 class="rule-group">By base</h3>
+<div class="bd-bases">
+  {% for b in found.bases %}
+  <article class="card bd-base">
+    <header>
+      <h3>{{ b.name }}</h3>
+      <span class="bd-n">{{ b.count }}</span>
+    </header>
+    <p class="bd-sides">{% for side, n in b.sides.most_common() %}<span class="bd-side s-{{ side or 'none' }}">{{ side or "?" }} {{ n }}</span>{% endfor %}{% if b.latest %} <span class="muted">· last {{ b.latest|ago }}</span>{% endif %}</p>
+    <ul class="bd-kinds">
+      {% for name, n in b.kinds.most_common(5) %}<li><span>{{ name }}</span><b>{{ n }}</b></li>{% endfor %}
+      {% if b.kinds|length > 5 %}<li class="muted"><span>{{ b.kinds|length - 5 }} other kinds</span></li>{% endif %}
+    </ul>
+    <p class="muted bd-by">By {% for name, n in b.builders.most_common(3) %}{{ name }} ({{ n }}){{ ", " if not loop.last }}{% endfor %}{% if b.builders|length > 3 %} and {{ b.builders|length - 3 }} more{% endif %}</p>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

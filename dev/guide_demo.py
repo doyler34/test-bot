@@ -236,6 +236,32 @@ def seed_panel(db, config):
         db.add_staff_alert(server, t - ago, title, text)
 
 
+def seed_builds(db, rng):
+    """One game's worth of build menu pieces on OYB #1, so the Builds page has something to show."""
+    t = now()
+    game = t - 2 * 3600
+    bases = {"b1": ("Le Moule", "USSR", 6000.0, 5200.0), "b2": ("Entre-Deux", "US", 5100.0, 6900.0),
+             "b3": ("Figari", "USSR", 4400.0, 9700.0), "b4": ("Provins", "US", 3200.0, 7600.0)}
+    kinds = {"US": ("E_Barricade_S_US_01", "E_BarbedTapeKnifeRest_S_US_01", "E_SandbagWallSolidPlastic_S_US_01",
+                    "E_SupplyCache_S_US_01", "E_AmmoStorage_S_US_01", "E_Helipad_L_Conflict_US_01"),
+             "USSR": ("E_SandbagWallSolidBurlap_S_USSR_01", "E_BarbedTapeTriple_S_USSR_01", "E_GuardTower_S_USSR_01",
+                      "E_SupplyCache_S_USSR_01", "E_FloodlightGenerator_S_USSR_01", "E_VehicleMaintenance_S_Conflict_USSR_01")}
+    builders = {"US": PLAYERS[:4], "USSR": PLAYERS[4:9]}
+    build = {}
+    for n in range(140):
+        key = rng.choice(list(bases))
+        name, side, x, z = bases[key]
+        if rng.random() < 0.15:
+            x, z = x + rng.uniform(800, 1500), z + rng.uniform(-900, 900)
+        who = rng.choice(builders[side])
+        build[f"p{n}"] = {"kind": "structure", "name": rng.choice(kinds[side]), "author": who[1],
+                          "x": round(x + rng.uniform(-120, 120), 1), "z": round(z + rng.uniform(-120, 120), 1),
+                          "progress": 1.0 if rng.random() > 0.05 else round(rng.uniform(0.2, 0.9), 2),
+                          "at": int(game + rng.uniform(0, t - game))}
+    db.add_save("eu1", game, t - 120, 0, {"base": {k: {"name": v[0], "faction": v[1], "x": v[2], "z": v[3]}
+                                                  for k, v in bases.items()}, "build": build})
+
+
 def seed_numbers(db, rng):
     """A month of games, so Unusual players has a crowd to compare against."""
     crowd = [(name, identity) for name, identity, _, _ in PLAYERS]
@@ -354,6 +380,7 @@ async def main(port):
     seed_panel(db, config)
     seed_numbers(db, rng)
     seed_charts(db, rng)
+    seed_builds(db, rng)
     demo_kills(db, rng)
     db.publish_discord_doc("cards", json.dumps({
         "eu1": {"description": "Conflict · Everon", "address": "203.0.113.10:2001"},

@@ -49,9 +49,8 @@ def author(r):
     r.uuid()
     r.flag()
     who = r.uuid()
-    if r.at < r.end:
-        r.int()
-    return {"author": who}
+    when = r.int() if r.at < r.end else None
+    return {"author": who, "built_at": when}
 
 
 def building(r):
@@ -143,6 +142,8 @@ def read(path):
                                      wreck=(got.get("zones") or {}).get("Hull", 1) <= 0)
                     elif section == "Structure":
                         build["progress"] = got.get("progress")
+                    if got.get("built_at"):
+                        build["at"] = got["built_at"]
                     builds.append(build)
             elif section == "Item":
                 got = parse(value, parts, ())

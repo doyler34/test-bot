@@ -2691,6 +2691,16 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Up, last 24h", html)
         self.assertIn("online", html)
 
+    async def test_builds_page_reads_the_newest_save(self):
+        await self.login("boss", "boss-password")
+        self.assertIn("No autosave read", await (await self.client.get("/server/server-1/builds")).text())
+        self.db.add_save("server-1", 100, 1000, 0, {"base": {"b": {"name": "Le Moule", "x": 0.0, "z": 0.0}},
+                                                    "build": {"s": {"kind": "structure", "author": HAVOC, "x": 10.0, "z": 0.0,
+                                                                    "name": "E_GuardTower_S_USSR_01", "progress": 1.0, "at": 900}}})
+        html = await (await self.client.get("/server/server-1/builds")).text()
+        self.assertIn("Guard tower", html)
+        self.assertIn("Le Moule", html)
+
     async def test_actions_raise_alerts(self):
         self.manager.alerts = FakeAlerts()
         await self.login("boss", "boss-password")

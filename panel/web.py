@@ -27,7 +27,7 @@ from bot.mortar.solution import OUT_OF_RANGE, apply_wind, bearing, parse_grid, p
 from bot.mortar.wind import Wind
 
 from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_TEAMKILL
-from . import archive, attacks, auth, ballistics, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
+from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
@@ -1078,6 +1078,24 @@ def monitor_problems(box, server, state):
             "Five or more disconnects in 15 seconds: a network hiccup, a crash or a restart. The reasons are "
             "listed below.")
     return found
+
+
+async def builds_page(request):
+    state = server_or_404(request, request.match_info["id"])
+    db = request.app[DB]
+    last = db.last_save_point(state.config.id)
+    show = request.query.get("side", "")
+    show = show if show in builds.SIDES else ""
+    online = {p["identity"]: p["name"] for p in state.players if p.get("identity")}
+
+    def name_of(identity):
+        if identity in online:
+            return online[identity]
+        known = db.player(identity)
+        return known["name"] if known else identity[:8]
+    found = builds.summary(db.save_state(state.config.id, last["game"]), name_of, show) if last else None
+    return render(request, "builds.html", s=server_view(state), found=found, show=show, sides=builds.SIDES,
+                  saved=last["saved"] if last else None, online=online)
 
 
 async def monitor_page(request):
@@ -5189,6 +5207,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/server/{id}/players.part", players_part)
     app.router.add_get("/server/{id}/memory.part", memory_part)
     app.router.add_get("/server/{id}/monitor", monitor_page)
+    app.router.add_get("/server/{id}/builds", builds_page)
     app.router.add_get("/server/{id}/feed.part", feed_part)
     app.router.add_get("/server/{id}/joiners.part", joiners_part)
     app.router.add_get("/server/{id}/summary.part", summary_part)
