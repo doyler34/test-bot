@@ -1,3 +1,14 @@
-<p class="kicker"><a href="/manage">← Server manager</a></p>
-<h1>{{ inst }}</h1>
-<nav class="tabs srv-tabs manage-tabs">{% for t in tabs %}<a href="{{ t.url }}" {% if t.on %}class="on"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
+{% set here = (tabs|selectattr("on")|first) %}
+{% set others = manage_list() %}
+<div class="mgr-strip">
+  <div class="mgr-strip-top">
+    <a class="mgr-back" href="/manage" aria-label="All servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1>{{ inst }}</h1>
+    {% if others|length > 1 %}
+    <nav class="mgr-switch" aria-label="Other servers">
+      {% for name in others %}<a href="{{ here.url|replace('/' ~ inst, '/' ~ name, 1) if here else '/manage/' ~ name }}"{% if name == inst %} class="on" aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+  <nav class="tabs srv-tabs manage-tabs">{% for t in tabs %}<a href="{{ t.url }}" {% if t.on %}class="on"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
+</div>

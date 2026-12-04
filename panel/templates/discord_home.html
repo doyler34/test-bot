@@ -1,29 +1,56 @@
 {% extends "base.html" %}
 {% block title %}Discord · OYB Control{% endblock %}
 {% block body %}
-<p class="kicker">Discord</p>
-<h1>Discord</h1>
-<p class="muted">Everything the OYB bot says and does in Discord, changed from here. Pick what you want to change. Nothing reaches Discord until you press <b>Publish</b> on that page.</p>
-{% if can("power") %}
-<form method="post" action="/bot/restart" class="card row">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <span>{% if bridge %}The bot last checked in {{ bridge.updated|ago }}.{% else %}The bot hasn't checked in.{% endif %}</span>
-  <button class="ghost" data-confirm="Restart the bot? It drops out of Discord for about 30 seconds." data-loading="Restarting">Restart the bot</button>
-</form>
-{% endif %}
+{% set icons = {
+  "welcome": '<path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+  "greeting": '<path d="M7 11V6a2 2 0 0 1 4 0v4M11 9V4a2 2 0 0 1 4 0v6M15 8a2 2 0 0 1 4 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l2 2"/>',
+  "serverinfo": '<rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  "factions": '<path d="M5 21V4l7 3 7-3v11l-7 3-7-3"/>',
+  "matchping": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  "weekly": '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
+  "bans": '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  "posts": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+  "links": '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  "feedback": '<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',
+  "channels": '<path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16"/>',
+  "names": '<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
+} %}
+{% set all = groups|map(attribute="pages")|sum(start=[]) %}
+<div class="home-head">
+  <div>
+    <p class="home-hello">{% if bridge %}Bot checked in {{ bridge.updated|ago }}{% else %}The bot hasn't checked in{% endif %}</p>
+    <h1 class="home-title">Discord</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>Live</dt><dd>{{ all|selectattr("status.1", "equalto", "Live")|list|length }}<small> / {{ all|length }}</small></dd></div>
+    <div><dt>Drafts</dt><dd class="{{ 'hot' if all|selectattr('status.0', 'equalto', 'gold')|rejectattr('key', 'equalto', 'links')|list }}">{{ all|selectattr("status.0", "equalto", "gold")|rejectattr("key", "equalto", "links")|list|length }}</dd></div>
+    {% set links = all|selectattr("key", "equalto", "links")|first %}
+    {% if links %}<a href="/discord/links"><dt>Link requests</dt><dd class="{{ 'hot' if links.status[0] == 'gold' }}">{{ links.status[1].split(" ")[0] if links.status[0] == "gold" else 0 }}</dd></a>{% endif %}
+    {% if can("power") %}
+    <form method="post" action="/bot/restart" class="dc-restart">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="ghost" data-confirm="Restart the bot? It drops out of Discord for about 30 seconds." data-loading="Restarting">Restart bot</button>
+    </form>
+    {% endif %}
+  </dl>
+</div>
 {% if not bridge %}<p class="warn">The bot hasn't reported in yet, so channel and role lists will be empty. Check the bot is running and updated.</p>{% endif %}
 {% for g in groups %}
 <section class="dc-group">
   <h2>{{ g.title }}</h2>
-  <div class="dc-list">
+  <div class="dc-tiles">
     {% for i in g.pages %}
-    <a class="card dc-item" href="/discord/{{ i.key }}">
-      <div class="row"><b>{{ i.label }}</b><span class="pill {{ i.status[0] }}">{{ i.status[1] }}</span></div>
-      <p class="muted">{{ i.about }}</p>
+    <a class="dc-tile s-{{ i.status[0] or 'default' }}" href="/discord/{{ i.key }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true">{{ icons.get(i.key, '')|safe }}</svg>
+      <div>
+        <b>{{ i.label }}</b>
+        <p>{{ i.about }}</p>
+      </div>
+      <span class="dc-tile-state">{{ i.status[1] }}</span>
     </a>
     {% endfor %}
   </div>
 </section>
 {% endfor %}
-<p class="muted"><b>Live</b> means Discord shows your version. <b>Bot's default</b> means it still uses the bot's built-in wording; that's fine until you want to change it.</p>
+<p class="muted dc-foot"><b>Live</b> means Discord shows your version. <b>Bot's default</b> means it still uses the bot's built-in wording; that's fine until you want to change it.</p>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% for c in cards %}
-<section class="ctl-card" data-id="{{ c.id }}">
+<section class="ctl-card{{ ' has-image' if c.image }}{{ ' is-off' if c.configured and not c.online }}" data-id="{{ c.id }}">
   {% if c.image %}<img class="ctl-card-img" src="{{ c.image }}" alt="" loading="lazy">{% endif %}
   <a class="ctl-card-link" href="/server/{{ c.id }}" aria-label="Open {{ c.name }}"></a>
   <div class="ctl-card-top"><div class="ctl-pills">
@@ -16,6 +16,7 @@
     <div title="The map it's on"><b>{{ c.map or "—" }}</b><small>Map</small></div>
     <div title="Server FPS{{ ': below 20 players feel lag' if c.fps is not none and c.fps < 20 }}"><b class="{{ 'bad' if c.online and c.fps is not none and c.fps < 20 }}">{% if c.online and c.fps is not none %}{{ c.fps|round|int }}{% else %}—{% endif %}</b><small>FPS</small></div>
   </div>
+  {% if c.online and c.slots %}<i class="ctl-fill" title="{{ c.count }} of {{ c.slots }} slots"><i style="width: {{ [100 * c.count / c.slots, 100]|min|round|int }}%"></i></i>{% endif %}
   {% if c.unreachable %}<p class="ctl-note">Unreachable</p>{% elif not c.online and c.error %}<p class="ctl-note">{{ c.error }}</p>{% endif %}
 </section>
 {% endfor %}

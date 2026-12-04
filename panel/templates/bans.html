@@ -1,18 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Bans · OYB Control{% endblock %}
 {% block body %}
-<h1>Bans</h1>
-<p class="muted">One ban list for every server. A ban goes to all servers straight away, and to any that are offline as soon as they're back.</p>
+<div class="home-head">
+  <div>
+    <p class="home-hello">One list for every server, sent to each one straight away</p>
+    <h1 class="home-title">Bans</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>Active</dt><dd>{{ active|length }}</dd></div>
+    <div><dt>Last 24 h</dt><dd>{{ today }}</dd></div>
+    {% if can("ban") %}<a href="#check"><dt>To check</dt><dd class="{{ 'hot' if to_review }}">{{ to_review|length }}</dd></a>{% endif %}
+  </dl>
+</div>
 {% if bm %}
-<p class="{{ 'warn' if bm.ok == false else 'muted' }}">BattleMetrics:
+<p class="ban-bm {{ 'warn' if bm.ok == false else 'muted' }}">BattleMetrics:
   {% if bm.ok is none %}first sync starting…
   {% elif bm.ok %}in sync, checked {{ bm.at|ago }}.{% if bm.waiting %} Still matching {{ bm.waiting }} of its bans to players; a few each minute.{% endif %}{% if bm.unmatched %} {{ bm.unmatched }} of its bans have no Reforger ID, so they can't be shown here.{% endif %}
   {% else %}not syncing: {{ bm.error }}{% endif %}</p>
 {% endif %}
 
 {% if can("ban") %}
-<form class="card" method="post" action="/bans">
-  <h2>New ban</h2>
+<details class="ban-new"{% if prefill.identity or prefill.name %} open{% endif %}>
+<summary><span class="ban-plus" aria-hidden="true">+</span>New ban<small class="muted">Goes to every server, IP included</small></summary>
+<form method="post" action="/bans">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grid">
     <div class="span picker">
@@ -40,10 +50,11 @@
   {% endif %}
   <button class="danger">Ban on all servers</button>
 </form>
+</details>
 {% endif %}
 
 {% if to_review and can("ban") %}
-<section class="card">
+<section class="card ban-check" id="check">
   <h2>Automatic bans to check <span class="muted">{{ to_review|length }}</span></h2>
   <p class="muted">Bans the panel made by itself (teamkills, mines, stacked loadouts, IP matches). Check each one: <b>Keep</b> takes it off this list, <b>Lift</b> unbans them on every server.</p>
   <ul class="review-list">
@@ -67,7 +78,7 @@
 </section>
 {% endif %}
 
-<section class="card">
+<section class="card ban-list">
   <div class="row">
     <h2>{{ "All bans" if show_old else "Active bans" }} <span class="muted">{{ total }}</span></h2>
     <a href="/bans{{ '' if show_old else '?all=1' }}">{{ "Active only" if show_old else "Show expired and removed" }}</a>
@@ -86,16 +97,18 @@
     {% if q or source %}<a href="/bans{{ '?all=1' if show_old else '' }}">Clear</a>{% endif %}
   </form>
   {% if bans %}
-  <div class="scroll"><table class="stack bans-table">
-    <thead><tr><th>Player</th><th>Reason</th><th>Length</th><th>By</th><th class="wide">Servers</th><th></th></tr></thead>
-    <tbody>
+  <ul class="ban-rows">
     {% for b in bans %}
-    <tr>
-      <td><a href="/player/{{ b.identity }}">{{ b.name or b.identity }}</a>{% if b.ips %} <span class="pill down" title="{{ b.ips|join(', ') if can('ips') else '' }}">IP</span>{% endif %}{% if b.bm == "battlemetrics" %} <span class="pill" title="Made on BattleMetrics">BM</span>{% endif %}</td>
-      <td class="wrap">{{ b.reason }}</td>
-      <td data-label="Length">{% if b.removed_at %}Removed by {{ b.removed_by }}{% else %}{{ b.expires_at|until }}{% endif %}</td>
-      <td title="{{ b.created_at|ts }}" data-label="Banned by">{{ b.created_by }}</td>
-      <td class="wide"><div class="srv-tags">
+    <li class="{{ 'is-old' if b.removed_at or (b.expires_at and b.expires_at <= now) }}">
+      <div class="ban-who">
+        <a href="/player/{{ b.identity }}">{{ b.name or b.identity }}</a>{% if b.ips %} <span class="pill down" title="{{ b.ips|join(', ') if can('ips') else '' }}">IP</span>{% endif %}{% if b.bm == "battlemetrics" %} <span class="pill" title="Made on BattleMetrics">BM</span>{% endif %}
+        <p class="ban-reason">{{ b.reason }}</p>
+      </div>
+      <dl class="ban-facts">
+        <div><dt>Length</dt><dd>{% if b.removed_at %}Removed by {{ b.removed_by }}{% else %}{{ b.expires_at|until }}{% endif %}</dd></div>
+        <div title="{{ b.created_at|ts }}"><dt>By</dt><dd>{{ b.created_by }} · {{ b.created_at|ago }}</dd></div>
+      </dl>
+      <div class="srv-tags">
         {% for srv in servers if srv.configured %}
           {% set done = b.synced.get(srv.id, []) %}
           {% if b.removed_at %}
@@ -104,8 +117,8 @@
             <span class="pill {{ 'on' if 'ban' in done else 'down' }}" title="{{ 'applied' if 'ban' in done else 'waiting for the server' }}">{{ srv.id }}</span>
           {% endif %}
         {% endfor %}
-      </div></td>
-      <td class="actions">
+      </div>
+      <div class="actions">
         {% if not b.removed_at and (can("edit_bans") or (can("ban") and b.created_by == user.username)) %}
         <details class="edit-ban">
           <summary class="button small ghost">Edit</summary>
@@ -134,11 +147,10 @@
           <button class="small">Unban</button>
         </form>
         {% endif %}
-      </td>
-    </tr>
+      </div>
+    </li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
   {% if pages > 1 %}
   <nav class="pager">
     {% if page > 1 %}<a class="button small ghost" href="/bans?{{ dict(keep, page=page - 1)|urlencode }}">← Newer</a>{% else %}<span></span>{% endif %}

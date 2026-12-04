@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Account · OYB Control{% endblock %}
 {% block body %}
-<form class="card narrow" method="post" action="/account">
-  <h1>Change password</h1>
+<div class="home-head">
+  <div>
+    <p class="home-hello">{{ user.role|rolename }}</p>
+    <h1 class="home-title">{{ user.username }}</h1>
+  </div>
+</div>
+<form class="card narrow acct-card" method="post" action="/account">
+  <h2>Change password</h2>
   {% if user.must_change %}<div class="flash">Pick your own password before you carry on.</div>{% endif %}
   {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
   <input type="hidden" name="csrf" value="{{ csrf }}">

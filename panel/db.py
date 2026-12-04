@@ -1410,6 +1410,16 @@ class PanelDB:
             "SELECT i.* FROM incidents i JOIN incident_players ip ON ip.incident = i.id"
             " WHERE ip.identity = ? ORDER BY i.at DESC LIMIT ?", identity, limit)
 
+    def incidents_since(self, since, limit=500):
+        rows = self.all("SELECT * FROM incidents WHERE at >= ? ORDER BY at DESC LIMIT ?", since, limit)
+        on = {}
+        for r in self.all("SELECT ip.* FROM incident_players ip JOIN incidents i ON i.id = ip.incident WHERE i.at >= ?", since):
+            on.setdefault(r["incident"], []).append(r)
+        return [{**r, "players": on.get(r["id"], [])} for r in rows]
+
+    def staff_alerts_since(self, since, limit=1000):
+        return self.all("SELECT * FROM staff_alerts WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?", since, limit)
+
     def incident_counts(self, since):
         return {r["identity"]: r["times"] for r in self.all(
             "SELECT ip.identity, COUNT(*) AS times FROM incident_players ip JOIN incidents i ON i.id = ip.incident"

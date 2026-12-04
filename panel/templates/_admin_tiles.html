@@ -1,0 +1,9 @@
+{#- tiles: (href, label, about, icon) -#}
+<div class="dc-tiles adm-tiles">
+  {% for href, label, about, icon in tiles %}
+  <a class="dc-tile" href="{{ href }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>
+    <div><b>{{ label }}</b><p>{{ about }}</p></div>
+  </a>
+  {% endfor %}
+</div>

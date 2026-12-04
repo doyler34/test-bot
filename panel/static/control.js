@@ -430,3 +430,9 @@ async function startMap(box) {
     if (!document.hidden && ["game", "30m", "1h"].includes(range)) load();
   }, 30000);
 }
+
+/* Live on a phone: who's on is a sheet over the map; tap its handle to pull it up or drop it. */
+for (const sheet of document.querySelectorAll("[data-sheet]")) {
+  const handle = sheet.querySelector("[data-sheet-toggle]");
+  handle?.addEventListener("click", () => handle.setAttribute("aria-expanded", sheet.classList.toggle("open")));
+}

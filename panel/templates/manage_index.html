@@ -2,22 +2,21 @@
 {% block title %}Server manager · OYB Control{% endblock %}
 {% block head %}<script src="/static/manage.js?v={{ asset_version }}" defer></script>{% endblock %}
 {% block body %}
-<div class="mgr-head">
+<div class="home-head">
   <div>
-    <h1>Server manager</h1>
-    <p class="muted">Every server AMP runs on this box: power, console, settings, mods and files, without opening AMP.</p>
+    <p class="home-hello">Run every server without opening AMP</p>
+    <h1 class="home-title">Server manager</h1>
   </div>
-  {% if has_amp and folders and can("files") %}<a class="button" href="/manage/new">+ New server</a>{% endif %}
+  {% if folders %}
+  <dl class="home-totals">
+    <div><dt>Running</dt><dd>{{ totals.running }}<small> / {{ folders|length }}</small></dd></div>
+    <div><dt>Players on</dt><dd>{{ totals.players }}</dd></div>
+    <div><dt>Memory</dt><dd>{{ totals.memory|filesize if totals.memory else "—" }}</dd></div>
+    {% if has_amp and can("files") %}<a href="/manage/new" class="mgr-new"><dt>Add</dt><dd>+ New</dd></a>{% endif %}
+  </dl>
+  {% endif %}
 </div>
 {% if not has_amp %}<div class="flash error">The panel has no AMP login yet, so only Files and Mods work. Add it under <a href="/settings/amp">Settings → AMP login</a>.</div>{% endif %}
-
-{% if folders %}
-<div class="mgr-totals">
-  <div><b>{{ totals.running }}<span> / {{ folders|length }}</span></b><span>Servers running</span></div>
-  <div><b>{{ totals.players }}</b><span>Players on</span></div>
-  <div><b>{{ totals.memory|filesize if totals.memory else "—" }}</b><span>Memory in use</span></div>
-</div>
-{% endif %}
 
 {% for name, p in setups %}
 <section class="card setup-progress {{ 'bad' if p.error else ('done' if p.done else '') }}">
@@ -30,26 +29,32 @@
 {% if folders %}
 <div class="mgr-grid">
   {% for f in folders %}
-  <section class="card mgr-card {{ 'live' if f.game else ('idle' if f.running else 'off') }}">
-    <div class="mgr-title">
-      <span class="dot" aria-hidden="true"></span>
-      <div>
-        <h2><a href="{{ f.home }}">{{ f.friendly or f.name }}</a></h2>
-        <p class="muted mono small">{{ f.name }}</p>
-      </div>
-      <span class="pill {{ 'on' if f.game else ('gold' if f.running else '') }}">{{ "Running" if f.game else ("Stopped" if f.running else "AMP off") }}</span>
-    </div>
+  {% set tools = [
+  ("overview", "/manage/" ~ f.name, "Overview", "power", '<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>'),
+  ("console", "/manage/" ~ f.name ~ "/console", "Console", "files", '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 9l3 3-3 3M12 15h5"/>'),
+  ("settings", "/manage/" ~ f.name ~ "/settings", "Settings", "amp_settings", '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+  ("mods", "/mods/" ~ f.name, "Mods", "mods", '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>'),
+  ("arsenal", "/arsenal/" ~ f.name, "Arsenal", "arsenal", '<path d="M3 14h13l3-3h2v3l-2 2H8l-2 3H4l1-3H3z"/>'),
+  ("vehicles", "/vehicles/" ~ f.name, "Vehicles", "vehicles", '<path d="M3 16V11l2-5h10l3 5h3v5z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'),
+  ("announcements", "/announcements/" ~ f.name, "Messages", "announcements", '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 9a4 4 0 0 1 0 6"/>'),
+  ("files", "/files/" ~ f.name, "Files", "files", '<path d="M3 6h7l2 2h9v11H3z"/>'),
+] %}
+  <section class="mgr-card {{ 'is-on' if f.game else ('is-idle' if f.running else 'is-off') }}">
+    <header class="mgr-top">
+      <span class="ctl-state {{ 'on' if f.game else 'off' }}">{{ "Running" if f.game else ("Stopped" if f.running else "AMP off") }}</span>
+      <span class="mgr-folder mono">{{ f.name }}</span>
+    </header>
+    <h2><a href="{{ f.home }}">{{ f.friendly or (f.server_name.split("|")[0]|trim if f.server_name else f.name) }}</a></h2>
     {% if f.server_name %}<p class="mgr-browser" title="{{ f.server_name }}">{{ f.server_name }}</p>{% endif %}
-    <div class="mgr-stats">
-      <div><b>{% if f.players is not none %}{{ f.players }}{% else %}—{% endif %}{% if f.max %}<span> / {{ f.max }}</span>{% endif %}</b><span>Players</span></div>
-      <div><b>{{ f.map or "—" }}</b><span>Map</span></div>
-      <div><b>{{ f.game.memory|filesize if f.game else "—" }}</b><span>Memory</span></div>
-      <div><b>{{ f.game.up|span if f.game else "—" }}</b><span>Up</span></div>
-      <div><b>{{ f.mods }}</b><span>Mods</span></div>
-      <div><b>{{ f.admins }}</b><span>Admins</span></div>
-    </div>
-    <nav class="mgr-links">
-      {% if can_on("power", f.name) %}<a href="/manage/{{ f.name }}">Overview</a>{% endif %}{% if can_on("files", f.name) %}<a href="/manage/{{ f.name }}/console">Console</a>{% endif %}{% if can_on("amp_settings", f.name) %}<a href="/manage/{{ f.name }}/settings">Settings</a>{% endif %}{% if can_on("mods", f.name) %}<a href="/mods/{{ f.name }}">Mods</a>{% endif %}{% if can_on("arsenal", f.name) %}<a href="/arsenal/{{ f.name }}">Arsenal</a>{% endif %}{% if can_on("vehicles", f.name) %}<a href="/vehicles/{{ f.name }}">Vehicles</a>{% endif %}{% if can_on("files", f.name) %}<a href="/files/{{ f.name }}">Files</a>{% endif %}
+    {% if f.players is not none and f.max %}<i class="ctl-fill"><i style="width: {{ [100, (f.players / (f.max|int) * 100)|round]|min if f.max|int else 0 }}%"></i></i>{% endif %}
+    <dl class="mgr-stats">
+      <div><dt>Players</dt><dd>{% if f.players is not none %}{{ f.players }}{% else %}—{% endif %}{% if f.max %}<small> / {{ f.max }}</small>{% endif %}</dd></div>
+      <div><dt>Memory</dt><dd>{{ f.game.memory|filesize if f.game else "—" }}</dd></div>
+      <div><dt>Up</dt><dd>{{ f.game.up|span if f.game else "—" }}</dd></div>
+      <div><dt>Mods</dt><dd>{{ f.mods }}</dd></div>
+    </dl>
+    <nav class="mgr-tools" aria-label="{{ f.name }}">
+      {% for key, href, label, perm, icon in tools if can_on(perm, f.name) %}<a href="{{ href }}"><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>{{ label }}</a>{% endfor %}
     </nav>
     {% if can_on("power", f.name) and has_amp %}
     <div class="mgr-actions">

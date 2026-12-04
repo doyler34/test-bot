@@ -1,46 +1,67 @@
 {% extends "base.html" %}
 {% block title %}Unusual players · OYB Control{% endblock %}
+{% macro pct(v) %}{{ "%.0f%%"|format(v * 100) }}{% endmacro %}
+{% macro num(v) %}{{ "%.1f"|format(v) }}{% endmacro %}
 {% block body %}
-<p class="kicker"><a href="/players">Players</a></p>
-<h1>Unusual players</h1>
-<p class="muted">Players with at least 25 bullet kills in the saved games, compared with each other. <span class="pill down">Red</span> means that number is in the top 5% of all of them. Normal players and staff are left out unless you pick Everyone. Good players still show up, so treat it as a list of who to spectate, not who to ban.</p>
-<form method="get" action="/players/unusual" class="row inv-period">
-  <select name="days" data-autosubmit>{% for value, label in periods %}<option value="{{ value }}" {% if value == period %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-  <select name="show" data-autosubmit>
-    <option value="">Only players who stand out</option>
-    <option value="all" {% if everyone %}selected{% endif %}>Everyone, staff too</option>
-  </select>
-</form>
-<p class="muted">Incidents counts how often they were online when players were blown up by explosions credited to AI,
-  against how much they play: <b>3.0×</b> means three times as often as an average player with the same hours.
-  Red from 2× and 3 incidents. {% if not everyone and hidden %}{{ hidden }} normal player{{ "s" if hidden != 1 }} and staff hidden.{% endif %}</p>
+<div class="home-head">
+  <div>
+    <p class="home-hello">Who to spectate, not who to ban</p>
+    <h1 class="home-title">Unusual players</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>{{ "Listed" if everyone else "Stand out" }}</dt><dd class="{{ 'hot' if players and not everyone }}">{{ players|length }}</dd></div>
+    {% if not everyone %}<a href="/players/unusual?days={{ period }}&show=all"><dt>Hidden</dt><dd>{{ hidden }}</dd></a>{% endif %}
+  </dl>
+</div>
+
+<div class="odd-bar">
+  <nav class="watch-periods" aria-label="Period">
+    {% for value, label in periods %}<a href="/players/unusual?days={{ value }}{{ '&show=all' if everyone }}"{% if value == period %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <a class="odd-toggle" href="/players/unusual?days={{ period }}{{ '' if everyone else '&show=all' }}">{{ "Only who stands out" if everyone else "Everyone, staff too" }}</a>
+</div>
+
+<details class="odd-how">
+  <summary>How this works</summary>
+  <p>Players with at least 25 bullet kills in the saved games, compared with each other. <span class="pill down">Red</span> means that number is in the top 5% of all of them. Good players still show up.</p>
+  <p>Incidents counts how often they were online when players were blown up by explosions credited to AI, against how much they play: <b>3.0×</b> means three times as often as an average player with the same hours. Red from 2× and 3 incidents.</p>
+</details>
+{% if not everyone and hidden %}<p class="muted odd-hidden">{{ hidden }} normal player{{ "s" if hidden != 1 }} and staff hidden.</p>{% endif %}
 {% if scored < archived %}<p class="tip">Still adding up older games: {{ scored }} of {{ archived }} done. The rest are read in the background over the next few hours.</p>{% endif %}
+
 {% if players %}
-<div class="scroll"><table class="unusual">
-  <thead><tr><th>Player</th><th class="num">Games</th><th class="num">Bullet kills</th>
-    <th class="num">Headshots</th><th class="num">Over 300 m</th><th class="num">Kills / hour</th><th class="num">K/D</th><th class="num">Incidents</th></tr></thead>
-  <tbody>
-  <tr class="muted"><td>Typical player</td><td></td><td></td>
-    <td class="num">{{ "%.0f%%"|format(typical.head_share * 100) if typical.head_share is not none }}</td>
-    <td class="num">{{ "%.0f%%"|format(typical.long_share * 100) if typical.long_share is not none }}</td>
-    <td class="num">{{ "%.1f"|format(typical.per_hour) if typical.per_hour is not none }}</td>
-    <td class="num">{{ "%.1f"|format(typical.kd) if typical.kd is not none }}</td><td></td></tr>
+<div class="odd-grid">
   {% for p in players %}
-  <tr>
-    <td><a href="/player/{{ p.identity }}">{{ p.name }}</a>{% if p.identity in staff %} <span class="pill">staff</span>{% endif %}</td>
-    <td class="num">{{ p.games }}</td>
-    <td class="num">{{ p.rifle }}</td>
+  <article class="odd{{ ' is-high' if p.high or p.incidents_high }}">
+    <header>
+      <span class="pl-tag" aria-hidden="true">{{ p.name[:2]|upper }}</span>
+      <div class="odd-who">
+        <a href="/player/{{ p.identity }}">{{ p.name }}</a>{% if p.identity in staff %} <span class="pill">staff</span>{% endif %}
+        <span class="muted">{{ p.games }} game{{ "s" if p.games != 1 }} · {{ p.rifle }} bullet kills</span>
+      </div>
+    </header>
     {% if p.judged %}
-    <td class="num">{% if "head_share" in p.high %}<span class="pill down">{{ "%.0f%%"|format(p.head_share * 100) }}</span>{% else %}{{ "%.0f%%"|format(p.head_share * 100) }}{% endif %}</td>
-    <td class="num">{% if "long_share" in p.high %}<span class="pill down">{{ "%.0f%%"|format(p.long_share * 100) }}</span>{% else %}{{ "%.0f%%"|format(p.long_share * 100) }}{% endif %}</td>
-    <td class="num">{% if p.per_hour is none %}—{% elif "per_hour" in p.high %}<span class="pill down">{{ "%.1f"|format(p.per_hour) }}</span>{% else %}{{ "%.1f"|format(p.per_hour) }}{% endif %}</td>
-    <td class="num">{% if "kd" in p.high %}<span class="pill down">{{ "%.1f"|format(p.kd) }}</span>{% else %}{{ "%.1f"|format(p.kd) }}{% endif %}</td>
-    {% else %}<td class="num muted" colspan="4">too few kills to judge aim</td>{% endif %}
-    <td class="num">{% if p.incidents %}{% if p.incidents_high %}<span class="pill down">{{ p.incidents }} · {{ "%.1f"|format(p.incident_lift) }}×</span>{% else %}{{ p.incidents }}{% if p.incident_lift %} · {{ "%.1f"|format(p.incident_lift) }}×{% endif %}{% endif %}{% endif %}</td>
-  </tr>
+    <dl class="odd-nums">
+      {% for key, label, fmt in (("head_share", "Heads", "pct"), ("long_share", "300 m+", "pct"), ("per_hour", "Kills/h", "num"), ("kd", "K/D", "num")) %}
+      {% set v, t = p[key], typical[key] %}
+      <div class="{{ 'is-high' if key in p.high }}">
+        <dt>{{ label }}</dt>
+        <dd>{% if v is none %}—{% elif key in p.high %}<span class="pill down">{{ pct(v) if fmt == "pct" else num(v) }}</span>{% else %}{{ pct(v) if fmt == "pct" else num(v) }}{% endif %}</dd>
+        {% if t is not none %}<small>typical {{ pct(t) if fmt == "pct" else num(t) }}</small>{% endif %}
+      </div>
+      {% endfor %}
+    </dl>
+    {% else %}<p class="muted odd-few">Too few kills to judge aim.</p>{% endif %}
+    {% if p.incidents %}
+    <p class="odd-inc">Incidents {% if p.incidents_high %}<span class="pill down">{{ p.incidents }} · {{ "%.1f"|format(p.incident_lift) }}×</span>{% else %}<b>{{ p.incidents }}{% if p.incident_lift %} · {{ "%.1f"|format(p.incident_lift) }}×{% endif %}</b>{% endif %}</p>
+    {% endif %}
+    <footer>
+      <a class="button small ghost" href="/player/{{ p.identity }}">Open record</a>
+      <a class="button small ghost" href="/player/{{ p.identity }}/investigate">Investigate</a>
+    </footer>
+  </article>
   {% endfor %}
-  </tbody>
-</table></div>
+</div>
 {% else %}
 <p class="muted">{% if everyone %}Nobody has 25 bullet kills in the saved games for this period yet.{% else %}Nobody stands out in this period.{% endif %}</p>
 {% endif %}

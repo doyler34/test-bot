@@ -1,28 +1,46 @@
 {% extends "base.html" %}
 {% block title %}Players · OYB Control{% endblock %}
 {% block body %}
-<p class="kicker">Everyone the panel has seen</p>
-<h1>Players</h1>
-<p><a href="/players/unusual">Unusual players →</a> <span class="muted">whose kill numbers stand out over many games</span></p>
-<form class="search" method="get" action="/players">
-  <input name="q" value="{{ q }}" placeholder="Name, old name, identity ID{{ ' or IP' if can('ips') }}" autofocus>
+<div class="home-head">
+  <div>
+    <p class="home-hello">Everyone the panel has seen</p>
+    <h1 class="home-title">Players</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>Seen</dt><dd>{{ seen }}</dd></div>
+    <a href="/live"><dt>On now</dt><dd>{{ online|length }}</dd></a>
+    <a href="/bans"><dt>Banned</dt><dd>{{ banned|length }}</dd></a>
+    <a href="/players/unusual"><dt>Unusual</dt><dd class="pl-go">→</dd></a>
+  </dl>
+</div>
+<form class="pl-search" method="get" action="/players" role="search">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+  <input name="q" value="{{ q }}" placeholder="Name, old name, identity ID{{ ' or IP' if can('ips') }}" aria-label="Search players" autofocus>
   <button>Search</button>
 </form>
 {% if rows %}
-<div class="scroll"><table class="stack">
-  <thead><tr><th>Name</th><th class="num">Played</th><th class="wide">Identity</th><th>Last seen</th><th>Where</th></tr></thead>
-  <tbody>
+<p class="pl-count muted">{{ rows|length }} {{ "found" if q else "seen most recently" }}{% if q %} · <a href="/players">Clear</a>{% endif %}</p>
+<ul class="pl-list">
   {% for r in rows %}
-  <tr>
-    <td><a href="/player/{{ r.identity }}">{{ r.name }}</a></td>
-    <td class="num">{{ played[r.identity]|span if r.identity in played else "—" }}</td>
-    <td class="wide mono">{{ r.identity }}</td>
-    <td title="{{ r.last_seen|ts }}">{{ r.last_seen|ago }}</td>
-    <td>{{ r.last_server }}</td>
-  </tr>
+  {% set on = online.get(r.identity) %}
+  <li class="{{ 'is-on' if on }}{{ ' is-banned' if r.identity in banned }}">
+    <a href="/player/{{ r.identity }}">
+      <span class="pl-tag" aria-hidden="true">{{ r.name[:2]|upper }}</span>
+      <span class="pl-who">
+        <b>{{ r.name }}</b>
+        <span class="pl-id mono">{{ r.identity }}</span>
+      </span>
+      <span class="pl-badges">
+        {% if on %}<span class="pill on">On {{ on }}</span>{% endif %}
+        {% if r.identity in banned %}<span class="pill down">Banned</span>{% endif %}
+      </span>
+      <span class="pl-stat"><small>Played</small>{{ played[r.identity]|span if r.identity in played else "—" }}</span>
+      <span class="pl-stat" title="{{ r.last_seen|ts }}"><small>Last seen</small>{{ r.last_seen|ago if r.last_seen else "—" }}</span>
+      <span class="pl-stat pl-where"><small>Where</small>{{ r.last_server or "—" }}</span>
+    </a>
+  </li>
   {% endfor %}
-  </tbody>
-</table></div>
+</ul>
 {% else %}
 <p class="muted">{{ "No one matches." if q else "No players seen yet. They show up here once they've been on a server while the panel is running." }}</p>
 {% endif %}

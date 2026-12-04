@@ -149,7 +149,8 @@ document.addEventListener("click", (event) => {
 function showTab(name) {
   const panels = document.querySelectorAll("[data-tab-panel]");
   if (!panels.length) return;
-  if (![...panels].some((panel) => panel.dataset.tabPanel === name)) name = panels[0].dataset.tabPanel;
+  const link = document.querySelector(`[data-tab="${CSS.escape(name)}"]`);
+  if (![...panels].some((panel) => panel.dataset.tabPanel === name) || (link && !link.offsetParent)) name = panels[0].dataset.tabPanel;
   for (const panel of panels) panel.hidden = panel.dataset.tabPanel !== name;
   for (const tab of document.querySelectorAll("[data-tab]")) tab.classList.toggle("on", tab.dataset.tab === name);
 }

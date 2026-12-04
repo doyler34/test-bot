@@ -1,11 +1,11 @@
-{#- The tab bar at the top of each part's pages. A single server's page has its own tabs, so it gets none. -#}
+{#- The tab bar at the top of each part's pages. Live and a single server's page have their own tabs, so they get none. -#}
 {% set tabs = [] %}
-{% if section == "servers" and can_manage and not path.startswith("/server/") %}
-  {% set tabs = [("/", "Dashboard", path == "/"), ("/manage", "Server manager", path != "/")] %}
-{% elif section == "players" %}
+{% if section == "players" %}
+  {% set tabs = [("/players", "Players", path.startswith("/player")), ("/bans", "Bans", path == "/bans")] %}
+{% elif section == "watch" %}
   {% set rules = "/discord/staffalerts" if can("discord") else ("/sus-settings" if can("sus") else "") %}
-  {% set tabs = [("/players", "Players", path.startswith("/player")), ("/bans", "Bans", path == "/bans"),
-                 ("/alerts", "Alerts", path == "/alerts")] + ([("" ~ rules, "Rules", path in rule_pages)] if rules else []) %}
+  {% set tabs = [("/alerts", "Alerts", path == "/alerts"), ("/players/unusual", "Unusual players", path == "/players/unusual")]
+                + ([("" ~ rules, "Rules", path in rule_pages)] if rules else []) %}
 {% elif section == "admin" %}
   {% set show_settings = can("game_admins") or can("users") or can("cards") or can("website") or can("mortar") or is_owner %}
   {% set show_data = can("box") or can("ips") or can("audit") or can("console") %}
@@ -15,11 +15,27 @@
 {% if tabs|length > 1 %}
 <nav class="tabs section-tabs" aria-label="This part of the panel">
   {% for href, label, on in tabs %}<a href="{{ href }}"{% if on %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  {% if path.startswith("/player/") and can("ips") %}<a href="#connections" data-tab="connections">Connections</a>{% endif %}
 </nav>
 {% endif %}
-{% if section == "players" and path in rule_pages and can("discord") and can("sus") %}
+{% if section == "watch" and path in rule_pages and can("discord") and can("sus") %}
 <nav class="section-pills" aria-label="Rules">
   <a href="/discord/staffalerts"{% if path == "/discord/staffalerts" %} class="on"{% endif %}>Staff alerts</a>
   <a href="/sus-settings"{% if path == "/sus-settings" %} class="on"{% endif %}>Sus checks</a>
 </nav>
+{% endif %}
+{% if section == "admin" and path not in ("/settings", "/data") %}
+{% if path in data_pages %}
+{% set siblings = ([("/network", "Box dashboard")] if can("box") else []) + ([("/attacks", "Login attacks"), ("/ip-lookup", "IP lookup")] if can("ips") else [])
+                  + ([("/audit", "Audit log")] if can("audit") else []) + ([("/bot/data", "Bot data")] if can("box") else []) + ([("/console", "Console")] if can("console") else []) %}
+{% else %}
+{% set siblings = ([("/game-admins", "In-game admins")] if can("game_admins") else []) + ([("/users", "Admins")] if can("users") else [])
+                  + ([("/settings/pictures", "Server cards")] if can("cards") else []) + ([("/website", "Website")] if can("website") else [])
+                  + ([("/settings/amp", "AMP login")] if is_owner else []) + ([("/mortar", "Mortar")] if can("mortar") else []) %}
+{% endif %}
+{% if siblings|length > 1 %}
+<nav class="section-pills adm-pills" aria-label="Admin pages">
+  {% for href, label in siblings %}<a href="{{ href }}"{% if path == href or path.startswith(href ~ "/") %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
 {% endif %}

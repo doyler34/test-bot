@@ -4,48 +4,61 @@
 <script src="/control-map/leaflet.js" defer></script>
 <script src="/static/control.js?v={{ asset_version }}" defer></script>{% endblock %}
 {% block body %}
-<div class="srv-head">
-  <h1><a href="/" class="srv-back" aria-label="All servers">‹</a>{{ s.name }}
-    {% if not s.configured %}<span class="ctl-state">Not set up</span>
-    {% else %}<span class="ctl-state {{ 'on' if s.online else 'off' }}">{{ "Online" if s.online else "Offline" }}</span>{% endif %}</h1>
-  <div class="srv-actions">
-    {% if card.ping is not none %}<span class="muted">{{ card.ping|round|int }} ms</span>{% endif %}
-    {% with c = card %}{% include "_power.html" %}{% endwith %}
-    {% if can("power") and amp %}
-    <form method="post" action="/server/{{ s.id }}/power/update" data-confirm="Update {{ s.name }}? AMP stops it to update the game.">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="ctl-btn update">Update</button></form>
+<header class="srv-strip {{ 'is-on' if s.online else 'is-off' }}">
+  <div class="srv-strip-top">
+    <a href="/live" class="mgr-back" aria-label="All servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div class="srv-title">
+      <p class="srv-kicker">
+        {% if not s.configured %}<span class="ctl-state">Not set up</span>
+        {% else %}<span class="ctl-state {{ 'on' if s.online else 'off' }}">{{ "Online" if s.online else "Offline" }}</span>{% endif %}
+        {% if card.map %}<span>{{ card.map }}</span>{% endif %}
+        {% if card.ping is not none %}<span>{{ card.ping|round|int }} ms</span>{% endif %}
+      </p>
+      <h1>{{ s.name }}</h1>
+    </div>
+    {% if nav_servers|length > 1 %}
+    <nav class="mgr-switch srv-switch" aria-label="Other servers">
+      {% for sv in nav_servers %}<a href="/server/{{ sv.id }}"{% if sv.id == s.id %} class="on" aria-current="page"{% endif %} title="{{ sv.name }}"><i class="dot {{ 'ok' if sv.online else 'bad' }}"></i>{{ sv.id }}</a>{% endfor %}
+    </nav>
     {% endif %}
   </div>
-</div>
-{% if card.address or can("cards") %}
-<div class="dash-ip srv-ip">
-  {% if card.address %}
-  <span>IP: {{ card.address }}</span>
-  <button type="button" class="icon-btn" data-copy-text="{{ card.address }}" title="Copy IP" aria-label="Copy IP"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
-  <a class="join" href="steam://connect/{{ card.address }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Join</a>
-  {% else %}<a class="muted small-link" href="/settings/pictures">Add the join address</a>{% endif %}
-</div>
-{% endif %}
-{% if not s.online %}<p class="muted">{{ s.error or "Connecting…" }}</p>{% endif %}
-
-<nav class="tabs srv-tabs">
-  <a href="#overview" data-tab="overview">Overview</a>
-  <a href="#live" data-tab="live">Live feed</a>
-  <a href="#game" data-tab="game">This game</a>
-  <a href="#history" data-tab="history">History</a>
-  <a href="#health" data-tab="health">Health</a>
-  <a href="/server/{{ s.id }}/monitor">Monitor</a>
-</nav>
+  <div class="srv-strip-mid">
+    {% if card.address %}
+    <div class="srv-ip">
+      <span class="mono">{{ card.address }}</span>
+      <button type="button" class="icon-btn" data-copy-text="{{ card.address }}" title="Copy IP" aria-label="Copy IP"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+      <a class="join" href="steam://connect/{{ card.address }}">Join</a>
+    </div>
+    {% elif can("cards") %}<a class="muted small-link" href="/settings/pictures">Add the join address</a>{% endif %}
+    <div class="srv-actions">
+      {% with c = card %}{% include "_power.html" %}{% endwith %}
+      {% if can("power") and amp %}
+      <form method="post" action="/server/{{ s.id }}/power/update" data-confirm="Update {{ s.name }}? AMP stops it to update the game.">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="ctl-btn update">Update</button></form>
+      {% endif %}
+    </div>
+  </div>
+  <dl class="srv-stats">
+    <div><dt>Players</dt><dd>{{ info.players }}{% if info.slots %}<small> / {{ info.slots }}</small>{% endif %}</dd>
+      <i class="srv-bar"><i style="width: {{ ([100 * info.players / info.slots, 100]|min) if info.slots else 0 }}%"></i></i></div>
+    <div><dt>CPU</dt><dd>{{ "%.0f"|format(info.cpu) ~ "%" if info.cpu is not none else "—" }}</dd>
+      <i class="srv-bar cpu"><i style="width: {{ [(info.cpu or 0) / info.cores, 100]|min }}%"></i></i></div>
+    <div><dt>Memory</dt><dd>{% if info.memory %}{{ "%.1f"|format(info.memory / gb) }}<small>{% if info.mem_total %} / {{ "%.0f"|format(info.mem_total / gb) }}{% endif %} GB</small>{% else %}—{% endif %}</dd>
+      <i class="srv-bar mem"><i style="width: {{ ([100 * info.memory / info.mem_total, 100]|min) if info.memory and info.mem_total else 0 }}%"></i></i></div>
+    <div><dt>Up</dt><dd>{{ info.up_for|span if info.up_for else "—" }}</dd></div>
+  </dl>
+  {% if not s.online %}<p class="srv-error">{{ s.error or "Connecting…" }}</p>{% endif %}
+  <nav class="tabs srv-tabs manage-tabs">
+    <a href="#overview" data-tab="overview">Overview</a>
+    <a href="#live" data-tab="live">Live feed</a>
+    <a href="#game" data-tab="game">This game</a>
+    <a href="#history" data-tab="history">History</a>
+    <a href="#health" data-tab="health">Health</a>
+    <a href="/server/{{ s.id }}/monitor">Monitor</a>
+  </nav>
+</header>
 
 <div data-tab-panel="overview">
-  <section class="srv-summary">
-    <div><span>Players</span><b>{{ info.players }}{% if info.slots %} / {{ info.slots }}{% endif %}</b></div>
-    <div class="bar-row"><span>CPU</span><b>{{ "%.0f%%"|format(info.cpu) if info.cpu is not none else "—" }}</b>
-      <i class="bar cpu"><i style="width: {{ [info.cpu or 0, 100]|min }}%"></i></i></div>
-    <div><span>Uptime</span><b>{{ info.up_for|span if info.up_for else "—" }}</b></div>
-    <div class="bar-row"><span>Memory</span><b>{% if info.memory %}{{ "%.1f"|format(info.memory / gb) }}{% if info.mem_total %} / {{ "%.0f"|format(info.mem_total / gb) }}{% endif %} GB{% else %}—{% endif %}</b>
-      <i class="bar mem"><i style="width: {{ ([100 * info.memory / info.mem_total, 100]|min) if info.memory and info.mem_total else 0 }}%"></i></i></div>
-  </section>
   <div class="dash">{% include "_overview.html" %}</div>
 </div>
 

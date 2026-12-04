@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1215">
 <title>{% block title %}OYB Control{% endblock %}</title>
 <link rel="icon" href="/static/oyb-mark.svg" type="image/svg+xml">
 <link rel="preload" href="/brand/fonts/Display.ttf" as="font" type="font/ttf" crossorigin>
@@ -10,47 +11,58 @@
 <script src="/static/app.js?v={{ asset_version }}" defer></script>
 {% block head %}{% endblock %}
 </head>
-<body{% if user %} class="app"{% endif %}>
+<body{% if user %} class="app{% block body_class %}{% endblock %}"{% endif %}>
 {% if user %}
-{#- Which of the four menu parts this page belongs to, by its address. Pages keep their own addresses. -#}
+{#- Which part of the menu a page belongs to, by its address. Pages keep their own addresses. -#}
 {% set data_pages = ('/data', '/bot/data', '/ip-lookup', '/network', '/attacks', '/audit', '/console') %}
 {% set rule_pages = ('/discord/staffalerts', '/sus-settings') %}
-{% if path == "/" or path.startswith(("/server/", "/manage", "/files", "/mods")) %}{% set section = "servers" %}
-{% elif path.startswith(("/player", "/bans", "/alerts")) or path in rule_pages %}{% set section = "players" %}
+{% if path == "/" %}{% set section = "home" %}
+{% elif path.startswith(("/live", "/server/")) %}{% set section = "live" %}
+{% elif path.startswith(("/alerts", "/players/unusual")) or path in rule_pages %}{% set section = "watch" %}
+{% elif path.startswith(("/player", "/bans")) %}{% set section = "players" %}
+{% elif path.startswith(("/manage", "/files", "/mods", "/arsenal", "/vehicles", "/announcements")) %}{% set section = "servers" %}
 {% elif path.startswith("/discord") %}{% set section = "discord" %}
 {% elif path in data_pages or path.startswith(("/settings", "/game-admins", "/mortar", "/website", "/users")) %}{% set section = "admin" %}
 {% else %}{% set section = "" %}{% endif %}
 {% set can_admin = can("box") or can("ips") or can("audit") or can("console") or can("game_admins") or can("users")
                    or can("cards") or can("website") or can("mortar") or is_owner %}
-{% endif %}
-{% if user %}
-<aside class="side">
-  <a class="side-brand" href="/"><b>OYB</b><span>Old Young Bastards</span></a>
-  <nav class="side-nav">
-    <a href="/" {% if section == "servers" and not path.startswith("/server/") %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span>Servers</span></a>
-    {% for sv in nav_servers %}<a href="/server/{{ sv.id }}" class="sub{{ ' on' if path.startswith('/server/' ~ sv.id) }}"><i class="dot {{ 'ok' if sv.online else 'bad' }}"></i><span>{{ sv.name }}</span></a>{% endfor %}
-    <div class="side-gap"></div>
-    <a href="/players" {% if section == "players" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg><span>Players</span></a>
-    {% if can("discord") %}<a href="/discord" {% if section == "discord" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5C7 5 9 4.5 9 4.5l.6 1.3a14 14 0 0 1 4.8 0L15 4.5s2 .5 4 2c1.5 3 2 6.5 1.6 10.5-1.6 1.3-3.6 2-3.6 2l-1-1.6M5 6.5C3.5 9.5 3 13 3.4 17c1.6 1.3 3.6 2 3.6 2l1-1.6"/><circle cx="9" cy="12.5" r="1.3"/><circle cx="15" cy="12.5" r="1.3"/></svg><span>Discord</span></a>{% endif %}
-    {% if can_admin %}<a href="{{ '/settings' if can('game_admins') or can('users') or can('cards') or can('website') or can('mortar') or is_owner else '/data' }}" {% if section == "admin" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Admin</span></a>{% endif %}
+{% set admin_href = '/settings' if can('game_admins') or can('users') or can('cards') or can('website') or can('mortar') or is_owner else '/data' %}
+{#- The menu, once: [address, label, part, icon]. The side bar shows all of it, the phone dock the first four plus More. -#}
+{% set icons = {
+  "home": '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+  "live": '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  "players": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
+  "watch": '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  "servers": '<rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  "discord": '<path d="M5 6.5C7 5 9 4.5 9 4.5l.6 1.3a14 14 0 0 1 4.8 0L15 4.5s2 .5 4 2c1.5 3 2 6.5 1.6 10.5-1.6 1.3-3.6 2-3.6 2l-1-1.6M5 6.5C3.5 9.5 3 13 3.4 17c1.6 1.3 3.6 2 3.6 2l1-1.6"/><circle cx="9" cy="12.5" r="1.3"/><circle cx="15" cy="12.5" r="1.3"/>',
+  "admin": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  "more": '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+} %}
+{% set menu = [("/", "Home", "home"), ("/live", "Live", "live"), ("/players", "Players", "players"), ("/alerts", "Watch", "watch")]
+   + ([("/manage", "Servers", "servers")] if can_manage else [])
+   + ([("/discord", "Discord", "discord")] if can("discord") else [])
+   + ([(admin_href, "Admin", "admin")] if can_admin else []) %}
+
+
+<header class="bar">
+  <a class="bar-brand" href="/"><b>OYB</b><span>Control</span></a>
+  <nav class="bar-nav" aria-label="Menu">
+    {% for href, label, part in menu %}<a href="{{ href }}"{% if section == part %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true">{{ icons[part]|safe }}</svg>{{ label }}</a>{% endfor %}
   </nav>
-</aside>
-<header class="topbar">
-  <a class="top-brand" href="/"><b>OYB</b></a>
-  <form class="top-search" method="get" action="/players" role="search">
+  <form class="bar-search" method="get" action="/players" role="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input type="search" name="q" placeholder="Search players, logs, or servers..." aria-label="Search players, logs or servers">
+    <input type="search" name="q" placeholder="Search players, IDs, IPs…" aria-label="Search players">
   </form>
-  <details class="top-pop bell">
-    <summary aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>{% if notices %}<i class="count">{{ notices|length }}</i>{% endif %}</summary>
+  <details class="pop-wrap bell">
+    <summary aria-label="Needs attention"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>{% if notices %}<i class="count">{{ notices|length }}</i>{% endif %}</summary>
     <div class="pop">
       <h3>Needs attention</h3>
       {% for level, text, when, link in notices %}<a href="{{ link }}"><i class="{{ level }}"></i><span>{{ text }}</span>{% if when %}<em>{{ when }}</em>{% endif %}</a>
       {% else %}<p class="muted">Nothing right now.</p>{% endfor %}
     </div>
   </details>
-  <details class="top-pop me-menu">
-    <summary><span class="avatar">{{ user.username[:2]|upper }}</span><span class="name">{{ user.username }}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+  <details class="pop-wrap me">
+    <summary aria-label="Your account"><span class="avatar">{{ user.username[:2]|upper }}</span><span class="name">{{ user.username }}</span></summary>
     <div class="pop">
       <p class="who">{{ user.username }}<span class="role">{{ user.role|rolename }}</span></p>
       <a href="/account">Account</a>
@@ -66,11 +78,19 @@
 {% block body %}{% endblock %}
 </main>
 {% if user %}
-<nav class="dock">
-  <a href="/" {% if section == "servers" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Servers</a>
-  <a href="/players" {% if section == "players" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>Players</a>
-  {% if can("discord") %}<a href="/discord" {% if section == "discord" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5C7 5 9 4.5 9 4.5l.6 1.3a14 14 0 0 1 4.8 0L15 4.5s2 .5 4 2c1.5 3 2 6.5 1.6 10.5-1.6 1.3-3.6 2-3.6 2l-1-1.6M5 6.5C3.5 9.5 3 13 3.4 17c1.6 1.3 3.6 2 3.6 2l1-1.6"/><circle cx="9" cy="12.5" r="1.3"/><circle cx="15" cy="12.5" r="1.3"/></svg>Discord</a>{% endif %}
-  {% if can_admin %}<a href="{{ '/settings' if can('game_admins') or can('users') or can('cards') or can('website') or can('mortar') or is_owner else '/data' }}" {% if section == "admin" %}class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Admin</a>{% endif %}
+<nav class="dock" aria-label="Menu">
+  {% for href, label, part in menu[:4] %}
+  <a href="{{ href }}"{% if section == part %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true">{{ icons[part]|safe }}</svg>{{ label }}</a>
+  {% endfor %}
+  <details class="dock-more">
+    <summary{% if section in ("servers", "discord", "admin") %} class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true">{{ icons["more"]|safe }}</svg>More</summary>
+    <div class="sheet" role="menu">
+      <i class="grab" aria-hidden="true"></i>
+      {% for href, label, part in menu[4:] %}<a href="{{ href }}"{% if section == part %} class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true">{{ icons[part]|safe }}</svg>{{ label }}</a>{% endfor %}
+      <a href="/account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Account</a>
+      <a href="/guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg>Support and guide</a>
+    </div>
+  </details>
 </nav>
 {% if tour == "manage" %}{% include "_manage_tour.html" %}{% elif tour %}{% include "_tour.html" %}{% endif %}{% if tour %}<script src="/static/tour.js?v={{ asset_version }}" defer></script>{% endif %}
 {% endif %}

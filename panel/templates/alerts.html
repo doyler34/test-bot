@@ -1,21 +1,79 @@
 {% extends "base.html" %}
-{% block title %}Alerts · OYB Control{% endblock %}
+{% block title %}Watch · OYB Control{% endblock %}
 {% block body %}
-<h1>Alerts</h1>
-<p class="muted">Everything sent to the staff channel, newest first: teamkills, mines, stacked loadouts, exploit checks, ban evasion, and automatic kicks and bans. Kept for 90 days.</p>
-<div class="section-pills" style="margin-top: 0">
-  {% for key, label in groups %}<a href="/alerts{{ '?show=' ~ key if key != 'all' }}"{% if key == show %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
-</div>
-{% if alerts %}
-<div class="scroll"><table class="alerts-table">
-  <thead><tr><th>When</th><th>Alert</th><th>Server</th><th>What happened</th></tr></thead>
-  <tbody>
-  {% for a in alerts %}
-  <tr><td class="mono">{{ a.at|ts }}</td><td><b>{{ a.kind }}</b></td><td>{{ a.server_name or "—" }}</td><td>{{ a.text|replace("**", "") }}</td></tr>
+{% set period_label = dict(periods)[period] %}
+{% macro q(show_key=show, days=period) %}/alerts?{% if show_key != "all" %}show={{ show_key }}&amp;{% endif %}days={{ days }}{% endmacro %}
+<div class="watch">
+<header class="watch-head">
+  <div>
+    <p class="kicker">Watch</p>
+    <h1>Inbox</h1>
+    <p class="muted">{{ open_cases }} player{{ "s" if open_cases != 1 }} to look at · last {{ period_label }}. Staff alerts, incidents and stand-out numbers, joined up per player.</p>
+  </div>
+  <nav class="watch-periods" aria-label="Period">
+    {% for value, label in periods %}<a href="{{ q(show, value) }}"{% if value == period %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+</header>
+
+<nav class="watch-kinds" aria-label="Kind">
+  <a href="{{ q('all') }}"{% if show == "all" %} class="on"{% endif %}>All</a>
+  {% for key, label in kinds if key != "all" %}<a href="{{ q(key) }}" class="k-{{ key }}{{ ' on' if key == show }}{{ ' none' if not counts[key] }}">{{ label }}{% if counts[key] %} <em>{{ counts[key] }}</em>{% endif %}</a>{% endfor %}
+</nav>
+
+<nav class="tabs watch-tabs">
+  <a href="#cases" data-tab="cases">Players <em>{{ cases|length }}</em></a>
+  <a href="#other" data-tab="other">Other alerts <em>{{ loose|length }}</em></a>
+</nav>
+
+<div class="watch-body">
+<section class="watch-cases" data-tab-panel="cases">
+  {% for c in cases %}
+  <article class="case{{ ' done' if c.ban or c.staff }}">
+    <header>
+      <a class="case-name" href="/player/{{ c.identity }}">{{ c.name }}</a>
+      {% if c.online %}<span class="badge on">On {{ c.online.name }}</span>{% endif %}
+      {% if c.ban %}<span class="badge down">Banned · {{ c.ban.expires_at|until }}</span>{% endif %}
+      {% if c.warned %}<span class="badge gold">Warned</span>{% endif %}
+      {% if c.staff %}<span class="pill">Staff</span>{% endif %}
+      {% if c.latest %}<span class="case-when" title="{{ c.latest|ts }}">{{ c.latest|ago }}</span>{% endif %}
+    </header>
+    <p class="case-kinds">{% for key, n in c.kinds.items() %}<span class="k-{{ key }}">{{ dict(kinds).get(key, "Other") }}{% if n > 1 %} ×{{ n }}{% endif %}</span>{% endfor %}</p>
+    {% if c.aim %}
+    <p class="case-aim">Over {{ aim_days }} days:
+      {% for key, label in metrics if c.aim[key] is not none %}<span{% if key in c.aim.high %} class="hi"{% endif %}>{{ label }} {{ "%.0f%%"|format(c.aim[key] * 100) if key in ("head_share", "long_share") else "%.1f"|format(c.aim[key]) }}</span>{% endfor %}
+      {% if c.aim.incidents_high %}<span class="hi">Incidents {{ "%.1f"|format(c.aim.incident_lift) }}×</span>{% endif %}
+    </p>
+    {% endif %}
+    {% if c.flags %}
+    <ol class="case-flags">
+      {% for f in c.flags[:2] %}<li class="k-{{ f.kind }}"><b>{{ f.title }}</b> <span>{{ f.text }}</span> <em>{{ f.server }} · {{ f.at|ago }}</em></li>{% endfor %}
+    </ol>
+    {% if c.flags|length > 2 %}
+    <details class="case-more"><summary>{{ c.flags|length - 2 }} more</summary>
+      <ol class="case-flags">{% for f in c.flags[2:] %}<li class="k-{{ f.kind }}"><b>{{ f.title }}</b> <span>{{ f.text }}</span> <em>{{ f.server }} · {{ f.at|ago }}</em></li>{% endfor %}</ol>
+    </details>
+    {% endif %}
+    {% endif %}
+    <footer>
+      <a class="button small" href="/player/{{ c.identity }}">Open record</a>
+      {% if c.online %}<a class="button small ghost" href="/live/{{ c.online.id }}">Watch live</a>{% endif %}
+      {% if can("ban") and not c.ban and not c.staff %}<a class="button small danger" href="/bans?identity={{ c.identity }}&amp;name={{ c.name|urlencode }}">Ban</a>{% endif %}
+    </footer>
+  </article>
+  {% else %}
+  <p class="muted watch-empty">Nothing{{ " of this kind" if show != "all" }} in the last {{ period_label }}.</p>
   {% endfor %}
-  </tbody>
-</table></div>
-{% else %}
-<p class="muted">No alerts{{ " of this kind" if show != "all" }} yet.</p>
-{% endif %}
+</section>
+
+<aside class="watch-loose" data-tab-panel="other">
+  <h2>Other alerts</h2>
+  <p class="muted">Server events, and alerts that name nobody the panel knows.</p>
+  {% for a in loose %}
+  <div class="loose k-{{ a.kind }}"><b>{{ a.title }}</b><span>{{ a.text }}</span><em>{{ a.server or "Box" }} · <span title="{{ a.at|ts }}">{{ a.at|ago }}</span></em></div>
+  {% else %}
+  <p class="muted">None.</p>
+  {% endfor %}
+</aside>
+</div>
+</div>
 {% endblock %}

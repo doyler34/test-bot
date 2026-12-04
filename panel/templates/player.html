@@ -1,173 +1,54 @@
 {% extends "base.html" %}
 {% block title %}{{ player.name if player else identity }} · OYB Control{% endblock %}
 {% block body %}
-<p class="kicker">Player</p>
-<div class="row">
-  <h1>{{ player.name if player else (stats.name if stats and stats.name else "Unknown player") }}</h1>
-  {% if active %}<span class="badge down">Banned · {{ active.expires_at|until }}</span>{% endif %}
-  {% if staff or config_staff %}<span class="badge on">Admin</span>{% endif %}
-</div>
-<p class="mono muted">{{ identity }}</p>
-{% if platform %}
-<p>{% if platform.platform == "steam" %}<span class="pill">PC · Steam</span>{% if can("ips") %} <span class="mono">{{ platform.steam_id }}</span> · <a href="https://steamcommunity.com/profiles/{{ platform.steam_id }}" rel="noopener noreferrer" target="_blank">Steam profile</a>{% endif %}
-  {% else %}<span class="pill">Console · Xbox or PlayStation</span>{% endif %}</p>
-{% if same_steam %}<p class="warn">Same Steam account as {% for o in same_steam %}<a href="/player/{{ o.identity }}">{{ o.name }}</a>{{ ", " if not loop.last }}{% endfor %}: one person, more than one Reforger account.</p>{% endif %}
-{% endif %}
-{% if can("ips") %}<p><a class="button" href="/player/{{ identity }}/investigate" data-loading="Investigating">Investigate</a> <span class="muted">A full report on their kills, and every account that has shared an IP with them.</span></p>{% endif %}
+{% set shown_name = player.name if player else (stats.name if stats and stats.name else "Unknown player") %}
+{% set open_warning = warnings|selectattr("used_at", "none")|selectattr("withdrawn_at", "none")|list %}
+{% set past_bans = bans|rejectattr("id", "equalto", active.id if active else 0)|list %}
+<div class="rec">
+<header class="rec-head">
+  <div class="rec-id">
+    <span class="rec-tag">{{ shown_name[:2]|upper }}</span>
+    <div>
+      <p class="kicker">Player record</p>
+      <h1>{{ shown_name }}</h1>
+      <p class="rec-badges">
+        {% if active %}<span class="badge down">Banned · {{ active.expires_at|until }}</span>{% endif %}
+        {% if open_warning %}<span class="badge gold">Warning waiting</span>{% endif %}
+        {% if staff or config_staff %}<span class="badge on">Admin</span>{% endif %}
+        {% if platform %}<span class="pill">{{ "PC · Steam" if platform.platform == "steam" else "Console" }}</span>{% endif %}
+      </p>
+      <p class="mono muted rec-uid">{{ identity }}</p>
+    </div>
+  </div>
+  <div class="rec-actions">
+    {% if can("ban") and not active %}<a class="button danger" href="/bans?identity={{ identity }}&name={{ (player.name if player else '')|urlencode }}">Ban</a>{% endif %}
+    {% if can("ips") %}<a class="button" href="/player/{{ identity }}/investigate" data-loading="Investigating">Investigate</a>{% endif %}
+    {% if can("ips") and platform and platform.platform == "steam" %}<a class="button ghost" href="https://steamcommunity.com/profiles/{{ platform.steam_id }}" rel="noopener noreferrer" target="_blank">Steam</a>{% endif %}
+  </div>
+  <dl class="rec-facts">
+    <div><dt>Played</dt><dd>{{ stats.playtime|span if stats else "—" }}</dd></div>
+    <div><dt>K/D</dt><dd>{{ "%.2f"|format(stats.kills / stats.deaths if stats.deaths else stats.kills) if stats else "—" }}</dd></div>
+    <div{% if stats and stats.teamkills %} class="warn"{% endif %}><dt>Teamkills</dt><dd>{{ stats.teamkills if stats else "—" }}</dd></div>
+    <div{% if past_bans %} class="bad"{% endif %}><dt>Past bans</dt><dd>{{ past_bans|length }}</dd></div>
+    <div{% if incidents %} class="warn"{% endif %}><dt>Incidents</dt><dd>{{ incidents|length }}</dd></div>
+    {% if can("ips") %}<div{% if alts or same_steam %} class="warn"{% endif %}><dt>Alts</dt><dd>{{ (alts|length) + (same_steam|length) }}</dd></div>{% endif %}
+    <div><dt>Last seen</dt><dd>{% if player %}<span title="{{ player.last_seen|ts }}">{{ player.last_seen|ago }}</span> <em>{{ player.last_server }}</em>{% else %}—{% endif %}</dd></div>
+  </dl>
+</header>
 
+<div class="rec-body">
+<div class="rec-main">
 <nav class="tabs">
-  <a href="#overview" data-tab="overview">Overview</a>
+  <a href="#overview" data-tab="overview">Combat</a>
+  <a href="#record" data-tab="record" class="rec-tab">Record{% if timeline %} <em>{{ timeline|length }}</em>{% endif %}</a>
   <a href="#kills" data-tab="kills">Kill log</a>
-  {% if can("ips") %}<a href="#connections" data-tab="connections">Connections</a>{% endif %}
-  {% if bans or incidents %}<a href="#record" data-tab="record">Bans &amp; incidents</a>{% endif %}
 </nav>
 
 <div data-tab-panel="overview">
 {% include "_combat.html" %}
 {% include "_oyb.html" %}
 {% include "_loadout.html" %}
-
-<div class="split">
-<section class="card">
-  <h2>History</h2>
-  {% if player %}
-  <p>First seen {{ player.first_seen|ts }}<br>Last seen {{ player.last_seen|ts }} on {{ player.last_server }}</p>
-  {% else %}
-  <p class="muted">The panel hasn't seen this player on a server.</p>
-  {% endif %}
-  {% if names|length > 1 %}
-  <h3>Names used</h3>
-  <ul>{% for n in names %}<li>{{ n.name }} <span class="muted">· {{ n.last_seen|ago }}</span></li>{% endfor %}</ul>
-  {% endif %}
-  {% if can("ban") and not active %}
-  <p><a class="button danger" href="/bans?identity={{ identity }}&name={{ (player.name if player else '')|urlencode }}">Ban</a></p>
-  {% endif %}
-  {% if can("users") %}
-  {% if config_staff %}
-  <p class="muted">Listed as an admin in the server's own config, so the panel always counts them as an admin.</p>
-  {% else %}
-  <form method="post" action="/player/{{ identity }}/staff">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="on" value="{{ '0' if staff else '1' }}">
-    <button class="small ghost">{{ "Not an admin" if staff else "Mark as admin" }}</button>
-    <span class="muted">{{ "Shown as an admin on server pages when they're on." if staff else "So server pages show when they're on." }}</span>
-  </form>
-  {% endif %}
-  {% endif %}
-</section>
-
-<section class="card">
-  <h2>Warning</h2>
-  <p class="muted">A warned player's next teamkill within 100 m, other than an explosion or a crash, is an automatic 10 hour ban until an admin reviews it. Staff are alerted.</p>
-  {% if can("warn") and not (warnings|selectattr("used_at", "none")|selectattr("withdrawn_at", "none")|list) %}
-  <form method="post" action="/player/{{ identity }}/warn">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input name="reason" maxlength="500" placeholder="Why (optional)">
-    <button>Give a warning</button>
-  </form>
-  {% endif %}
-  {% for w in warnings %}
-  <div class="note"><p>{% if w.used_at %}<b>Warning used</b>: {{ w.used_for }}{% elif w.withdrawn_at %}Withdrawn by {{ w.withdrawn_by }}{% else %}<b>Waiting</b>: the next close-range teamkill bans them.{% endif %}{% if w.reason %} · {{ w.reason }}{% endif %}</p>
-    <span class="muted">{{ w.author }} · {{ w.created_at|ts }}{% if w.used_at %} · used {{ w.used_at|ts }}{% endif %}</span>
-    {% if w.edited_at %}<span class="muted"> · edited by {{ w.edited_by }} {{ w.edited_at|ts }}</span>{% endif %}
-    {% if w.id in warn_manage %}
-    <details class="edit-note">
-      <summary class="button small ghost">Edit</summary>
-      <form method="post" action="/player/{{ identity }}/warn/{{ w.id }}/edit">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input name="reason" maxlength="500" value="{{ w.reason }}" placeholder="Why">
-        <button class="small">Save</button>
-      </form>
-    </details>
-    {% if not w.used_at and not w.withdrawn_at %}
-    <form method="post" action="/player/{{ identity }}/warn/{{ w.id }}/withdraw" data-confirm="Take this warning back?">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="small ghost">Withdraw</button>
-    </form>
-    {% endif %}
-    <form method="post" action="/player/{{ identity }}/warn/{{ w.id }}/delete" data-confirm="Delete this warning? It stays in the audit log.">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="small ghost">Delete</button>
-    </form>
-    {% endif %}
-  </div>
-  {% else %}
-  <p class="muted">No warnings.</p>
-  {% endfor %}
-</section>
-
-<section class="card">
-  <h2>Admin notes</h2>
-  {% if can("notes") %}
-  <form method="post" action="/player/{{ identity }}/notes">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <textarea name="body" rows="3" maxlength="2000" placeholder="Visible to every admin, on every server" required></textarea>
-    <button>Add note</button>
-  </form>
-  {% endif %}
-  {% for n in notes %}
-  {% set mine = can("notes") and n.author|lower == user.username|lower %}
-  <div class="note"><p>{{ n.body }}</p>
-    <span class="muted">{{ n.author }} · {{ n.created_at|ts }}{% if n.edited_at %} · edited by {{ n.edited_by }} {{ n.edited_at|ts }}{% endif %}</span>
-    {% if can("edit_notes") or mine %}
-    <details class="edit-note">
-      <summary class="button small ghost">Edit</summary>
-      <form method="post" action="/player/{{ identity }}/notes/{{ n.id }}/edit">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <textarea name="body" rows="3" maxlength="2000" required>{{ n.body }}</textarea>
-        <button class="small">Save</button>
-      </form>
-    </details>
-    {% endif %}
-    {% if can("delete_notes") or mine %}
-    <form method="post" action="/player/{{ identity }}/notes/{{ n.id }}/delete" data-confirm="Delete this note? It stays in the audit log.">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="small ghost">Delete</button>
-    </form>
-    {% endif %}
-  </div>
-  {% else %}
-  <p class="muted">No notes.</p>
-  {% endfor %}
-</section>
 </div>
-</div>
-
-{% if can("ips") %}
-<div data-tab-panel="connections" hidden>
-<section class="card">
-  <h2>Connections</h2>
-  {% if ips %}
-  <div class="scroll"><table>
-    <thead><tr><th>IP</th><th>Name</th><th>Server</th><th class="num">Times</th><th>First</th><th>Last</th></tr></thead>
-    <tbody>
-    {% for c in ips %}
-    <tr><td class="mono"><a href="/players?q={{ c.ip|urlencode }}">{{ c.ip }}</a>{% if c.ip in banned_ips %} <span class="pill down">Banned IP</span>{% endif %}</td><td>{{ c.name }}</td><td>{{ c.server }}</td>
-        <td class="num">{{ c.times }}</td><td>{{ c.first_seen|ts }}</td><td title="{{ c.last_seen|ts }}">{{ c.last_seen|ago }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-  {% if ips[0].guid %}<p class="muted">BattlEye GUID <span class="mono">{{ ips[0].guid }}</span></p>{% endif %}
-  <h3>Other accounts on the same IP</h3>
-  {% if alts %}
-  <div class="scroll"><table>
-    <thead><tr><th>Name</th><th>Shared IP</th><th>Last seen</th><th></th></tr></thead>
-    <tbody>
-    {% for a in alts %}
-    <tr><td><a href="/player/{{ a.identity }}">{{ a.name }}</a></td><td class="mono">{{ a.shared }}</td>
-        <td>{{ a.last_seen|ago }}</td><td>{% if a.banned %}<span class="pill down">Banned</span>{% endif %}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-  {% else %}
-  <p class="muted">None. No other account has connected from this player's IPs.</p>
-  {% endif %}
-  {% else %}
-  <p class="muted">No connections recorded yet. They're read from the server logs, so the server needs <code>log_dir</code> in panel.local.json.</p>
-  {% endif %}
-</section>
-</div>
-{% endif %}
 
 <div data-tab-panel="kills" hidden>
 <section class="card" id="kill-log">
@@ -221,39 +102,168 @@
 
 </div>
 
-<div data-tab-panel="record" hidden>
-{% if incidents %}
+{% if can("ips") %}
+<div data-tab-panel="connections" hidden>
 <section class="card">
-  <h2>On at suspicious incidents ({{ incidents|length }})</h2>
-  <p class="muted">Bursts of explosions credited to AI, or a spike of script errors, while this player was connected. One is chance; the same name at several is worth spectating.</p>
+  <h2>Connections</h2>
+  {% if ips %}
   <div class="scroll"><table>
-    <thead><tr><th>When</th><th>Server</th><th>What happened</th></tr></thead>
+    <thead><tr><th>IP</th><th>Name</th><th>Server</th><th class="num">Times</th><th>First</th><th>Last</th></tr></thead>
     <tbody>
-    {% for i in incidents %}
-    <tr><td>{{ i.at|ts }}</td><td>{{ i.server }}</td><td class="wrap">{{ i.text }}</td></tr>
+    {% for c in ips %}
+    <tr><td class="mono"><a href="/players?q={{ c.ip|urlencode }}">{{ c.ip }}</a>{% if c.ip in banned_ips %} <span class="pill down">Banned IP</span>{% endif %}</td><td>{{ c.name }}</td><td>{{ c.server }}</td>
+        <td class="num">{{ c.times }}</td><td>{{ c.first_seen|ts }}</td><td title="{{ c.last_seen|ts }}">{{ c.last_seen|ago }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {% if ips[0].guid %}<p class="muted">BattlEye GUID <span class="mono">{{ ips[0].guid }}</span></p>{% endif %}
+  <h3>Other accounts on the same IP</h3>
+  {% if alts %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Shared IP</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+    {% for a in alts %}
+    <tr><td><a href="/player/{{ a.identity }}">{{ a.name }}</a></td><td class="mono">{{ a.shared }}</td>
+        <td>{{ a.last_seen|ago }}</td><td>{% if a.banned %}<span class="pill down">Banned</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">None. No other account has connected from this player's IPs.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">No connections recorded yet. They're read from the server logs, so the server needs <code>log_dir</code> in panel.local.json.</p>
+  {% endif %}
+</section>
+</div>
+{% endif %}
+
+</div>
+
+<aside class="rec-side" data-tab-panel="record" hidden>
+{% if can("ips") and (same_steam or alts) or linked_via %}
+<section class="card rec-links">
+  <h2>Linked accounts</h2>
+  {% if same_steam %}<p class="warn">Same Steam account: {% for o in same_steam %}<a href="/player/{{ o.identity }}">{{ o.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if linked_via %}<p>Discord through <a href="/player/{{ linked_via.identity }}">{{ linked_via.name }}</a> (same IP)</p>{% endif %}
+  {% for a in alts[:6] %}<a class="rec-alt" href="/player/{{ a.identity }}"><b>{{ a.name }}</b><span>same IP · {{ a.last_seen|ago }}</span>{% if a.banned %}<span class="pill down">Banned</span>{% endif %}</a>{% endfor %}
+  {% if alts|length > 6 %}<p><a href="#connections">All {{ alts|length }} in Connections</a></p>{% endif %}
 </section>
 {% endif %}
 
-{% if bans %}
-<section class="card">
-  <h2>Ban history</h2>
-  <div class="scroll"><table>
-    <thead><tr><th>When</th><th>By</th><th>Reason</th><th>Status</th></tr></thead>
-    <tbody>
-    {% for b in bans %}
-    <tr>
-      <td>{{ b.created_at|ts }}</td>
-      <td>{{ b.created_by }}</td>
-      <td class="wrap">{{ b.reason }}</td>
-      <td>{% if b.removed_at %}Removed by {{ b.removed_by }}{% else %}{{ b.expires_at|until }}{% endif %}</td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
+<section class="card rec-log">
+  <h2>Record</h2>
+  {% if can("notes") %}
+  <form method="post" action="/player/{{ identity }}/notes" class="rec-add">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <textarea name="body" rows="2" maxlength="2000" placeholder="Add a note, seen by every admin" required></textarea>
+    <button class="small">Add note</button>
+  </form>
+  {% endif %}
+  {% if can("warn") and not open_warning %}
+  <details class="rec-warn">
+    <summary class="button small ghost">Give a warning</summary>
+    <p class="muted">Their next teamkill within 100 m, other than an explosion or a crash, is an automatic 10 hour ban until an admin reviews it.</p>
+    <form method="post" action="/player/{{ identity }}/warn">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="reason" maxlength="500" placeholder="Why (optional)">
+      <button class="small">Warn</button>
+    </form>
+  </details>
+  {% endif %}
+
+  <ol class="timeline">
+  {% for at, kind, e in timeline %}
+  <li class="t-{{ kind }}{% if kind == 'ban' and not e.removed_at and active and e.id == active.id %} now{% endif %}{% if kind == 'warning' and not e.used_at and not e.withdrawn_at %} now{% endif %}">
+    {% if kind == "note" %}
+    {% set mine = can("notes") and e.author|lower == user.username|lower %}
+    <p class="t-what">Note</p>
+    <p>{{ e.body }}</p>
+    <p class="t-meta">{{ e.author }} · {{ e.created_at|ts }}{% if e.edited_at %} · edited by {{ e.edited_by }}{% endif %}</p>
+    {% if can("edit_notes") or mine or can("delete_notes") %}
+    <div class="t-tools">
+      {% if can("edit_notes") or mine %}
+      <details class="edit-note">
+        <summary class="button small ghost">Edit</summary>
+        <form method="post" action="/player/{{ identity }}/notes/{{ e.id }}/edit">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <textarea name="body" rows="3" maxlength="2000" required>{{ e.body }}</textarea>
+          <button class="small">Save</button>
+        </form>
+      </details>
+      {% endif %}
+      {% if can("delete_notes") or mine %}
+      <form method="post" action="/player/{{ identity }}/notes/{{ e.id }}/delete" data-confirm="Delete this note? It stays in the audit log.">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small ghost">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% elif kind == "warning" %}
+    <p class="t-what">{% if e.used_at %}Warning used{% elif e.withdrawn_at %}Warning withdrawn{% else %}Warning waiting{% endif %}</p>
+    <p>{% if e.used_at %}{{ e.used_for }}{% elif e.withdrawn_at %}Withdrawn by {{ e.withdrawn_by }}{% else %}The next close-range teamkill bans them.{% endif %}{% if e.reason %} · {{ e.reason }}{% endif %}</p>
+    <p class="t-meta">{{ e.author }} · {{ e.created_at|ts }}{% if e.used_at %} · used {{ e.used_at|ts }}{% endif %}{% if e.edited_at %} · edited by {{ e.edited_by }}{% endif %}</p>
+    {% if e.id in warn_manage %}
+    <div class="t-tools">
+      <details class="edit-note">
+        <summary class="button small ghost">Edit</summary>
+        <form method="post" action="/player/{{ identity }}/warn/{{ e.id }}/edit">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input name="reason" maxlength="500" value="{{ e.reason }}" placeholder="Why">
+          <button class="small">Save</button>
+        </form>
+      </details>
+      {% if not e.used_at and not e.withdrawn_at %}
+      <form method="post" action="/player/{{ identity }}/warn/{{ e.id }}/withdraw" data-confirm="Take this warning back?">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small ghost">Withdraw</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/player/{{ identity }}/warn/{{ e.id }}/delete" data-confirm="Delete this warning? It stays in the audit log.">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small ghost">Delete</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% elif kind == "ban" %}
+    <p class="t-what">Ban · {% if e.removed_at %}removed by {{ e.removed_by }}{% else %}{{ e.expires_at|until }}{% endif %}</p>
+    <p>{{ e.reason }}</p>
+    <p class="t-meta">{{ e.created_by }} · {{ e.created_at|ts }}</p>
+
+    {% elif kind == "incident" %}
+    <p class="t-what">On at an incident · {{ e.server }}</p>
+    <p>{{ e.text }}</p>
+    <p class="t-meta">{{ e.at|ts }}</p>
+
+    {% elif kind == "name" %}
+    <p class="t-what">Played as {{ e.name }}</p>
+    <p class="t-meta">last {{ e.last_seen|ago }}</p>
+    {% endif %}
+  </li>
+  {% endfor %}
+  {% if player %}<li class="t-name"><p class="t-what">First seen</p><p class="t-meta">{{ player.first_seen|ts }}</p></li>{% endif %}
+  </ol>
+  {% if not timeline and not player %}<p class="muted">Nothing on record. The panel hasn't seen this player on a server.</p>{% endif %}
+</section>
+
+{% if can("users") %}
+<section class="card rec-staff">
+  {% if config_staff %}
+  <p class="muted">Listed as an admin in the server's own config, so the panel always counts them as an admin.</p>
+  {% else %}
+  <form method="post" action="/player/{{ identity }}/staff">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="on" value="{{ '0' if staff else '1' }}">
+    <button class="small ghost">{{ "Not an admin" if staff else "Mark as admin" }}</button>
+    <span class="muted">{{ "Shown as an admin on server pages." if staff else "So server pages show when they're on." }}</span>
+  </form>
+  {% endif %}
 </section>
 {% endif %}
+</aside>
+</div>
 </div>
 {% endblock %}

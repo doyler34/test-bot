@@ -1,43 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Settings · OYB Control{% endblock %}
 {% block body %}
-<h1>Admin</h1>
-<div class="cards menu-cards">
-  {% if can("game_admins") %}
-  <a class="card" href="/game-admins">
-    <h2>In-game admins</h2>
-    <p class="muted">Who is admin in game on each server, changed through AMP.</p>
-  </a>
-  {% endif %}
-  {% if can("cards") %}
-  <a class="card" href="/settings/pictures">
-    <h2>Server cards</h2>
-    <p class="muted">The picture, description and join address on each server's card.</p>
-  </a>
-  {% endif %}
-  {% if can("users") %}
-  <a class="card" href="/users">
-    <h2>Admins</h2>
-    <p class="muted">Panel accounts, roles, password resets, and what each person can see and do.</p>
-  </a>
-  {% endif %}
-  {% if can("website") %}
-  <a class="card" href="/website">
-    <h2>Website</h2>
-    <p class="muted">The public site's words, servers and rules.</p>
-  </a>
-  {% endif %}
-  {% if is_owner %}
-  <a class="card" href="/settings/amp">
-    <h2>AMP login</h2>
-    <p class="muted">The AMP account the panel uses for power buttons, in-game admins and mods.</p>
-  </a>
-  {% endif %}
-  {% if can("mortar") %}
-  <a class="card" href="/mortar">
-    <h2>Mortar</h2>
-    <p class="muted">The mortar calculator and its map, for trying out before it goes in Discord.</p>
-  </a>
-  {% endif %}
+<div class="home-head">
+  <div>
+    <p class="home-hello">Accounts, servers and the website</p>
+    <h1 class="home-title">Admin</h1>
+  </div>
 </div>
+{% set tiles = ([("/game-admins", "In-game admins", "Who is admin in game on each server, changed through AMP.", '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>')] if can("game_admins") else [])
+   + ([("/users", "Admins", "Panel accounts, roles, password resets, and what each person can see and do.", '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>')] if can("users") else [])
+   + ([("/settings/pictures", "Server cards", "The picture, description and join address on each server's card.", '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>')] if can("cards") else [])
+   + ([("/website", "Website", "The public site's words, servers and rules.", '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')] if can("website") else [])
+   + ([("/settings/amp", "AMP login", "The AMP account the panel uses for power buttons, in-game admins and mods.", '<rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')] if is_owner else [])
+   + ([("/mortar", "Mortar", "The mortar calculator and its map, for trying out before it goes in Discord.", '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')] if can("mortar") else []) %}
+{% include "_admin_tiles.html" %}
 {% endblock %}

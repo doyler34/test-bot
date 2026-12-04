@@ -1,9 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Discord · OYB Control{% endblock %}
 {% block body %}
-{% if path != "/discord/staffalerts" %}<p class="kicker"><a href="/discord">← Discord</a></p>{% endif %}
+{% if path != "/discord/staffalerts" %}
+<div class="mgr-strip dc-strip">
+  <div class="mgr-strip-top">
+    <a class="mgr-back" href="/discord" aria-label="Discord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div class="dc-title">
+      <p class="kicker">Discord</p>
+      <h1>{{ heading or dict(pages)[page] }}</h1>
+    </div>
+    {% if kind not in ("posts", "links") %}
+    <span class="dc-state {{ 'draft' if draft else ('live' if live else '') }}">{{ "Draft" if draft else ("Live" if live else "Bot's default") }}</span>
+    {% endif %}
+  </div>
+  {% if about %}<p class="muted dc-about">{{ about }}</p>{% endif %}
+  <nav class="tabs srv-tabs manage-tabs dc-pages" aria-label="Discord pages">
+    {% for key, label in pages if key != "staffalerts" and can("discord:" ~ key) %}<a href="/discord/{{ key }}"{% if key == page or (key == "posts" and page == "post") %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+</div>
+{% else %}
 <h1>{{ heading or dict(pages)[page] }}</h1>
 {% if about %}<p class="muted dc-about">{{ about }}</p>{% endif %}
+{% endif %}
 <div class="dc-shell">
   <div class="dc-main">
     {% if pick %}

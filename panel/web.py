@@ -27,7 +27,7 @@ from bot.mortar.solution import OUT_OF_RANGE, apply_wind, bearing, parse_grid, p
 from bot.mortar.wind import Wind
 
 from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_TEAMKILL
-from . import archive, attacks, auth, ballistics, campaign_save, console, files, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
+from . import archive, attacks, auth, ballistics, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
@@ -167,9 +167,12 @@ def render(request, template, **context):
         can=(lambda perm: bool(user) and allowed(request, perm)),
         can_on=(lambda perm, server: bool(user) and allowed_on(request, perm, server)),
         can_manage=bool(user) and manager_servers(request) != set(),
+        manage_list=lambda: [n for n in files.instances(request.app[FILES_ROOT])
+                             if manager_servers(request) is None or n in manager_servers(request)],
         is_owner=bool(user) and named(request),
         servers=request.app[CONFIG].servers,
-        nav_servers=[{"id": st.config.id, "name": st.config.name, "online": st.online, "map": st.query.get("map") or ""}
+        nav_servers=[{"id": st.config.id, "name": st.config.name, "online": st.online, "map": st.query.get("map") or "",
+                      "count": len(st.players) if st.online else 0}
                      for st in request.app[MANAGER].states.values()],
         path=request.path,
         flashes=request.app[FLASH].pop(user["id"], []) if user and not template.startswith("_") else [],
@@ -560,6 +563,20 @@ async def server_page(request):
                   health=health_data(db, state), alts=alt_flags(request, state), save=save_view(state, db),
                   played=played(request, [p["identity"] for p in state.players]), amp=bool(request.app[AMP]),
                   gb=GB, csp=MAP_CSP, feed=overview["live_feed"], **overview, **history(request, state))
+
+
+async def live_page(request):
+    """Live: one server's map full size, with who's on and the live feed beside it (under it on a phone)."""
+    server_id = request.match_info.get("id")
+    if not server_id:
+        states = list(request.app[MANAGER].states.values())
+        if not states:
+            raise web.HTTPFound("/")
+        busiest = max(states, key=lambda st: (st.online, len(st.players)))
+        raise web.HTTPFound(f"/live/{busiest.config.id}")
+    state = server_or_404(request, server_id)
+    overview = server_overview(request, state)
+    return render(request, "live.html", s=server_view(state), csp=MAP_CSP, **overview)
 
 
 def history(request, state):
@@ -1166,21 +1183,53 @@ ALERT_GROUPS = (("all", "All", ()), ("teamkills", "Teamkills", ("Mass teamkill",
 ALERTS_SHOWN = 300
 
 
+WATCH_PERIODS = (("1", "24 hours"), ("7", "7 days"), ("30", "30 days"))
+WATCH_EXTRA = (("incidents", "Incidents"), ("aim", "Stand-out numbers"))
+AIM_DAYS = 30
+
+
 async def alerts_page(request):
     show = request.query.get("show", "all")
-    starts = dict((key, prefixes) for key, _, prefixes in ALERT_GROUPS).get(show)
-    if starts is None:
-        show, starts = "all", ()
+    kinds = [(key, label) for key, label, _ in ALERT_GROUPS] + list(WATCH_EXTRA)
+    if show not in dict(kinds):
+        show = "all"
+    period = request.query.get("days", "7")
+    if period not in dict(WATCH_PERIODS):
+        period = "7"
+    since = now() - int(period) * 86400
+    db, manager = request.app[DB], request.app[MANAGER]
     names = {s.id: s.name for s in request.app[CONFIG].servers}
-    rows = []
-    for r in request.app[DB].staff_alerts(limit=ALERTS_SHOWN * 4 if starts else ALERTS_SHOWN):
-        if starts and not r["title"].startswith(starts):
-            continue
-        kind, _, where = r["title"].partition(" on ")
-        rows.append({"at": r["at"], "kind": kind, "text": r["text"],
-                     "server_name": names.get(r["server"]) or where})
-    return render(request, "alerts.html", alerts=rows[:ALERTS_SHOWN], show=show,
-                  groups=[(key, label) for key, label, _ in ALERT_GROUPS])
+    staff = manager.staff_ids()
+    known = {}
+
+    def resolve(name):
+        if name not in known:
+            hit = db.by_name(name)
+            known[name] = hit[0]["identity"] if hit else None
+        return known[name]
+
+    aim_since = now() - AIM_DAYS * 86400
+    unusual, _ = await read_apart(request, lambda db: outliers.unusual(db.player_totals(aim_since),
+                                                                       db.incident_counts(aim_since)))
+    cases, loose = inbox.build(db.staff_alerts_since(since), db.incidents_since(since),
+                               [u for u in unusual if u["identity"] not in staff], resolve, ALERT_GROUPS, names,
+                               dict(kinds) | {"other": "Other"})
+    online = {p["identity"]: {"id": st.config.id, "name": st.config.name} for st in manager.states.values()
+              if st.online for p in st.players if p.get("identity")}
+    for c in cases:
+        c["ban"] = db.active_ban(c["identity"])
+        c["warned"] = bool(db.open_warning(c["identity"]))
+        c["staff"] = c["identity"] in staff
+        c["online"] = online.get(c["identity"])
+    counts = {key: sum(1 for c in cases if key in c["kinds"]) + sum(1 for a in loose if a["kind"] == key)
+              for key, _ in kinds}
+    if show != "all":
+        cases = [c for c in cases if show in c["kinds"]]
+        loose = [a for a in loose if a["kind"] == show]
+    cases.sort(key=lambda c: (bool(c["ban"]), c["staff"], not c["online"], -c["latest"]))
+    return render(request, "alerts.html", cases=cases, loose=loose[:ALERTS_SHOWN], show=show, kinds=kinds,
+                  counts=counts, periods=WATCH_PERIODS, period=period, aim_days=AIM_DAYS, metrics=outliers.METRICS,
+                  open_cases=sum(1 for c in cases if not c["ban"] and not c["staff"]))
 
 
 async def feed_part(request):
@@ -1286,8 +1335,8 @@ async def bans_page(request):
     q = clean(request.query.get("q", ""), 64).lower()
     source = request.query.get("from", "")
     on_bm = db.bm_sources()
-    found = []
-    for b in db.bans(include_old=show_old):
+    found, active = [], db.bans()
+    for b in (db.bans(include_old=True) if show_old else active):
         made_on_bm = on_bm.get(b["id"]) == "battlemetrics"
         if (source == "bm" and not made_on_bm) or (source == "panel" and made_on_bm):
             continue
@@ -1307,7 +1356,8 @@ async def bans_page(request):
     return render(request, "bans.html", bans=rows, show_old=show_old, durations=DURATIONS, ban_units=BAN_UNITS,
                   prefill=prefill, error="", bm=sync.status if sync else None, q=q, source=source,
                   page=page, pages=pages, total=len(found), keep=keep, synced_on=bool(on_bm),
-                  to_review=db.auto_bans_to_review())
+                  to_review=db.auto_bans_to_review(), active=active,
+                  today=sum(b["created_at"] >= now() - 86400 for b in active), now=now())
 
 
 async def keep_ban(request):
@@ -1504,7 +1554,11 @@ async def players_page(request):
     if q:
         seen = {r["identity"] for r in rows}
         rows += [dict(r, last_seen=0, last_server="") for r in request.app[STATS].search(q) if r["identity"] not in seen]
-    return render(request, "players.html", q=q, rows=rows, played=played(request, [r["identity"] for r in rows]))
+    db, states = request.app[DB], request.app[MANAGER].states.values()
+    online = {p["identity"]: st.config.name for st in states if st.online for p in st.players if p.get("identity")}
+    banned = {b["identity"] for b in db.bans()}
+    return render(request, "players.html", q=q, rows=rows, played=played(request, [r["identity"] for r in rows]),
+                  online=online, banned=banned, seen=db.one("SELECT COUNT(*) FROM players")[0])
 
 
 KILL_LOGS = (("tk_by", "Teamkills they did"), ("tk_on", "Who teamkilled them"), ("all", "All their kills and deaths"))
@@ -1656,19 +1710,26 @@ async def player_page(request):
     kits = db.loadouts(identity)
     for kit in kits:
         kit["items"] = loadouts.grouped(json.loads(kit["loadout"]))
+    notes, incidents, names = db.notes(identity), db.incidents_for(identity), db.player_names(identity)
+    timeline = sorted(
+        [(n["created_at"], "note", n) for n in notes] + [(w["created_at"], "warning", w) for w in warnings]
+        + [(b["created_at"], "ban", b) for b in bans] + [(i["at"], "incident", i) for i in incidents]
+        + [(n["last_seen"], "name", n) for n in names[1:]],
+        key=lambda e: e[0], reverse=True)
     return render(request, "player.html", identity=identity, player=db.player(identity), combat=fight,
+                  timeline=timeline,
                   loadouts=kits, loadout_total=sum(k["times"] for k in kits),
                   average=combat_average(db),
                   stats=stats, stats_here=oyb.available, linked_via=linked_via,
                   ips=db.ips(identity) if allowed(request, "ips") else [],
                   banned_ips=db.banned_ips() if allowed(request, "ips") else set(),
                   alts=alts if allowed(request, "ips") else [],
-                  names=db.player_names(identity), notes=db.notes(identity), warnings=warnings,
+                  names=names, notes=notes, warnings=warnings,
                   warn_manage={w["id"] for w in warnings if may_manage_warning(request, w)}, bans=bans,
                   platform=platform,
                   same_steam=db.same_steam((platform or {"steam_id": ""})["steam_id"], identity)
                   if allowed(request, "ips") else [],
-                  incidents=db.incidents_for(identity), kills=kill_log(request, identity),
+                  incidents=incidents, kills=kill_log(request, identity),
                   kill_logs=KILL_LOGS, kill_periods=KILL_PERIODS,
                   active=db.active_ban(identity), durations=DURATIONS,
                   staff=identity in db.staff_ids(), config_staff=identity in request.app[MANAGER].config_admins())
@@ -5122,6 +5183,8 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/guide/{page}", guide_page)
     app.router.add_get("/api/status", status_api)
     app.router.add_get("/server/{id}", server_page)
+    app.router.add_get("/live", live_page)
+    app.router.add_get("/live/{id}", live_page)
     app.router.add_get("/server/{id}/players.part", players_part)
     app.router.add_get("/server/{id}/memory.part", memory_part)
     app.router.add_get("/server/{id}/monitor", monitor_page)

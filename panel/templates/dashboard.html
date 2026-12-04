@@ -1,7 +1,18 @@
 {% extends "base.html" %}
 {% block head %}<script src="/static/control.js?v={{ asset_version }}" defer></script>{% endblock %}
 {% block body %}
-<h1 class="visually-hidden">Dashboard</h1>
+<div class="home-head">
+  <div>
+    <p class="home-hello">{{ welcome.greeting }}, {{ user.username }}</p>
+    <h1 class="home-title">Servers</h1>
+  </div>
+  <dl class="home-totals">
+    <div><dt>Playing</dt><dd>{{ welcome.players }}</dd></div>
+    <div><dt>Servers up</dt><dd>{{ welcome.online }}<small> / {{ cards|length }}</small></dd></div>
+    <a href="/alerts"><dt title="Sus flags in the last 24 hours">Sus today</dt><dd class="{{ 'hot' if welcome.sus }}">{{ welcome.sus }}</dd></a>
+    <a href="/bans"><dt>Bans</dt><dd>{{ welcome.bans }}</dd></a>
+  </dl>
+</div>
 <div class="dash">
 <div class="ctl-cards" data-refresh="/cards.part" data-favourites>
 {% include "_cards.html" %}

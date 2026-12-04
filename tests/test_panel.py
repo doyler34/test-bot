@@ -2071,7 +2071,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.db.add_connections("server-1", [{"identity": HAVOC, "ip": "99.102.29.3", "guid": "", "name": "Havoc", "at": now()}], {})
         await self.login("boss", "boss-password")
         home = await (await self.client.get("/")).text()
-        self.assertIn('<span>Admin</span>', home)
+        self.assertIn('</svg>Admin</a>', home)
         self.assertNotIn('href="/ip-lookup"', home)
         data = await (await self.client.get("/data")).text()
         self.assertIn('<a href="/data" class="on" aria-current="page">Data</a>', data)
@@ -2315,14 +2315,17 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Automatic bans to check", await (await self.client.get("/bans")).text())
         self.assertEqual(self.db.audit()[0]["action"], "kept automatic ban")
 
-    async def test_four_part_menu_and_alerts_page(self):
+    async def test_menu_and_alerts_page(self):
         await self.login("boss", "boss-password")
         self.db.add_staff_alert("server-1", now(), "Base griefing on Server 1", "**Rook** nearby.")
         self.db.add_staff_alert("server-1", now(), "Mass teamkill on Server 1", "**Buford** teamkilled 3.")
         home = await (await self.client.get("/")).text()
-        side = home.split('<nav class="side-nav">')[1].split("</nav>")[0]
-        self.assertEqual([label for label in ("Servers", "Players", "Discord", "Admin", "Bans", "Settings", "Support")
-                          if f"<span>{label}</span>" in side], ["Servers", "Players", "Discord", "Admin"])
+        side = home.split('<nav class="bar-nav" aria-label="Menu">')[1].split("</nav>")[0]
+        self.assertEqual([label for label in ("Home", "Live", "Players", "Watch", "Servers", "Discord", "Admin", "Bans", "Settings")
+                          if f"</svg>{label}</a>" in side], ["Home", "Live", "Players", "Watch", "Discord", "Admin"])
+        live = await self.client.get("/live", allow_redirects=False)
+        self.assertEqual(live.status, 302)
+        self.assertTrue(live.headers["Location"].startswith("/live/"))
         page = await (await self.client.get("/alerts")).text()
         self.assertIn('<a href="/alerts" class="on" aria-current="page">Alerts</a>', page)
         self.assertIn("Rook nearby.", page)

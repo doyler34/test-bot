@@ -225,6 +225,15 @@ def seed_panel(db, config):
     for n, at in enumerate((t - 5 * 86400, t - 2 * 86400)):
         db.add_incident("eu1" if n else "eu2", at, "3 players killed by explosions credited to AI in the same second",
                         [{"identity": PLAYERS[7][1], "name": PLAYERS[7][0]}, {"identity": PLAYERS[0][1], "name": "Sgt Havoc"}])
+    for server, ago, title, text in (
+            ("eu1", 600, "Stacked loadout on OYB #1 Everon", "**Kestrel** is carrying 9 scopes on OYB #1 Everon (limits 4 scopes, 6 morphine). Most likely the supplies refund glitch."),
+            ("eu1", 900, "Auto-kicked on OYB #1 Everon", "**Kestrel** was kicked for carrying 9 scopes."),
+            ("eu2", 3 * 3600, "Mass teamkill on OYB #2 Arland", "**Dusty_Boots** teamkilled 4 players in 20 seconds: Rook_PS5, Lt Marsh, Kestrel, Cpl Fennel."),
+            ("eu1", 26 * 3600, "AP mine spam on OYB #1 Everon", "**Pte Rook** has 6 mine kills this game, 3 of them teammates."),
+            ("eu1", 2 * 86400, "Supply jump on OYB #1 Everon", "**Dreadful** took 1,800 supplies out of Morton in one save."),
+            ("eu1", 4 * 86400, "Server crash on OYB #1 Everon", "The server stopped without a shutdown in the log."),
+            ("", 5 * 3600, "Network: packets being lost on the way out", "The box dropped 312 packets in the last minute.")):
+        db.add_staff_alert(server, t - ago, title, text)
 
 
 def seed_numbers(db, rng):
@@ -303,6 +312,23 @@ def demo_kills(db, rng):
     db.add_kills("eu1", archive.kill_rows(events))
 
 
+def seed_instances(folder):
+    """Stand-in AMP server folders, so the Servers pages have something to show off Linux."""
+    from panel import files
+    mods = ",".join(json.dumps({"modId": f"{n:016X}", "name": f"Mod {n}", "version": ""}) for n in range(1, 31))
+    for name, title, players, on in (("OYB01", "OYB #1 | Everon Conflict | EU", 64, True),
+                                      ("OYB02", "OYB #2 | Arland Conflict | EU", 48, True),
+                                      ("OYB03", "OYB #3 | Training", 16, False)):
+        (folder / name).mkdir(parents=True)
+        settings = {"name": title, "$MaxUsers": players, "mods": mods if on else "", "admins": '"a","b","c"'}
+        (folder / name / files.KVP).write_text(files.SETTINGS_LINE + json.dumps(settings) + "\n", encoding="utf-8")
+    up = {"OYB01": 2 * 3600, "OYB02": 5 * 3600}
+    files.amp_running = lambda base, proc="/proc": True
+    files.game_process = lambda base, proc="/proc": ({"pid": 1, "memory": int(1.4 * GB), "up": up[base.name]}
+                                                      if base.name in up else None)
+    return folder
+
+
 async def main(port):
     rng = random.Random(7)
     root = Path(tempfile.mkdtemp(prefix="oyb-guide-"))
@@ -317,10 +343,10 @@ async def main(port):
         await loop.create_datagram_endpoint(lambda s=server: rcons[s], local_addr=("127.0.0.1", rcon_port))
     servers = [
         ServerConfig("eu1", "OYB #1 Everon", rcon_port=19991, rcon_password="demo", service="reforger-eu1",
-                     log_dir=str(root / "logs" / "eu1")),
+                     log_dir=str(root / "logs" / "eu1"), amp_instance="OYB01"),
         ServerConfig("eu2", "OYB #2 Arland", rcon_port=19992, rcon_password="demo", service="reforger-eu2",
-                     log_dir=str(root / "logs" / "eu2")),
-        ServerConfig("eu3", "OYB #3 Training", rcon_port=19993, rcon_password="demo"),
+                     log_dir=str(root / "logs" / "eu2"), amp_instance="OYB02"),
+        ServerConfig("eu3", "OYB #3 Training", rcon_port=19993, rcon_password="demo", amp_instance="OYB03"),
     ]
     config = PanelConfig(database=str(root / "data" / "panel.sqlite3"), cookie_secure=False, poll_seconds=2, site_hosts=["site.localhost"],
                          oyb_data=str(root / "bot"), servers=servers)
@@ -347,7 +373,9 @@ async def main(port):
         return {"pid": pid, "rss": int(1.45 * GB), "age": now() - (now() - 2 * 3600)}
 
     manager = ServerManager(config, db, sampler=sampler)
-    runner = web.AppRunner(create_app(config, db, manager))
+    app = create_app(config, db, manager)
+    app[panel.web.FILES_ROOT] = seed_instances(root / "instances")
+    runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()
     print(f"Demo panel on http://127.0.0.1:{port} (data in {root})", flush=True)

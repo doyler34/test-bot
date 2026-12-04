@@ -57,7 +57,7 @@
     {{ hint() }}
   </section>
 {% elif path.startswith("/server/") %}
-  <section data-step data-chapter="1" data-target=".srv-head">
+  <section data-step data-chapter="1" data-target=".srv-strip-top">
     <h3>{{ s.name }}'s own page</h3>
     <p>Everything about one server: its Overview has how long it's been up, a map of recent kills and charts.{% if can("power") %} The power buttons are here too: Restart and Stop kick everyone, so they always ask first.{% endif %}</p>
   </section>

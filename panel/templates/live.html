@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Live · {{ s.name }} · OYB Control{% endblock %}
+{% block body_class %} full{% endblock %}
+{% block head %}<link rel="stylesheet" href="/control-map/leaflet.css">
+<script src="/control-map/leaflet.js" defer></script>
+<script src="/static/control.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block body %}
+<h1 class="visually-hidden">Live: {{ s.name }}</h1>
+<div class="live">
+  <nav class="live-servers" aria-label="Servers">
+    {% for sv in nav_servers %}
+    <a href="/live/{{ sv.id }}" class="srv-chip{{ ' on' if sv.id == s.id }}"{% if sv.id == s.id %} aria-current="page"{% endif %}>
+      <i class="dot {{ 'ok' if sv.online else 'bad' }}"></i>{{ sv.name }}<b>{{ sv.count if sv.online else "off" }}</b></a>
+    {% endfor %}
+    <a class="live-more" href="/server/{{ s.id }}">Server page</a>
+  </nav>
+  {% if not info.online %}<p class="live-note">{{ s.name }} is offline. The map shows its last game.</p>{% endif %}
+  <div class="live-body">
+    <div class="live-map">{% include "_map.html" %}</div>
+    <div class="live-side" data-sheet>
+      <button type="button" class="sheet-handle" data-sheet-toggle aria-expanded="false">
+        <i class="grab" aria-hidden="true"></i>
+        <span><b>{{ roster|length }}</b> on · {{ info.admins|length }} staff{% if info.map %} · {{ info.map }}{% endif %}</span>
+      </button>
+      {% include "_roster.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}
