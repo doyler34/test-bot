@@ -5,7 +5,7 @@ import logging
 import discord
 
 from bot.config import game_leaderboard_channel_id, live_board_channel_id
-from bot.discord.leaderboard_command import bases_line, match_bases, match_rows, table
+from bot.discord.leaderboard_command import bases_line, match_bases, match_outcome, match_rows, outcome_lines, table
 from bot.storage.combat_store import match_number, record_match
 
 LOG = logging.getLogger('reforger.match')
@@ -52,7 +52,12 @@ def pages(rows):
     return result
 
 
-def match_embeds(server_name, rows, start, end, tag=None, bases=None):
+def heading(war, bases):
+    """The lines above the table: who won and the control points, then the bases held."""
+    return '\n'.join(line for line in (war, bases_line(bases)) if line)
+
+
+def match_embeds(server_name, rows, start, end, tag=None, bases=None, war=''):
     blocks = pages(rows)
     closed = f'{end:%H:%M}' if start.date() == end.date() else f'{end:%d %b %H:%M}'
     embeds = []
@@ -60,8 +65,8 @@ def match_embeds(server_name, rows, start, end, tag=None, bases=None):
         embed = discord.Embed(colour=0xA9BC8C, description=block)
         if index == 0:
             embed.title = titled('🏁 Match results', tag, server_name)
-            if bases_line(bases):
-                embed.description = bases_line(bases) + '\n' + block
+            if heading(war, bases):
+                embed.description = heading(war, bases) + '\n' + block
         if index == len(blocks) - 1:
             embed.set_footer(text=f'{len(rows)} players • {duration(start, end)} • '
                                   f'{start:%d %b %H:%M}–{closed}\n'
@@ -116,9 +121,10 @@ class MatchResults:
     async def publish(self, server_id, server_name, start, end):
         try:
             await asyncio.sleep(SETTLE)
-            bases = {}
+            bases, war = {}, ''
             try:
                 bases, _ = match_bases(self.bot.account_links, server_id, start, end)
+                war = outcome_lines(match_outcome(self.bot.account_links, server_id, start, end))
             except Exception:
                 LOG.exception('Could not read the autosaves for the %s match', server_name)
             guild = self.bot.get_guild(self.bot.config.guild_id)
@@ -139,7 +145,7 @@ class MatchResults:
                 return
             # One message per block: several embeds in a single message share a
             # 6000-character budget that a full server would blow through.
-            for embed in match_embeds(server_name, rows, start, end, self.tag(server_id, start), bases):
+            for embed in match_embeds(server_name, rows, start, end, self.tag(server_id, start), bases, war):
                 await channel.send(embed=embed, silent=True,
                                    allowed_mentions=discord.AllowedMentions.none())
             LOG.info('Posted match results for %s (%s players)', server_name, len(rows))

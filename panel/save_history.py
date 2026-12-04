@@ -11,7 +11,7 @@ apart, as "not placed"."""
 import struct
 from pathlib import Path
 
-from . import mobs
+from . import conflict, mobs
 from .save_world import (Bad, Bits, components, entity, exactly, faction, hit_zones, joined, records, side_of,
                          split, character_record, player_record, prefab_name)
 
@@ -23,7 +23,7 @@ NAME_REACH = 150
 BUILT = {"Structure": "structure", "Vehicle": "vehicle", "Turret": "emplacement"}
 # Vehicle prefabs that are helicopters, so the bot can tell a heli kill by the killer's seat.
 HELIS = ("UH1H", "Mi8")
-WANTED = {"Player", "Character", "MilitaryBase", "Storage", "Item", *BUILT}
+WANTED = {"Player", "Character", "MilitaryBase", "Storage", "Item", "System", *BUILT}
 
 
 def supplies(r):
@@ -72,6 +72,28 @@ def military_base(r):
     return {"building": building, "hq": hq}
 
 
+def game_mode(r):
+    """Conflict's game mode entry: each side's commander, and the seconds left on a side's victory countdown
+    (only while one runs)."""
+    if r.int() != 1:
+        raise Bad()
+    r.int()
+
+    def entries(value):
+        if not r.flag():
+            return {}
+        out = {}
+        for _ in range(r.count()):
+            key = r.text()
+            out[key] = value()
+        return out
+    commanders = entries(r.uuid)
+    countdown = entries(r.int)
+    if any(k not in ("US", "USSR", "FIA") for k in (*commanders, *countdown)):
+        raise Bad()
+    return {"commanders": commanders, "countdown": countdown}
+
+
 def parse(value, parts, readers):
     """The entity block's prefab and position, and whatever `readers` make of the components."""
     out = {}
@@ -105,9 +127,20 @@ def read(path):
     except OSError:
         return None
     players, bodies, bases, storages, builds, mines, cargo, helis, where = [], {}, [], [], [], [], [], [], {}
+    match = None
     try:
         for section, record in records(data):
             if section not in WANTED:
+                continue
+            if section == "System":
+                try:
+                    _, value, parts = split(record)
+                except Bad:
+                    continue
+                for part in parts:
+                    got = exactly(game_mode, value, *part)
+                    if got is not None:
+                        match = got
                 continue
             rid, value, parts = split(record)
             if section == "Player":
@@ -156,6 +189,7 @@ def read(path):
         pos = where.get(b.pop("building"))
         b["x"], b["z"] = (round(pos[0], 1), round(pos[2], 1)) if pos else (None, None)
     return {"players": joined(players, bodies), "bases": bases, "storages": storages, "builds": builds, "mines": mines,
+            "match": match,
             "cargo": cargo, "helis": helis}
 
 
@@ -177,11 +211,14 @@ def snapshot(read):
     totals, loose = base_supplies(read["bases"], read["storages"])
     names = base_names(read["bases"])
     keyed = lambda rows, key: {r[key]: {k: v for k, v in r.items() if k != key} for r in rows}
-    bases = [{**b, "name": names.get(b["id"], ""), "supplies": totals[b["id"]]} for b in read["bases"]]
+    world, points = conflict.mark(read["bases"])
+    bases = [{**b, "name": names.get(b["id"], ""), "supplies": totals[b["id"]],
+              **({"point": points[b["id"]]} if b["id"] in points else {})} for b in read["bases"]]
     return loose, {"player": keyed(read["players"], "identity"), "base": keyed(bases, "id"),
                    "storage": keyed(read["storages"], "id"), "build": keyed(read["builds"], "id"),
                    "mine": keyed(read["mines"], "id"), "cargo": keyed(read.get("cargo", []), "id"),
-                   "heli": keyed(read.get("helis", []), "id")}
+                   "heli": keyed(read.get("helis", []), "id"),
+                   "match": {"now": {**read["match"], "map": world}} if read.get("match") is not None else {}}
 
 
 def base_supplies(bases, storages):

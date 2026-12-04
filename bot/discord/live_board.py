@@ -12,9 +12,9 @@ import time
 import discord
 
 from bot.config import game_leaderboard_channel_id, live_board_channel_id
-from bot.discord.leaderboard_command import bases_line, match_bases, match_rows, table
+from bot.discord.leaderboard_command import match_bases, match_outcome, match_rows, outcome_lines, table
 from bot.discord.leaderboard_display import retry_delay
-from bot.discord.match_results import CHUNK, duration, match_tag, server_letter, titled
+from bot.discord.match_results import CHUNK, duration, heading, match_tag, server_letter, titled
 from bot.storage.combat_store import match_number
 
 LOG = logging.getLogger('reforger.liveboard')
@@ -31,7 +31,7 @@ MARKER = 'OYB-LIVE'
 # fits inside two embeds in a single message with room to spare.
 
 
-def board_embeds(server_name, rows, start, end=None, tag=None, bases=None):
+def board_embeds(server_name, rows, start, end=None, tag=None, bases=None, war=''):
     """The board as embeds for one message: live while `end` is None."""
     blocks, position = [], 0
     while position < len(rows):
@@ -46,8 +46,9 @@ def board_embeds(server_name, rows, start, end=None, tag=None, bases=None):
         if index == 0:
             embed.title = titled('🏁 Match results' if end else '🔴 LIVE',
                                  tag, server_name)
-            if end and bases_line(bases):
-                embed.description = bases_line(bases) + '\n' + block
+            head = heading(war, bases if end else None)
+            if head:
+                embed.description = head + '\n' + block
         embeds.append(embed)
     closed = end or start
     span = duration(start, end or datetime.now())
@@ -123,15 +124,24 @@ class LiveBoard:
                 rows = self.rows(guild, server_id, match['started'], datetime.fromtimestamp(ended))
                 bases, _ = match_bases(self.bot.account_links, server_id, match['started'],
                                        datetime.fromtimestamp(ended))
+                war = self.war(server_id, match['started'], datetime.fromtimestamp(ended))
                 await match['message'].edit(
                     embeds=board_embeds(match['name'], rows, match['started'],
-                                        datetime.fromtimestamp(ended), match['tag'], bases),
+                                        datetime.fromtimestamp(ended), match['tag'], bases, war),
                     allowed_mentions=discord.AllowedMentions.none())
             LOG.info('Live board finalised for %s (%s players)', match['name'], len(rows))
         except asyncio.CancelledError:
             raise
         except Exception:
             LOG.exception('Could not finalise the live board for %s', server_id)
+
+    def war(self, server_id, started, ended=None):
+        """The control points and countdown (or winner) lines; blank when the autosaves can't say."""
+        try:
+            return outcome_lines(match_outcome(self.bot.account_links, server_id, started, ended))
+        except Exception:
+            LOG.exception('Could not read the control points for %s', server_id)
+            return ''
 
     def rows(self, guild, server_id, started, ended=None):
         return match_rows(self.bot.account_links, guild, server_id, started, ended)
@@ -173,7 +183,7 @@ class LiveBoard:
             except discord.HTTPException:
                 pass
             other['message'] = await channel.send(
-                embeds=board_embeds(other['name'], rows, other['started'], tag=other['tag']),
+                embeds=board_embeds(other['name'], rows, other['started'], tag=other['tag'], war=other.get('war', '')),
                 silent=True, allowed_mentions=discord.AllowedMentions.none())
             other['rows'] = rows
 
@@ -191,10 +201,11 @@ class LiveBoard:
                     return
                 for server_id, match in list(self.matches.items()):
                     rows = self.rows(guild, server_id, match['started'])
-                    if not rows or rows == match['rows']:
+                    war = self.war(server_id, match['started'])
+                    if not rows or (rows, war) == (match['rows'], match.get('war')):
                         continue
                     embeds = board_embeds(match['name'], rows, match['started'],
-                                          tag=match['tag'])
+                                          tag=match['tag'], war=war)
                     if match['message'] is None and not match['searched']:
                         match['message'] = await self.adopt(channel, match)
                     if match['message'] is None:
@@ -206,7 +217,7 @@ class LiveBoard:
                     else:
                         await match['message'].edit(
                             embeds=embeds, allowed_mentions=discord.AllowedMentions.none())
-                    match['rows'] = rows
+                    match['rows'], match['war'] = rows, war
                 self.failures = 0
                 self.retry_at = 0
             except Exception as error:

@@ -1,11 +1,13 @@
 """Shared combat-standings query and embed for the pinned channel leaderboard."""
 import unicodedata
 
+from datetime import datetime
+
 import discord
 
 from bot.config import linking_channel
 from bot.storage.combat_store import week_start, window_present, window_sides, window_standings
-from bot.storage.panel_saves import match_summary
+from bot.storage.panel_saves import match_summary, outcome
 
 PAGE_SIZE = 25
 
@@ -83,6 +85,25 @@ def bases_line(bases):
         return ''
     held = ' · '.join(f'{side_code(side)} {count}' for side, count in sorted(bases.items(), key=lambda kv: -kv[1]))
     return f'🏳️ Bases at the end: {held}'
+
+
+def match_outcome(links, server_id, start, end=None):
+    """The match's control points and countdown (and winner, once ended) from OYB Control's autosaves."""
+    return outcome(window_present(links.db, start, end or datetime.now(), server_id), start, end)
+
+
+def outcome_lines(found):
+    """The control points line, then either who won or, while it runs, who's counting down to a win."""
+    if not found or not found.get("total"):
+        return ''
+    held = ' · '.join(f'{side_code(side)} {n}' for side, n in sorted(found["points"].items(), key=lambda kv: -kv[1]))
+    lines = [f'🚩 Control points (of {found["total"]}): {held or "none held"}']
+    if found.get("winner"):
+        lines.insert(0, f'🏆 **{side_code(found["winner"])} won**: held the control points until the countdown ran out')
+    elif "winner" not in found and found.get("side") and found["left"] > 0:
+        minutes = max(1, round(found["left"] / 60))
+        lines.append(f'⏳ {side_code(found["side"])} wins in about {minutes} min unless the countdown is stopped')
+    return "\n".join(lines)
 
 
 def leaderboard_embed(rows, page, start=None):
