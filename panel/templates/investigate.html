@@ -4,11 +4,12 @@
 {% block body %}
 <p class="kicker"><a href="/player/{{ identity }}">← {{ accounts[0].label }}</a></p>
 <h1>Investigation</h1>
-<form method="get" class="row inv-period">
-  <select name="days">{% for value, label in periods %}<option value="{{ value }}" {% if value == period %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-  <button class="small ghost" data-loading="Running">Run again</button>
+<div class="odd-bar inv-bar">
+  <nav class="watch-periods" aria-label="Period">
+    {% for value, label in periods %}<a href="?days={{ value }}" data-loading="Running"{% if value == period %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
   <span class="muted">{{ accounts|length }} account{{ "s" if accounts|length != 1 }} checked: this player{% if accounts|length > 1 %} and every account that has shared an IP with them{% endif %}.</span>
-</form>
+</div>
 
 <section class="card verdict {{ level }}">
   <p class="kicker">Verdict</p>

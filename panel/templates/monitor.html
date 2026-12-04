@@ -5,10 +5,12 @@
 {% block body %}
 <p class="kicker"><a href="/server/{{ s.id }}">← {{ s.name }}</a></p>
 <h1>Monitor</h1>
-<form method="get" class="row inv-period">
-  <select name="range" data-autosubmit>{% for k, label, _, _ in ranges %}<option value="{{ k }}" {% if k == range_key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<div class="odd-bar inv-bar">
+  <nav class="watch-periods" aria-label="Range">
+    {% for k, label, _, _ in ranges %}<a href="?range={{ k }}"{% if k == range_key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
   <span class="muted">A reading every 15 seconds, kept for 7 days. This page refreshes every minute.</span>
-</form>
+</div>
 
 <div class="stats">
   <div class="stat"><b>{{ latest.players if latest.players is not none else "—" }}</b><span>Players</span></div>

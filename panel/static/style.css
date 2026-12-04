@@ -2687,3 +2687,59 @@ body.app .acct-card h2 { margin-top: 0; }
 body.app a.button, body.app summary.button, body.app label.button { display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2; }
 body.app summary.button::-webkit-details-marker { display: none; }
 body.app button, body.app a.button, body.app summary.button, body.app main .tabs a, body.app .watch-periods a, body.app .mgr-switch a, body.app .odd-toggle { text-box: trim-both cap alphabetic; }
+
+/* Every other page: the same big heading as Home, with its back link above */
+body.app main > h1, body.app main > .row > h1, body.app main > .card-head > h1 {
+  margin: 0 0 16px; font: 700 clamp(1.9rem, 3.4vw, 2.8rem)/.95 var(--brand); letter-spacing: .05em; text-transform: uppercase; color: #e6ece9; }
+body.app main > p.kicker { margin: 0 0 4px; color: #8fa59e; font: 400 .95rem var(--body); letter-spacing: 0; text-transform: none; }
+body.app main > p.kicker a { color: #8fa59e; }
+body.app main > p.kicker a:hover { color: #f2913f; text-decoration: none; }
+@media (max-width: 760px) {
+  body.app main > h1, body.app main > .row > h1 { font-size: 1.9rem; margin-bottom: 12px; }
+}
+
+/* Investigate */
+.inv-bar .muted { font-size: .88rem; }
+body.app .verdict { border-left: 0; border-top: 3px solid #3ee08a; }
+body.app .verdict.moderate { border-top-color: #f2913f; }
+body.app .verdict.strong { border-top-color: #ff6b5e; background: linear-gradient(165deg, #2b1a18 0%, #1d1312 55%, #140e0d 100%); }
+body.app .verdict h2 { margin: 2px 0 6px; font: 700 1.7rem/1.05 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+body.app .verdict.note h2 { color: #3ee08a; }
+body.app .verdict.moderate h2 { color: #f2913f; }
+body.app .verdict.strong h2 { color: #ff6b5e; }
+body.app .finding { padding: 10px 0; border-top: 1px solid #223832; }
+body.app .finding:first-of-type { border-top: 0; }
+
+/* Number tiles on the older pages (Monitor, a game, Data): same as Home's totals */
+body.app main > .stats, body.app main > .summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 0 16px; }
+body.app main > .stats .stat, body.app main > .summary .stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; padding: 10px 14px;
+  border: 1px solid #223832; border-radius: 0; background: linear-gradient(165deg, #1a2b25 0%, #121d1a 55%, #0e1714 100%); }
+body.app main > .stats .stat b, body.app main > .summary .stat b { font: 700 1.6rem/1.05 var(--brand); color: #e6ece9; }
+body.app main > .stats .stat span, body.app main > .summary .stat span { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: #8fa59e; }
+@media (max-width: 760px) {
+  body.app main > .stats, body.app main > .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.app main > .stats .stat b, body.app main > .summary .stat b { font-size: 1.25rem; }
+  .inv-bar .watch-periods { width: 100%; }
+  .inv-bar .watch-periods a { flex: 1; text-align: center; padding: 7px 4px; }
+}
+@media (max-width: 760px) {
+  body.app main .section-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 4px; overflow: visible; flex-wrap: wrap; }
+  body.app main .section-pills a { display: flex; align-items: center; justify-content: center; min-height: 34px; margin: 0; padding: 5px 4px;
+    text-align: center; white-space: normal !important; line-height: 1.15; font-size: .8rem; text-box: trim-both cap alphabetic; }
+  body.app table.stack tbody { display: grid; gap: 8px; }
+  body.app table.stack tr { padding: 10px 12px; border: 1px solid #223832; border-bottom: 1px solid #223832; background: rgba(11, 17, 20, .55); }
+}
+@media (max-width: 760px) {
+  body.app .mgr-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; gap: 4px; }
+}
+
+/* Log in: the same map background and panel as the rest */
+body:has(.login) { background: #0b1114 url("/static/topo.svg") center / 1600px auto fixed; }
+body:has(.login) main { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.card.login { width: min(100%, 380px); margin: 0; padding: 28px 26px 26px; border: 1px solid #223832; border-top: 3px solid #f2913f; border-radius: 0;
+  background: linear-gradient(165deg, #1a2b25 0%, #121d1a 55%, #0e1714 100%); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.login h1 { font: 700 2.2rem/1 var(--brand); letter-spacing: .06em; text-transform: uppercase; color: #8fa59e; }
+.login h1 b { color: #e6ece9; }
+.login .kicker { color: #8fa59e; font-size: .85rem; letter-spacing: .14em; text-transform: uppercase; }
+.login input { height: 44px; border-radius: 0; background: rgba(11, 17, 20, .7); border-color: #223832; }
+.login button { height: 46px; margin-top: 6px; border-radius: 0; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
