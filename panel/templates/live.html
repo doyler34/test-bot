@@ -8,11 +8,11 @@
 <h1 class="visually-hidden">Live: {{ s.name }}</h1>
 <div class="live">
   <nav class="live-servers" aria-label="Servers">
+    <a class="live-more back-link" href="/server/{{ s.id }}">← Server page</a>
     {% for sv in nav_servers %}
     <a href="/live/{{ sv.id }}" class="srv-chip{{ ' on' if sv.id == s.id }}"{% if sv.id == s.id %} aria-current="page"{% endif %}>
       <i class="dot {{ 'ok' if sv.online else 'bad' }}"></i>{{ sv.name }}<b>{{ sv.count if sv.online else "off" }}</b></a>
     {% endfor %}
-    <a class="live-more" href="/server/{{ s.id }}">Server page</a>
   </nav>
   {% if not info.online %}<p class="live-note">{{ s.name }} is offline. The map shows its last game.</p>{% endif %}
   <div class="live-body">
