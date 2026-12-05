@@ -2747,8 +2747,8 @@ body:has(.login) main { min-height: 100vh; min-height: 100dvh; display: grid; pl
 /* Watch rules: Staff alerts and Sus checks */
 .rule-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: .9rem; margin: 4px 0 18px; }
 .rule-group { margin: 22px 0 10px; color: var(--muted); font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; }
-.rule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; align-items: stretch; }
-.rule-grid > .card.rule { margin: 0; }
+.rule-grid { columns: 2 420px; column-gap: 14px; }
+.rule-grid > .card.rule { margin: 0 0 14px; break-inside: avoid; }
 .rule .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); margin-bottom: 6px; }
 .rule .grid .span { grid-column: 1 / -1; }
 .rule > p.muted { margin: 0 0 12px; font-size: .92rem; }
