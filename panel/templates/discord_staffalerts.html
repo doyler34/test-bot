@@ -1,6 +1,6 @@
 {% extends "discord_base.html" %}
 {% block editor %}
-{% macro ping(name) %}<label class="span">Role to ping <span class="muted">(optional; blank pings nobody)</span>
+{% macro ping(name) %}<label class="rule-ping">Role to ping <span class="muted">(optional; blank pings nobody)</span>
         <input name="{{ name }}" value="{{ doc[name] }}" maxlength="100" placeholder="Admin"></label>{% endmacro %}
 {% macro way(kind, what) %}
     <label class="rule-way">{{ what }} goes to
