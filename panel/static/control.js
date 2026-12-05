@@ -261,12 +261,6 @@ async function startMap(box) {
         line = L.polyline([from, to], { color: colour, weight: 1, opacity: .4, interactive: false }).addTo(layers.lines);
         L.circleMarker(from, { radius: 1.8, weight: 0, fillColor: colour, fillOpacity: .6, interactive: false }).addTo(layers.lines);
       }
-      const zone = ZONE_PART[k.zone] ? `<p class="kill-zone">Hit in the <b>${text(ZONE_WORDS[k.zone] || k.zone.toLowerCase())}</b></p>` : "";
-      const details = `<div class="kill-pop">${ZONE_PART[k.zone] ? hitBody(k.zone) : ""}<div>`
-        + `<b class="${kind}">${k.teamkill ? "Teamkill" : kind === "a" ? "Killed by AI or nobody" : "Kill"}</b>`
-        + `<p>${k.ai ? text(k.killer || "AI") : who(k.killer, k.killer_id)} → ${who(k.victim, k.victim_id)}</p>`
-        + `<p>${text(k.how || "unknown")}${k.distance ? `, ${k.distance} m` : ""}</p>${zone}`
-        + `<p>${clock(k.at)} · grid ${grid(k.to[0], k.to[1])}</p></div></div>`;
       // Teamkills stand out with a white ring; AI kills sit back.
       const size = (kind === "t" ? 5 : kind === "a" ? 3.5 : 4) * (touch ? 1.5 : 1);
       L.circleMarker(to, { radius: size, color: kind === "t" ? "#fff" : "#0d1013", weight: kind === "t" ? 1.5 : 1,
@@ -276,12 +270,37 @@ async function startMap(box) {
         .on("click", () => {
           // While counting, a dot is just a spot to count around.
           if (state.count) { state.spot = [...k.to]; state.zoomTo = true; drawCount(); return; }
-          L.popup({ maxWidth: 300 }).setLatLng(to).setContent(details).openOn(map);
+          L.popup({ maxWidth: 320, className: "kill-popup" }).setLatLng(to).setContent(killCard(k, kind)).openOn(map);
         })
         .addTo(layers.dots);
     }
     if (state.heat) drawHeat();
     drawCount();
+  }
+
+  // The side they're on this game, from the server log, else the latest autosave.
+  function sideOf(id, logged) {
+    const faction = logged || (id && state.people.find((person) => person.identity === id) || {}).faction;
+    return OWNER[faction] ? { cls: OWNER[faction], name: faction } : null;
+  }
+
+  function fighter(name, id, role, logged) {
+    const side = sideOf(id, logged);
+    return `<div class="kc-who${side ? ` side-${side.cls}` : ""}"><small>${role}</small>`
+      + `<span>${who(name, id)}</span>${side ? `<em>${text(side.name)}</em>` : ""}</div>`;
+  }
+
+  function killCard(k, kind) {
+    const title = k.teamkill ? "Teamkill" : kind === "a" ? "Killed by AI or nobody" : "Kill";
+    const killer = k.ai ? `<div class="kc-who"><small>Killer</small><span>${text(k.killer || "AI")}</span></div>`
+      : fighter(k.killer, k.killer_id, "Killer", k.killer_side);
+    const facts = [[k.how ? text(k.how) : "Unknown", "Weapon"], k.distance ? [`${k.distance} m`, "Range"] : null,
+      ZONE_PART[k.zone] ? [text(ZONE_WORDS[k.zone] || k.zone.toLowerCase()), "Hit"] : null].filter(Boolean);
+    return `<div class="kill-card kc-${kind}"><header><b>${title}</b><time>${clock(k.at)}</time></header>`
+      + `<div class="kc-body">${ZONE_PART[k.zone] ? hitBody(k.zone) : ""}<div class="kc-main">`
+      + `<div class="kc-pair">${killer}<i class="kc-arrow">→</i>${fighter(k.victim, k.victim_id, "Victim", k.victim_side)}</div>`
+      + `<dl>${facts.map(([value, label]) => `<div${label === "Hit" ? ' class="kc-hit"' : ""}><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>`
+      + `</div></div><footer>Grid ${grid(k.to[0], k.to[1])}</footer></div>`;
   }
 
   function drawPlayers() {

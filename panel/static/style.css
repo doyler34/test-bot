@@ -2856,3 +2856,38 @@ body.app main > p.kicker a, body.app main .back-link, body.app .live-more {
 body.app main > p.kicker a:hover, body.app main .back-link:hover, body.app .live-more:hover {
   color: #f2913f; border-color: rgba(242,145,63,.55); background: rgba(242,145,63,.12); text-decoration: none;
 }
+
+/* Kill popup on the map: dark card, names in their side's colour */
+.leaflet-popup.kill-popup .leaflet-popup-content-wrapper { background: #121b1e; color: #dfe9e5; border: 1px solid #2a3d37;
+  border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.55); padding: 0; }
+.leaflet-popup.kill-popup .leaflet-popup-content { margin: 0; width: auto !important; min-width: 250px; }
+.leaflet-popup.kill-popup .leaflet-popup-tip { background: #121b1e; border: 1px solid #2a3d37; }
+.leaflet-popup.kill-popup a.leaflet-popup-close-button { color: #8fa59e; top: 6px; right: 6px; }
+.leaflet-popup.kill-popup a.leaflet-popup-close-button:hover { color: #fff; }
+.kill-card { --kc: #f47b20; font: 400 .85rem var(--body); }
+.kill-card.kc-t { --kc: #e0443a; } .kill-card.kc-a { --kc: #b18cff; }
+.kill-card header { display: flex; align-items: center; gap: 10px; padding: 9px 34px 9px 12px; border-bottom: 1px solid #22332e;
+  border-left: 3px solid var(--kc); border-radius: 12px 0 0 0; }
+.kill-card header b { color: var(--kc); font: 700 .78rem var(--body); text-transform: uppercase; letter-spacing: .08em; }
+.kill-card header time { margin-left: auto; color: #8fa59e; font-size: .78rem; white-space: nowrap; }
+.kill-card .kc-body { display: flex; gap: 12px; align-items: center; padding: 10px 12px; }
+.kill-card .kill-body { width: 38px; height: 84px; }
+.kill-card .kill-body * { fill: #2c3a3f; stroke: rgba(255,255,255,.22); }
+.kill-card .kc-main { flex: 1; min-width: 0; }
+.kill-card .kc-pair { display: flex; align-items: center; gap: 8px; }
+.kill-card .kc-arrow { color: var(--kc); font-style: normal; font-weight: 700; }
+.kill-card .kc-who { --side: #dfe9e5; min-width: 0; display: flex; flex-direction: column; padding-left: 7px; border-left: 2px solid #3a4b46; }
+.kill-card .kc-who.side-us { --side: #8db8ff; border-color: #3f78c4; }
+.kill-card .kc-who.side-ru { --side: #ff8576; border-color: #c0392b; }
+.kill-card .kc-who.side-fia { --side: #8fdc84; border-color: #4f9a47; }
+.kill-card .kc-who small { color: #7d918b; font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; }
+.kill-card .kc-who span, .kill-card .kc-who a { color: var(--side); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kill-card .kc-who a:hover { text-decoration: underline; }
+.kill-card .kc-who em { color: var(--side); opacity: .75; font-style: normal; font-size: .7rem; font-weight: 600; }
+.kill-card dl { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.kill-card dl div { padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.06); }
+.kill-card dl div.kc-hit { background: rgba(224,68,58,.14); }
+.kill-card dt { color: #7d918b; font-size: .64rem; text-transform: uppercase; letter-spacing: .07em; }
+.kill-card dd { margin: 0; color: #e8efec; font-weight: 600; }
+.kill-card .kc-hit dd { color: #ff8576; }
+.kill-card footer { padding: 7px 12px; border-top: 1px solid #22332e; color: #8fa59e; font-size: .78rem; font-variant-numeric: tabular-nums; }
