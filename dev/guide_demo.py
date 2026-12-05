@@ -234,6 +234,14 @@ def seed_panel(db, config):
             ("eu1", 4 * 86400, "Server crash on OYB #1 Everon", "The server stopped without a shutdown in the log."),
             ("", 5 * 3600, "Network: packets being lost on the way out", "The box dropped 312 packets in the last minute.")):
         db.add_staff_alert(server, t - ago, title, text)
+    for ago, title, text, quiet in (
+            (400, "Teleport on OYB #1 Everon", "4 players at once between two autosaves (Sgt Havoc, Kestrel, Lt Marsh, "
+             "Cpl Fennel): they moved together, most likely one helicopter or truck ride.", True),
+            (1500, "XP farming on OYB #1 Everon", "**Dreadful** gained 900 game XP in 10 min between two autosaves "
+             "without a kill (from 2100 to 3000).", True),
+            (300, "XP farming on OYB #1 Everon", "**Dreadful** gained 1100 game XP in 10 min between two autosaves "
+             "without a kill (from 3000 to 4100). Second time this game.", False)):
+        db.add_staff_alert("eu1", t - ago, title, text, quiet=quiet)
 
 
 def seed_builds(db, rng):
