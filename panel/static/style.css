@@ -2842,3 +2842,6 @@ body.app .watch-tabs a em, body.app .rec-tab em, body.app .watch-kinds a em, bod
   border-radius: 9px; font: 700 11px/1 var(--body); font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: 0;
   vertical-align: 1px; color: var(--kc, #f2913f); background: color-mix(in srgb, var(--kc, #f2913f) 16%, transparent); }
 body.app .watch-tabs a:not(.on) em, body.app .rec-tab:not(.on) em, body.app .watch-periods a:not(.on) small { color: #cfdad6; background: rgba(255, 255, 255, .08); }
+
+/* Builds bars: width in 5% steps, since the page's security policy blocks inline styles */
+.bd-bar > i.w0 { width: 0%; } .bd-bar > i.w1 { width: 5%; } .bd-bar > i.w2 { width: 10%; } .bd-bar > i.w3 { width: 15%; } .bd-bar > i.w4 { width: 20%; } .bd-bar > i.w5 { width: 25%; } .bd-bar > i.w6 { width: 30%; } .bd-bar > i.w7 { width: 35%; } .bd-bar > i.w8 { width: 40%; } .bd-bar > i.w9 { width: 45%; } .bd-bar > i.w10 { width: 50%; } .bd-bar > i.w11 { width: 55%; } .bd-bar > i.w12 { width: 60%; } .bd-bar > i.w13 { width: 65%; } .bd-bar > i.w14 { width: 70%; } .bd-bar > i.w15 { width: 75%; } .bd-bar > i.w16 { width: 80%; } .bd-bar > i.w17 { width: 85%; } .bd-bar > i.w18 { width: 90%; } .bd-bar > i.w19 { width: 95%; } .bd-bar > i.w20 { width: 100%; }

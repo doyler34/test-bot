@@ -53,7 +53,7 @@
         <a href="/player/{{ w.identity }}"><b>{{ w.name }}</b></a>
         <span class="bd-side s-{{ w.side or 'none' }}">{{ w.side or "?" }}</span>
         <span class="bd-n">{{ w.count }}</span>
-        <i class="bd-bar"><i style="width: {{ 100 * w.count / most }}%"></i></i>
+        <i class="bd-bar"><i class="w{{ [1, (20 * w.count / most)|round|int]|max }}"></i></i>
         <small class="muted">{% for name, n in w.kinds.most_common(2) %}{{ name }} ×{{ n }}{{ ", " if not loop.last }}{% endfor %} · mostly {{ w.bases.most_common(1)[0][0] }}</small>
       </li>
     {% endmacro %}
