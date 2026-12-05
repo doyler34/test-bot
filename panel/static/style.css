@@ -2835,3 +2835,10 @@ body:has(.login) main { min-height: 100vh; min-height: 100dvh; display: grid; pl
   body.app main .tabs a.on { color: #f2913f; border-color: rgba(242, 145, 63, .55); background: rgba(242, 145, 63, .12); }
   body.app main .section-tabs:has(a[data-tab].on) a.on:not([data-tab]) { color: #a9bab4; border-color: transparent; background: none; }
 }
+
+/* Counts on tabs and filters: one small badge, same font and size everywhere */
+body.app .watch-tabs a em, body.app .rec-tab em, body.app .watch-kinds a em, body.app .watch-periods a small {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-left: 7px; padding: 0 6px;
+  border-radius: 9px; font: 700 11px/1 var(--body); font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: 0;
+  vertical-align: 1px; color: var(--kc, #f2913f); background: color-mix(in srgb, var(--kc, #f2913f) 16%, transparent); }
+body.app .watch-tabs a:not(.on) em, body.app .rec-tab:not(.on) em, body.app .watch-periods a:not(.on) small { color: #cfdad6; background: rgba(255, 255, 255, .08); }
