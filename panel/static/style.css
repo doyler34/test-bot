@@ -2826,3 +2826,12 @@ body:has(.login) main { min-height: 100vh; min-height: 100dvh; display: grid; pl
 .bd-feed ol { scrollbar-width: thin; scrollbar-color: #223832 transparent; }
 @media (max-width: 860px) { .bd-feed ol { max-height: 300px; } }
 @media (min-width: 700px) { .rule .grid .rule-ping { grid-column: span 2; } }
+
+/* Desktop: sub-tabs as a framed bar, the open one lit, so they read as navigation */
+@media (min-width: 761px) {
+  body.app main .tabs { display: flex; width: fit-content; max-width: 100%; gap: 4px; padding: 4px; border: 1px solid #223832; background: rgba(11, 17, 20, .65); }
+  body.app main .tabs a { margin: 0; padding: 8px 18px; border: 1px solid transparent; color: #a9bab4; font-weight: 600; }
+  body.app main .tabs a:hover { color: #fff; background: rgba(255, 255, 255, .05); text-decoration: none; }
+  body.app main .tabs a.on { color: #f2913f; border-color: rgba(242, 145, 63, .55); background: rgba(242, 145, 63, .12); }
+  body.app main .section-tabs:has(a[data-tab].on) a.on:not([data-tab]) { color: #a9bab4; border-color: transparent; background: none; }
+}
