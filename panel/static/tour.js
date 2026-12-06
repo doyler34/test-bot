@@ -9,6 +9,7 @@ function startTour(box) {
   const chapters = box.dataset.chapters.split(",");
   const target = (step) => {
     const selector = (phone.matches && step.dataset.phoneTarget) || step.dataset.target;
+    if (step.dataset.open) document.querySelectorAll(step.dataset.open).forEach((d) => { d.open = true; });
     if (!selector) return null;
     const el = document.querySelector(selector);
     return el && el.getClientRects().length ? el : undefined;

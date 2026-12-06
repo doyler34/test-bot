@@ -1,13 +1,17 @@
 {% set tap = '<span class="only-desk">Click</span><span class="only-phone">Tap</span>' %}
 {#- The pages the intro walks through, in order, each with the menu part it belongs to. Discord and Admin only for whoever can use them. -#}
 {% set busiest = (nav_servers|sort(attribute="count", reverse=true)|selectattr("online")|first) or nav_servers|first %}
-{% set flow = [("/", "Home"), ("/live/" ~ (busiest.id if busiest else ""), "Live"), ("/players", "Players"), ("/bans", "Players"), ("/alerts", "Watch")]
+{% set sid = busiest.id if busiest else "" %}
+{% set flow = [("/", "Home"), ("/live/" ~ sid, "Live")]
+   + ([("/server/" ~ sid, "Live")] if can("power") and sid else [])
+   + [("/players", "Players"), ("/bans", "Bans" if can("ban") else "Players"), ("/alerts", "Watch")]
    + ([("/discord", "Discord")] if can("discord") else [])
-   + ([("/settings", "Admin")] if can("game_admins") or can("users") or can("cards") or can("website") else []) %}
+   + ([("/settings", "Admin")] if can("game_admins") or can("users") or can("cards") or can("website") else [])
+   + ([("/users", "Admin")] if can("users") else []) %}
 {% set chapters = [] %}
 {% for _, label in flow %}{% if label not in chapters %}{% set _ = chapters.append(label) %}{% endif %}{% endfor %}
 {% set ns = namespace(here=0) %}
-{% for url, _ in flow %}{% if path == url or (url.startswith("/live/") and path.startswith("/live/")) %}{% set ns.here = loop.index0 %}{% endif %}{% endfor %}
+{% for url, _ in flow %}{% if path == url or (url.startswith("/live/") and path.startswith("/live/")) or (url.startswith("/server/") and path.startswith("/server/") and path.count("/") == 2) %}{% set ns.here = loop.index0 %}{% endif %}{% endfor %}
 {% set chapter = chapters.index(flow[ns.here][1]) %}
 {% set coming = flow[ns.here + 1] if ns.here + 1 < flow|length else none %}
 {% set last = not coming %}
@@ -65,6 +69,16 @@
     <h3>Who's on, and the feed</h3>
     <p><b>Player List</b> is everyone on now. {{ tap|safe }} a name for their record. <b>Live feed</b> is every kill, join and staff action as it happens. Its <b>TKs</b> and <b>Sus</b> buttons filter it down.</p>
   </section>
+{% elif path.startswith("/server/") %}
+  <section data-step data-chapter="{{ chapter }}" data-target=".srv-actions">
+    <h3>Power</h3>
+    <p><b>Start</b>, <b>Restart</b> and <b>Stop</b> for this server, and <b>Update</b> after a game update. Restart and Stop kick everyone, so they ask first, and they go in the audit log and the staff Discord with your name.</p>
+    <p>Restart when it's quiet, or when memory didn't clear. Every 6–12 hours keeps it smooth.</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-target=".srv-tabs"{{ onward() }}>
+    <h3>Everything about one server</h3>
+    <p><b>Live feed</b> has the player list with <b>Kick</b> and <b>Ban</b> on every row. <b>History</b> has every past game in full, <b>Health</b> its crashes and memory, and <b>Monitor</b> a reading every 15 seconds for when players say it was lagging.</p>
+  </section>
 {% elif path == "/players" %}
   <section data-step data-chapter="{{ chapter }}" data-target="form.pl-search">
     <h3>Everyone who's played</h3>
@@ -73,22 +87,47 @@
   <section data-step data-chapter="{{ chapter }}" data-target="ul.pl-list"{{ onward("Bans") }}>
     <h3>A player's record</h3>
     <p>{{ tap|safe }} anyone for their page: playtime, K/D, teamkills, every name they've used, staff notes and their full kill log.</p>
-    {% if can("notes") %}<p>Whenever you deal with someone, leave a note there saying why. The next person will thank you.</p>{% endif %}
+    {% if can("notes") %}<p>Whenever you deal with someone, leave a note on their <b>Record</b> tab saying why.{% if can("warn") %} <b>Give a warning</b> there for a teamkiller: their next teamkill bans them for 10 hours.{% endif %}</p>{% endif %}
+    {% if can("ips") %}<p>You also get <b>Connections</b>: every IP they've used and every other account on it. <b>Investigate</b> checks them and their alts for things a person can't do.</p>{% endif %}
   </section>
 {% elif path == "/bans" %}
   {% if can("ban") %}
-  <section data-step data-chapter="{{ chapter }}" data-target="details.ban-new">
-    <h3>Banning</h3>
-    <p>Open <b>New ban</b>, pick the player, choose how long and why, and it goes to every server at once. They're told how to appeal.</p>
-    <p>Every ban is an IP ban, so it catches alts too. People in the same house share an IP: be sure first.</p>
+  <section data-step data-chapter="{{ chapter }}" data-target="details.ban-new > summary">
+    <h3>Banning someone</h3>
+    <p>Bans live here. Open <b>New ban</b> and fill in four things. Let's go through them.</p>
+    <p>Quicker: the <b>Ban</b> button on a player's record, their card in Watch, or their row on a server's player list opens this with them already picked.</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-open="details.ban-new" data-target="details.ban-new .picker">
+    <h3>1. Who</h3>
+    <p>Start typing their in-game name. Players on right now come first, with their other names and when they were last seen. Pick one and their ID shows under the box: check it's the right person.</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-open="details.ban-new" data-target="details.ban-new label:has([data-ban-length])">
+    <h3>2. How long</h3>
+    <p>5 minutes to 30 days, or permanent. <b>Custom…</b> for anything else.</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-open="details.ban-new" data-target="details.ban-new label:has(input[name=reason])">
+    <h3>3. Why</h3>
+    <p>Pick a template or write your own. Keep it short and clear: other staff read it, and so does the player. If their Discord is linked the bot DMs them the reason, the length and how to appeal.</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-open="details.ban-new" data-target="details.ban-new button.danger">
+    <h3>4. Ban on all servers</h3>
+    <p>They're kicked straight away, and any server that's offline picks it up when it's back.</p>
+    <p>Every ban is an IP ban: their other accounts (PC, PlayStation, Xbox, alts) are banned too, and any new account from that IP. People in the same house share an IP, so be sure.{% if can("ips") %} <b>Account only</b> bans just this account.{% endif %}</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-target="section.ban-check">
+    <h3>Automatic bans to check</h3>
+    <p>Bans the panel made by itself: a warned player teamkilling again, mine spam, stacked loadouts, an account from a banned IP. Look at each one. <b>Keep</b> takes it off the list{% if can("unban") %}, <b>Lift</b> unbans them everywhere{% endif %}.</p>
   </section>
   {% endif %}
   <section data-step data-chapter="{{ chapter }}" data-target="section.ban-list"{{ onward() }}>
     <h3>Every ban</h3>
-    <p>Who, why, how long is left and who did it.
-      {%- if not can("ban") %} Banning is for admins: kick, leave a note, and ask one.
-      {%- elif not can("unban") %} Lifting a ban is for senior admins.
-      {%- else %} <b>Unban</b> lifts it everywhere, <b>Edit</b> changes the reason or length.{% endif %}</p>
+    <p>Who, why, how long is left and who did it. The server tags go green once each server has the ban. Search by name, ID, reason or admin.</p>
+    <p>
+      {%- if not can("ban") %}Banning is for admins: kick, leave a note, and ask one.
+      {%- elif can("edit_bans") %}<b>Edit</b> changes the reason or the length of any ban, without unbanning them in between.
+      {%- else %}<b>Edit</b> rewords the reason on your own bans. Changing the length is for senior admins.{% endif %}
+      {%- if can("unban") %} <b>Unban</b> lifts it on every server. An IP ban is lifted one account at a time.
+      {%- elif can("ban") %} Lifting a ban is for senior admins.{% endif %}</p>
   </section>
 {% elif path == "/alerts" %}
   <section data-step data-chapter="{{ chapter }}" data-target="header.watch-head">
@@ -102,7 +141,7 @@
   </section>
   <section data-step data-chapter="{{ chapter }}" data-target="nav.section-tabs"{{ onward() }}>
     <h3>More to look at</h3>
-    <p><b>Unusual players</b> ranks everyone's headshots, long kills and K/D. Good players show up too.{% if can("discord") or can("sus") %} <b>Rules</b> sets what counts as an alert and where it's posted.{% endif %}</p>
+    <p><b>Unusual players</b> ranks everyone's headshots, long kills and K/D. Good players show up too.{% if can("discord") or can("sus") %} <b>Rules</b> is yours: <b>Staff alerts</b> picks the Discord channel and which alerts go there, <b>Sus checks</b> the numbers behind each flag. Higher numbers, fewer flags.{% endif %}</p>
   </section>
 {% elif path == "/discord" %}
   <section data-step data-chapter="{{ chapter }}" data-target=".dc-tiles"{{ onward() }}>
@@ -110,9 +149,19 @@
     <p>Every message the bot posts, grouped by who sees it. Each tile says if it's live, a draft or needs fixing. {{ tap|safe }} one to change the words or the channel.</p>
   </section>
 {% elif path == "/settings" %}
-  <section data-step data-chapter="{{ chapter }}" data-target=".adm-tiles">
+  <section data-step data-chapter="{{ chapter }}" data-target=".adm-tiles"{{ onward("Accounts") if can("users") else onward() }}>
     <h3>Admin</h3>
-    <p>Accounts, in-game admins, server cards and the website. Everything you change here goes in the audit log with your name.{% if can("audit") or can("box") %} The <b>Data</b> tab has the audit log and the box's health.{% endif %}</p>
+    <p>{% if can("game_admins") %}<b>In-game admins</b> makes players admin and GM on each server, no AMP needed. {% endif %}{% if can("cards") %}<b>Server cards</b> sets each card's picture, description and join address. {% endif %}{% if can("website") %}<b>Website</b> edits the public site. {% endif %}</p>
+    <p>Everything you change here goes in the audit log with your name.{% if can("audit") or can("box") %} The <b>Data</b> tab has the audit log, the box's health and login attacks.{% endif %}</p>
+  </section>
+{% elif path == "/users" %}
+  <section data-step data-chapter="{{ chapter }}" data-target="form.card[action='/users']">
+    <h3>Adding staff</h3>
+    <p>Type their username and pick a role: <b>moderator</b> watches and kicks, <b>admin</b> also bans, <b>senior admin</b> does everything else. You get a temporary password, shown once: send it to them and they pick their own when they first log in.</p>
+  </section>
+  <section data-step data-chapter="{{ chapter }}" data-target="table.stack">
+    <h3>Everyone's account</h3>
+    <p>Change a role from the list. <b>Edit access</b> switches single things on or off for one person, like an admin who shouldn't ban. <b>Reset password</b> gives them a new temporary one, and you can disable an account when someone leaves.</p>
   </section>
 {% endif %}
 {% if last %}
@@ -124,6 +173,7 @@
       <li>Keep an eye on the bell and on <b>No admin on</b></li>
       <li>A flag is a reason to look, not proof</li>
       {% if not can("ban") %}<li>Someone needs a ban? Kick, note it, ask an admin</li>{% endif %}
+      {% if can("ban") %}<li>Check <b>Automatic bans to check</b> when you come on</li>{% endif %}
       {% if can("power") %}<li>Restarts kick everyone: do them when it's quiet</li>{% endif %}
       {% if can_manage %}<li>The <b>Servers</b> page has its own short tour the first time you open it</li>{% endif %}
     </ul>

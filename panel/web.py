@@ -148,7 +148,7 @@ def _until(value):
 
 
 # The first-login tour starts on the dashboard and walks on through these pages.
-TOUR_PAGES = ("dashboard.html", "live.html", "players.html", "bans.html", "alerts.html", "discord_home.html", "settings.html")
+TOUR_PAGES = ("dashboard.html", "live.html", "server.html", "players.html", "bans.html", "alerts.html", "discord_home.html", "settings.html", "users.html")
 # Raise this when the tour changes enough that everyone should see it once more.
 TOUR_VERSION = 3
 # The same for the Server manager walkthrough; people who saw an older one get it once more.

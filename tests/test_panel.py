@@ -1974,13 +1974,19 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.db.write("UPDATE users SET toured = 2 WHERE username = 'boss'")      # took the old tour
         await self.login("boss", "boss-password")
         home = await (await self.client.get("/")).text()
-        self.assertIn('data-chapters="Home,Live,Players,Watch,', home)
+        self.assertIn('data-chapters="Home,Live,Players,Bans,Watch,', home)
         self.assertIn(',Admin"', home)
         self.assertIn("You run the place", home)
+        bans = await (await self.client.get("/bans?tour=1")).text()
+        self.assertIn("1. Who", bans)
+        self.assertIn("<b>Unban</b> lifts it", bans)
         self.assertNotIn("data-final", await (await self.client.get("/alerts?tour=1")).text())
         settings = await (await self.client.get("/settings?tour=1")).text()
-        self.assertIn("data-final", settings)
+        self.assertIn('data-next="/users?tour=1"', settings)
         self.assertIn("audit log", settings)
+        users = await (await self.client.get("/users?tour=1")).text()
+        self.assertIn("data-final", users)
+        self.assertIn("Edit access", users)
 
     async def test_welcome_and_guide(self):
         await self.login("mod", "mod-password")
