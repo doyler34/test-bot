@@ -3079,3 +3079,17 @@ header.bar { overflow: visible; border-radius: 0; }
   body.app main .rec-facts > div:last-child { grid-column: auto; }
   body.app main .rec-facts dd { font-size: 1.1rem; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 }
+
+/* Hit-zone dummies */
+.body-map { background: linear-gradient(180deg, #121a1d, #0d1315); border-color: #1f2c28; }
+.body-map > svg.dummy { max-width: 150px; margin: 4px auto 12px; overflow: visible; }
+.body-map .dummy .part { stroke: #0d1315; stroke-width: 1.6; stroke-linejoin: round; fill-opacity: 1; transition: fill .2s; }
+.body-map .dummy .part.hx { fill: #1c2528; }
+.body-map .dummy .part.h0 { fill: #2b2a24; }
+.body-map .dummy .part.h1 { fill: #4a3a22; }
+.body-map .dummy .part.h2 { fill: #7a5224; }
+.body-map .dummy .part.h3 { fill: #b56a28; }
+.body-map .dummy .part.h4 { fill: #e8842f; }
+.body-map .dummy .part.h5 { fill: #ff5a3c; }
+.body-map .dummy .tag rect { fill: rgba(8, 12, 14, .82); stroke: rgba(255, 255, 255, .14); stroke-width: .6; }
+.body-map .dummy .tag text { fill: #f2f5f4; font: 700 8px var(--body, system-ui); text-anchor: middle; stroke: none; paint-order: normal; letter-spacing: .02em; }

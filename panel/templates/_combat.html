@@ -2,20 +2,26 @@
 <figure class="body-map">
   <figcaption>{{ title }} <span class="muted">· {{ b.total if b else 0 }} {{ words }}</span></figcaption>
   {% if b %}
-  <svg viewBox="0 0 120 262" role="img" aria-label="{{ title }}: {% for label, n, share in b.groups %}{{ label }} {{ (share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}">
-    {% set h = b.heat %}
-    <circle class="part" cx="60" cy="20" r="15" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.head) }}"/>
-    <path class="part" d="M54 34 h12 v12 h-12 z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.neck) }}"/>
-    <path class="part" d="M33 54 Q36 46 48 45 H72 Q84 46 87 54 L84 86 Q83 89 79 89 H41 Q37 89 36 86 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.chest) }}"/>
-    <path class="part" d="M40 91 H80 L78 114 Q77 116 74 116 H46 Q43 116 42 114 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.abdomen) }}"/>
-    <path class="part" d="M42 118 H78 Q83 122 83 132 L81 138 H39 L37 132 Q37 122 42 118 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.hips) }}"/>
-    <path class="part" d="M30 50 Q22 52 21 62 L14 118 Q13 128 16 136 L22 137 Q25 128 25 120 L33 70 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.rarm) }}"/>
-    <path class="part" d="M90 50 Q98 52 99 62 L106 118 Q107 128 104 136 L98 137 Q95 128 95 120 L87 70 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.larm) }}"/>
-    <path class="part" d="M39 140 H58 L56 200 L54 248 Q54 256 47 256 H42 Q38 256 39 248 L40 200 Q37 170 39 140 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.rleg) }}"/>
-    <path class="part" d="M62 140 H81 Q83 170 80 200 L81 248 Q82 256 78 256 H73 Q66 256 66 248 L64 200 Z" fill-opacity="{{ '%.2f'|format(0.12 + 0.88 * h.lleg) }}"/>
-    {% set s = b.share %}
-    {% for part, x, y in (("head", 60, 24), ("chest", 60, 71), ("abdomen", 60, 106), ("hips", 60, 131), ("rarm", 22, 98), ("larm", 98, 98), ("rleg", 48, 200), ("lleg", 72, 200)) %}
-    {% if s[part] >= 0.005 %}<text x="{{ x }}" y="{{ y }}">{{ (s[part] * 100)|round|int }}%</text>{% endif %}
+  <svg class="dummy" viewBox="0 0 120 262" role="img" aria-label="{{ title }}: {% for label, n, share in b.groups %}{{ label }} {{ (share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}">
+    {% set h = b.heat %}{% set s = b.share %}
+    {% set shapes = {
+      "head": "M60 6 C68 6 73 12 73 21 C73 30 67 37 60 37 C53 37 47 30 47 21 C47 12 52 6 60 6 Z",
+      "neck": "M54 38 H66 V45 C66 46 65 47 64 47 H56 C55 47 54 46 54 45 Z",
+      "chest": "M39 50 C45 48 52 49 60 49 C68 49 75 48 81 50 C85 51 86 55 85 60 L82 85 C82 88 80 89 77 89 H43 C40 89 38 88 38 85 L35 60 C34 55 35 51 39 50 Z",
+      "abdomen": "M42 92 H78 L76 112 C76 114 74 115 72 115 H48 C46 115 44 114 44 112 Z",
+      "hips": "M45 118 H75 C79 118 81 121 81 125 L80 137 H40 L39 125 C39 121 41 118 45 118 Z",
+      "rarm": "M32 52 C26 53 23 57 22 63 L18 96 L15 121 C14 127 15 132 18 136 C20 138 23 137 24 134 L26 122 L30 98 L33 73 C34 64 35 56 32 52 Z",
+      "larm": "M88 52 C94 53 97 57 98 63 L102 96 L105 121 C106 127 105 132 102 136 C100 138 97 137 96 134 L94 122 L90 98 L87 73 C86 64 85 56 88 52 Z",
+      "rleg": "M41 140 H58 L57 170 L55 206 L54 245 C54 251 52 255 47 255 H43 C40 255 39 252 39 248 L40 206 L39 170 Z",
+      "lleg": "M62 140 H79 L81 170 L80 206 L81 248 C81 252 80 255 77 255 H73 C68 255 66 251 66 245 L65 206 L63 170 Z"} %}
+    {% for part, d in shapes.items() %}
+    <path class="part h{{ (h[part] * 5)|round|int if s[part] else 'x' }}" d="{{ d }}"/>
+    {% endfor %}
+    {% set tags = {"head": (s.head + s.neck, 60, 22), "chest": (s.chest, 60, 70), "abdomen": (s.abdomen, 60, 104), "hips": (s.hips, 60, 128),
+                   "rarm": (s.rarm, 16, 100), "larm": (s.larm, 104, 100), "rleg": (s.rleg, 48, 196), "lleg": (s.lleg, 72, 196)} %}
+    {% for part, (share, x, y) in tags.items() if share >= 0.005 %}
+    {% set label = (share * 100)|round|int ~ "%" %}{% set w = label|length * 5.6 + 7 %}
+    <g class="tag"><rect x="{{ '%.1f'|format(x - w / 2) }}" y="{{ y - 7 }}" width="{{ '%.1f'|format(w) }}" height="13" rx="6.5"/><text x="{{ x }}" y="{{ y + 2.6 }}">{{ label }}</text></g>
     {% endfor %}
   </svg>
   <ul class="body-groups">
