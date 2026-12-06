@@ -293,3 +293,23 @@ document.addEventListener("click", (event) => {
     if (!open.contains(event.target)) open.removeAttribute("open");
   }
 });
+
+for (const toggle of document.querySelectorAll("[data-show-password]")) {
+  const input = toggle.parentElement.querySelector("input");
+  toggle.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    toggle.textContent = show ? "Hide" : "Show";
+    toggle.setAttribute("aria-pressed", String(show));
+    toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    input.focus();
+  });
+}
+
+for (const input of document.querySelectorAll("[data-capslock]")) {
+  const warn = input.closest("label").querySelector(".caps-warn");
+  const check = (event) => { if (event.getModifierState) warn.hidden = !event.getModifierState("CapsLock"); };
+  input.addEventListener("keydown", check);
+  input.addEventListener("keyup", check);
+  input.addEventListener("blur", () => { warn.hidden = true; });
+}

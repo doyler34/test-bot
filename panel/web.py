@@ -389,14 +389,14 @@ async def login(request):
     db, throttle = request.app[DB], request.app[THROTTLE]
     if throttle.blocked(username):
         db.log(username or "?", "login blocked", detail=client_ip(request), ok=False)
-        return render(request, "login.html", error="Too many wrong passwords. Try again in 15 minutes.")
+        return render(request, "login.html", error="Too many wrong passwords. Try again in 15 minutes.", username=username)
     row = db.user_by_name(username)
     good = auth.check_password(password, row["password_hash"] if row else auth.DUMMY_HASH)
     if not row or not good or row["disabled"]:
         throttle.failed(username)
         db.log(username or "?", "login failed", detail=client_ip(request), ok=False)
         db.add_attempts([{"at": now(), "ip": client_ip(request), "source": "Panel", "user": (username or "")[:64]}])
-        return render(request, "login.html", error="Wrong username or password.")
+        return render(request, "login.html", error="Wrong username or password.", username=username)
     throttle.cleared(username)
     token = auth.start_session(db, row["id"])
     db.log(row["username"], "login", detail=client_ip(request))
