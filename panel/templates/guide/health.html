@@ -1,7 +1,16 @@
 {% extends "guide/_page.html" %}
 {% from "guide/_macros.html" import shot with context %}
 {% block guide %}
-<p>The <b>Health</b> tab on a server page shows whether the server has been staying up, and whether it needs a restart.</p>
+<p>The <b>Health</b> tab on a server's page shows whether it has been staying up, and whether it needs a restart.</p>
+
+<h2 id="lag">Players say it's lagging</h2>
+<ol class="steps">
+  <li>Open the server's page. Look at <b>Server FPS</b> on the Live feed tab: under 20 is red, and players feel it.</li>
+  <li>Check memory on the Health tab, and the bell for <b>Memory didn't clear</b>.</li>
+  <li>Open the <b>Monitor</b> and look at <b>What stands out</b> for the time they mean.</li>
+  <li>If it's memory, restart when it's quiet (below). If the server's fine but one player lags, it's their connection.</li>
+</ol>
+
 {{ shot("health", "The Health tab.") }}
 
 <h2>Uptime and crashes</h2>
@@ -19,14 +28,14 @@
   <li>After a mission restart (a new game starting without the server restarting), the panel checks again once the new mission has loaded. If memory is still well above a clean start (over 512 MB more), it warns: the old mission's memory wasn't let go.</li>
 </ul>
 
-<h2>When to do a full restart</h2>
+<h2 id="restart">When to do a full restart</h2>
 <ol class="steps">
-  <li>If you see "Memory didn't clear" on the server page or in the bell, press <b>Restart</b> when it's quiet (it disconnects everyone for a minute or two).</li>
+  <li>If you see "Memory didn't clear" on the server page or in the bell, {{ "press <b>Restart</b>"|safe if can("power") else "ask a senior admin to restart it" }} when it's quiet (it disconnects everyone for a minute or two).</li>
   <li>If memory climbs higher after every mission restart, that's a leak: restart the server.</li>
   <li>Either way, a full restart every 6–12 hours keeps things smooth.</li>
 </ol>
 
-<h2>The Monitor</h2>
-<p>The <b>Monitor</b> tab on a server's page takes a reading every 15 seconds and keeps a week: players, server FPS, the game's CPU, the box's CPU and memory, lost packets, and whether the server answered a check from outside. Pick a period at the top. <b>What stands out</b> lists anything that went wrong in that time, with when, so when players say "it was lagging at 9", look there first.</p>
+<h2 id="monitor">The Monitor</h2>
+<p><b>Monitor</b> on a server's page takes a reading every 15 seconds and keeps a week: players, server FPS, the game's CPU, the box's CPU and memory, lost packets, and whether the server answered a check from outside. Pick a period at the top. <b>What stands out</b> lists anything that went wrong in that time, with when, so when players say "it was lagging at 9", look there first.</p>
 {{ shot("monitor", "The Monitor.") }}
 {% endblock %}

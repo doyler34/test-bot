@@ -1,32 +1,48 @@
 {% extends "base.html" %}
 {% block title %}Guide · OYB Control{% endblock %}
 {% block body %}
-<div class="guide">
-<div class="home-head">
-  <div>
-    <p class="home-hello">The OYB Control guide</p>
-    <h1 class="home-title">Support and guide</h1>
+<div class="guide gx">
+<header class="gx-hero">
+  <h1>Guide</h1>
+  <p>Welcome to OYB Control. How to watch games, deal with players, catch cheaters and keep the servers healthy. You only see the pages for what you can do.</p>
+  <label class="gx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input type="search" placeholder="What do you need to do?" aria-label="Search the guide" data-guide-search autocomplete="off"></label>
+  <p class="gx-links"><a class="button small" href="/?tour=1">Take the intro again</a> <a class="button small ghost" href="/guide/getting-started">Start from the beginning</a></p>
+</header>
+
+{% set answers = [
+  ("Someone's cheating", "Check the flags, spectate, note it, then act.", "/guide/cheaters#what-to-do", "cheaters"),
+  ("Someone's teamkilling", "Warn them, kick them, or ban a repeat offender.", "/guide/players#warnings", "players"),
+  ("Kick someone", "Off the server now. They can come straight back.", "/guide/kicking", "kicking"),
+  ("Ban someone" if can("ban") else "Get someone banned", "Every server at once, alts included." if can("ban") else "Kick, note it, ask an admin.", "/guide/banning", "banning"),
+  ("Leave a note", "So the next admin knows what happened.", "/guide/players#notes", "players"),
+  ("Find someone's alts", "Every account on the same IP.", "/guide/players#alts", "players") if can("ips") else ("Look someone up", "Names, playtime, kills and notes.", "/guide/players", "players"),
+  ("The server's lagging", "What to check, and when to restart.", "/guide/health#restart", "health"),
+  ("What happened last night?", "Any past game, start to finish.", "/guide/history", "history"),
+] %}
+<section class="gx-answers" data-guide-group>
+  <h2>Quick answers</h2>
+  <div class="gx-answer-grid">
+    {% for title, text, href, slug in answers if slug in slugs %}
+    <a class="gx-answer" href="{{ href }}" data-guide-item><b>{{ title }}</b><span>{{ text }}</span></a>
+    {% endfor %}
   </div>
-  <dl class="home-totals">
-    <div><dt>Pages</dt><dd>{{ pages|length }}</dd></div>
-    <a href="/?tour=1"><dt>Quick tour</dt><dd class="pl-go">→</dd></a>
-  </dl>
-</div>
-<section class="card intro">
-  <h2>Welcome to OYB Control</h2>
-  <p>This is where we run the OYB servers: watching games as they happen, dealing with players, catching cheaters and keeping the servers healthy. Here you'll find everything you need to GM with it.</p>
-  <p>We built OYB Control ourselves so we have the freedom to add whatever we want, instead of being stuck with what someone else's tool gives us. Everything in it is here because we needed it. If you find yourself wishing it did something, tell a senior admin: it can be added.</p>
-  <p class="muted">New here? <a href="/?tour=1">Take the quick tour</a> of the dashboard, then start with <a href="/guide/getting-started">Getting started</a> and read the rest in order or jump to what you need. The pictures come from a demo with made-up players, so the names won't match our servers.</p>
 </section>
 
-<div class="guide-cards">
-  {% for p in pages %}
-  <a class="card guide-card" href="/guide/{{ p.slug }}">
-    <span class="num">{{ "%02d"|format(loop.index) }}</span>
-    <h2>{{ p.title }}</h2>
-    <p>{{ p.summary }}</p>
-  </a>
-  {% endfor %}
-</div>
+{% for name, items in sections %}
+<section class="gx-section" data-guide-group>
+  <h2>{{ name }}</h2>
+  <div class="guide-cards">
+    {% for p in items %}
+    <a class="card guide-card" href="/guide/{{ p.slug }}" data-guide-item>
+      <h3>{{ p.title }}</h3>
+      <p>{{ p.summary }}</p>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+<p class="muted gx-none" data-guide-none hidden>Nothing matches that. Try another word, or ask a senior admin.</p>
+<p class="muted gx-foot">The pictures come from a demo with made-up players, so the names won't match our servers. Wish the panel did something it doesn't? Tell a senior admin: we built it ourselves, so it can be added.</p>
 </div>
 {% endblock %}

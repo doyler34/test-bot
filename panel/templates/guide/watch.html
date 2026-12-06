@@ -1,0 +1,39 @@
+{% extends "guide/_page.html" %}
+{% from "guide/_macros.html" import shot with context %}
+{% block guide %}
+<p><b>Watch</b> is the inbox for everything that needs a look: cheat flags, teamkills, mines, exploits, ban evasion and stand-out numbers. Instead of a long list of alerts, it joins them up per player, so you see one person's whole story on one card.</p>
+{{ shot("watch", "Watch: one card per player, worst first.") }}
+
+<h2 id="period">How far back, and what kind</h2>
+<ul>
+  <li>The buttons top right pick the period: <b>24 hours</b>, <b>7 days</b> or <b>30 days</b>.</li>
+  <li>The row under the title picks a kind: <b>Teamkills</b>, <b>Mines</b>, <b>Loadouts</b>, <b>Exploits</b>, <b>Ban evasion</b>, <b>Kicks and bans</b>, <b>Incidents</b> or <b>Stand-out numbers</b>. The number on each is how many players it has. <b>All</b> shows the lot.</li>
+</ul>
+
+<h2 id="cards">A player's card</h2>
+{{ shot("watch-case", "One player's card.") }}
+<ul>
+  <li><b>Their name</b> opens their record. Badges show if they're <b>On</b> a server now, already <b>Banned</b>, <b>Warned</b>, or <b>Staff</b>.</li>
+  <li><b>What they were flagged for</b>, and how many times.</li>
+  <li><b>Their numbers</b> over the last 30 days: headshots, long kills, kills per hour and K/D. A number in red is in the top 5% of everyone. <b>Incidents</b> in red means they were online at more cheat incidents than their play time explains.</li>
+  <li><b>The flags</b> themselves, newest first, with the server and when. <b>not in Discord</b> means it was only logged here, not posted.</li>
+  <li><b>Open record</b>, <b>Watch live</b> (when they're on){% if can("ban") %} and <b>Ban</b>{% endif %} right from the card.</li>
+</ul>
+<p>Cards for players who are already banned, or staff, are faded so the ones still to deal with stand out.</p>
+<p>On a phone, <b>Other alerts</b> next to <b>Players</b> has server events and alerts that name nobody the panel knows. On a computer they're down the side.</p>
+
+<h2 id="tabs">Unusual players{{ " and Rules" if can("discord") or can("sus") }}</h2>
+<ul>
+  <li><b>Unusual players</b> ranks everyone's numbers over every saved game, for the careful cheater who never trips a flag. See <a href="/guide/cheaters#unusual">Spotting cheaters</a>.</li>
+  {% if can("discord") or can("sus") %}<li><b>Rules</b> sets what counts as an alert and where it's posted: <b>Staff alerts</b> picks the Discord channel and which alerts go there, <b>Sus checks</b> the numbers behind each flag.</li>{% endif %}
+</ul>
+
+<h2 id="routine">A good routine</h2>
+<ol class="steps">
+  <li>When you come on, open Watch on <b>24 hours</b>.</li>
+  <li>Go down the cards that aren't faded. Open the record of anyone with several flags or red numbers.</li>
+  <li>If they're on, <b>Watch live</b> and spectate them in game.</li>
+  <li>Whatever you decide, leave a note on their record so the next admin knows.</li>
+</ol>
+<p class="tip danger"><b>A flag is a reason to look, not proof.</b> The same name on Watch day after day is.</p>
+{% endblock %}

@@ -313,3 +313,23 @@ for (const input of document.querySelectorAll("[data-capslock]")) {
   input.addEventListener("keyup", check);
   input.addEventListener("blur", () => { warn.hidden = true; });
 }
+
+document.querySelectorAll("[data-guide-search]").forEach((input) => {
+  const none = document.querySelector("[data-guide-none]");
+  input.addEventListener("input", () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    document.querySelectorAll("[data-guide-group]").forEach((group) => {
+      let left = 0;
+      group.querySelectorAll("[data-guide-item]").forEach((item) => {
+        const text = item.textContent.toLowerCase();
+        const match = words.every((w) => text.includes(w));
+        item.hidden = !match;
+        if (match) left++;
+      });
+      group.hidden = !left;
+      shown += left;
+    });
+    if (none) none.hidden = shown > 0;
+  });
+});

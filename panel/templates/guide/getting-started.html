@@ -3,57 +3,64 @@
 {% block guide %}
 <p>OYB Control runs in your web browser, on a phone or a computer. There's nothing to install. This guide shows the <span class="only-desk">computer</span><span class="only-phone">phone</span> version because that's what you're reading it on; open it on the other and it changes to match.</p>
 
-<h2>Logging in</h2>
+<h2 id="login">Logging in</h2>
 <ol class="steps">
-  <li>Open the panel's address. A senior admin will send it to you along with your username and a temporary password.</li>
-  <li>Type your username and password and press <b>Log in</b>.</li>
+  <li>Open the panel's address. A senior admin sends it to you with your username and a temporary password.</li>
+  <li>Type your username and password and press <b>Log in</b>. <b>Show</b> lets you check what you typed.</li>
   <li>The first time, it asks you to pick your own password. Make it at least 10 characters and don't reuse one from anywhere else.</li>
 </ol>
 {{ shot("login", "The login page.") }}
-<p class="tip">Five wrong passwords in a row locks that account for 15 minutes. If you've forgotten yours, ask a senior admin to reset it rather than guessing.</p>
+<p class="tip">Five wrong passwords in a row locks that account for 15 minutes. Forgotten yours? Ask a senior admin to reset it rather than guessing.</p>
 <p class="only-phone tip">Add it to your home screen (Share → Add to Home Screen on iPhone, ⋮ → Add to Home screen on Android) and it opens like an app.</p>
 
-<h2>Finding your way round</h2>
-<p>The first time you log in, a quick tour shows you round the dashboard. <a href="/?tour=1">Take it again</a> any time.</p>
+<h2 id="intro">The intro</h2>
+<p>The first time you log in, a short intro walks you through the panel page by page: Home, Live, Players, Watch, and anything else your role can use. Press <b>Skip</b> to leave it, and <a href="/?tour=1">take it again</a> any time.</p>
+
+<h2 id="menu">The menu</h2>
 <div class="only-desk">
-<p>The menu down the left side has everything:</p>
-<ul>
-  <li><b>Dashboard</b>: every server at a glance. See <a href="/guide/dashboard">The dashboard</a>.</li>
-  <li><b>Servers</b>: each server by name, with a green dot when it's up. Click one to open it on the dashboard.</li>
-  <li><b>Players</b> and <b>Bans</b>.</li>
-  <li><b>Data</b>, <b>Discord</b> and <b>Settings</b>, if you have access to any of them.</li>
-  <li><b>Support</b>: this guide.</li>
-</ul>
-{{ shot("sidebar", "The menu on the left.") }}
+<p>The menu runs along the top of every page:</p>
+{{ shot("menu", "The menu, the search box, the bell and your name.") }}
 </div>
 <div class="only-phone">
-<p>The bar along the bottom of the screen has <b>Dashboard</b>, <b>Players</b> and <b>Bans</b>. Tap <b>More</b> for everything else: Data, Discord and Settings if you have access to them, this guide, your account and Log out.</p>
+<p>The menu is the bar along the bottom of the screen. <b>More</b> holds the rest: anything else you can use, your account, this guide and Log out.</p>
 {{ shot("dock", "The bar at the bottom, with More open.") }}
 </div>
+<div class="scroll"><table>
+  <thead><tr><th>Menu</th><th>What's there</th></tr></thead>
+  <tbody>
+    <tr><td>Home</td><td>A card for every server: online or not, players, map and FPS. See <a href="/guide/dashboard">Home</a>.</td></tr>
+    <tr><td>Live</td><td>One server's kill map full size, with who's on and the live feed beside it. See <a href="/guide/live-feed">Live: map and feed</a>.</td></tr>
+    <tr><td>Players</td><td>Everyone who's ever played, and the bans. See <a href="/guide/players">Looking players up</a>.</td></tr>
+    <tr><td>Watch</td><td>Cheat, teamkill and mine alerts, joined up per player. See <a href="/guide/watch">Watch</a>.</td></tr>
+    {% if can_manage %}<tr><td>Servers</td><td>The Server manager: power, console, settings, mods and files. See <a href="/guide/server-manager">The Server manager</a>.</td></tr>{% endif %}
+    {% if can("discord") %}<tr><td>Discord</td><td>Every message the bot posts. See <a href="/guide/discord-messages">Discord messages</a>.</td></tr>{% endif %}
+    {% if can("game_admins") or can("users") or can("cards") or can("website") or can("audit") or can("box") or can("ips") %}<tr><td>Admin</td><td>Settings, accounts, in-game admins, the website, and the Data pages.</td></tr>{% endif %}
+  </tbody>
+</table></div>
 <p>You only ever see what you're allowed to use. If you need something that isn't there, ask a senior admin: they can switch single things on for you.</p>
 
-<h2>The top bar</h2>
+<h2 id="top-bar">Search, the bell and your account</h2>
 <ul>
-  <li><b>Search</b>: type a player's name, an old name or an ID and press Enter to find them. Type a server's name to jump to that server.</li>
-  <li><b>The bell</b>: a red number means something needs someone now: a server offline or not reachable from outside, lots of players and no admin on, memory that didn't clear, Sus flags in the last hour{% if can("ips") %}, or a login attack{% endif %}. <span class="only-desk">Click</span><span class="only-phone">Tap</span> it to see the list, and a line to go straight there.</li>
-  <li><b>Your name</b>: your account (change your password here), the guide, and <b>Log out</b>.</li>
+  <li><b>Search</b>: a player's name, an old name or an ID{{ ", or an IP" if can("ips") }}. Press Enter and you're on the Players page with them found.</li>
+  <li><b>The bell</b>: a red number means something needs a person now: a server offline or not reachable from outside, lots of players and no admin on, memory that didn't clear, Sus flags in the last hour{% if can("ips") %}, or a login attack{% endif %}. {{ '<span class="only-desk">Click</span><span class="only-phone">Tap</span>'|safe }} it for the list, and a line to go straight there.</li>
+  <li><b>Your name</b>: <span class="only-desk">top right.</span><span class="only-phone">under <b>More</b>.</span> Your account (change your password here), this guide, and <b>Log out</b>.</li>
 </ul>
-{{ shot("topbar", "Search, the bell with two things to look at, and your name.") }}
+{{ shot("topbar", "The bell open, with two things to look at.") }}
 
-<h2>Your role</h2>
-<p>Everyone has their own login, and every action is written to the audit log with your name on it. What you can do starts from your role:</p>
+<h2 id="roles">Your role</h2>
+<p>Everyone has their own login, and every action goes in the audit log with your name on it. What you can do starts from your role:</p>
 <div class="scroll"><table>
   <thead><tr><th>Role</th><th>Can</th></tr></thead>
   <tbody>
-    <tr><td>Moderator</td><td>See the servers and players (live feed, kill map and kill logs included), kick, and leave notes on players (they can edit and delete their own. Senior admins and managers can edit anyone's, only managers can delete anyone's, and every change goes in the audit log).</td></tr>
-    <tr><td>Admin</td><td>Everything a moderator can, plus ban.</td></tr>
-    <tr><td>Senior admin</td><td>Unbanning, IPs and alt accounts, starting and stopping servers, the Box dashboard, Discord, the website, settings and admin accounts.</td></tr>
-    <tr><td>Manager</td><td>Everything a senior admin can, plus the Server manager and the audit log.</td></tr>
+    <tr{% if user.role == "moderator" %} class="you"{% endif %}><td>Moderator</td><td>See the servers and players (live feed, kill map and kill logs included), kick, warn, and leave notes on players. They can edit and delete their own notes.</td></tr>
+    <tr{% if user.role == "admin" %} class="you"{% endif %}><td>Admin</td><td>Everything a moderator can, plus ban.</td></tr>
+    <tr{% if user.role == "owner" %} class="you"{% endif %}><td>Senior admin</td><td>Unbanning, IPs and alt accounts, starting and stopping servers, the Box dashboard, Discord, the website, settings and admin accounts. Can edit anyone's notes.</td></tr>
+    <tr{% if user.role == "manager" %} class="you"{% endif %}><td>Manager</td><td>Everything a senior admin can, plus the Server manager, the audit log, and deleting anyone's notes.</td></tr>
   </tbody>
 </table></div>
 <p>A senior admin can also switch single things on or off for one person, like letting a moderator see the Box dashboard, or an admin who doesn't ban. You're {{ "an" if user.role == "admin" else "a" }} <b>{{ user.role|rolename }}</b>. This guide only shows you the pages for what you can do.</p>
 
-<h2>Your password</h2>
+<h2 id="password">Your password</h2>
 <ol class="steps">
   <li><span class="only-desk">Click your name in the top right, then <b>Account</b>.</span><span class="only-phone">Tap <b>More</b>, then <b>Account</b>.</span></li>
   <li>Type your current password, then the new one twice, and save.</li>

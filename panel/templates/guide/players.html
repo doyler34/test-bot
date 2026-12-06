@@ -1,48 +1,60 @@
 {% extends "guide/_page.html" %}
 {% from "guide/_macros.html" import shot with context %}
 {% block guide %}
-<p>Everyone who has ever joined one of our servers is on the <b>Players</b> page, whether they're on now or not.</p>
+<p>Everyone who has ever joined one of our servers is on <b>Players</b>, whether they're on now or not.</p>
 
-<h2>Finding a player</h2>
+<h2 id="find">Finding a player</h2>
 <ol class="steps">
-  <li><span class="only-desk">Click <b>Players</b> in the menu on the left, or type in the search box at the top.</span><span class="only-phone">Tap <b>Players</b> in the bar at the bottom, or type in the search box at the top.</span></li>
-  <li>Type part of their name. Old names work too, and so does their identity ID{% if can("ips") %} or an IP address{% endif %}.</li>
-  <li><span class="only-desk">Click</span><span class="only-phone">Tap</span> their name to open their page.</li>
+  <li>Type in the search box at the top of any page, or open <b>Players</b> in the menu.</li>
+  <li>Part of their name works. Old names work too, and so does their identity ID{% if can("ips") %} or an IP address{% endif %}.</li>
+  <li>{{ '<span class="only-desk">Click</span><span class="only-phone">Tap</span>'|safe }} their name to open their record.</li>
 </ol>
 {{ shot("players-search", "Searching for \"rook\" finds both of his accounts.") }}
-<p>Any name in a server's player list, the live feed or History opens their page too.</p>
+<p>Any name on Live, in the feed, on Watch or in a past game opens their record too.</p>
 
-<h2>A player's page</h2>
-{{ shot("player", "A player's page.") }}
-<p>It's split into tabs:</p>
+<h2 id="record">A player's record</h2>
+{{ shot("player", "A player's record.") }}
+<p>The top shows their name, any <b>Banned</b>, <b>Warning waiting</b> or <b>Admin</b> badge, and the quick numbers: time played, K/D, teamkills, past bans, incidents{{ ", alts" if can("ips") }} and when and where they were last seen.{% if can("ban") %} <b>Ban</b> opens the ban form with them filled in.{% endif %}{% if can("ips") %} <b>Investigate</b> checks their kills, and every account that has shared an IP with them, for things a person can't do.{% endif %}</p>
+<p>Underneath, the tabs:</p>
 <ul>
-  <li><b>Combat</b>, at the top: kills, deaths, K/D, headshots, their longest kill and headshot rate from every saved game, with how their K/D and headshot rate compare with everyone else's. Two body diagrams show where their killing bullets landed on people, and where they get hit. A headshot rate far above average on plenty of kills is worth a look.</li>
-  <li><b>Overview</b>: their in-game record (time played, kills, deaths, K/D and teamkills) and the Discord account they linked, when they were first and last seen, the names they've used, a <b>Ban</b> button{% if not can("ban") %} (admins){% endif %}, and admin notes.</li>
-  <li><b>Kill log</b>: pick a period (their last game, 24 hours, 7 or 30 days, or a single day) and press <b>Teamkills they did</b>, <b>Who teamkilled them</b> or <b>All their kills and deaths</b>. Every line has the date and log time, the server, what killed them and from how far, and a link to that game. A teamkill marked <b>Revenge?</b> happened within 10 minutes of the victim teamkilling them first. <b>Copy as text</b> gives you the lot as plain lines to paste anywhere.</li>
-  {% if can("ips") %}<li><b>Connections</b>: their IPs and other accounts. See below.</li>{% endif %}
-  <li><b>Bans &amp; incidents</b>, when they have any: their ban history, and every suspicious incident they were online for.</li>
+  <li><b>Combat</b>: kills, deaths, headshots, longest kill and headshot rate from every saved game, compared with everyone else. Two body diagrams show where their bullets land on people and where they get hit. A headshot rate far above average on plenty of kills is worth a look.</li>
+  <li><b>Record</b>: everything that's happened to them, newest first: notes, warnings, bans, incidents they were online for, and the names they've played as.</li>
+  <li><b>Kill log</b>: pick a period (their last game, 24 hours, 7 or 30 days, or a day) and press <b>Teamkills they did</b>, <b>Who teamkilled them</b> or <b>All their kills and deaths</b>. A teamkill marked <b>Revenge?</b> came within 10 minutes of the victim teamkilling them first. <b>Copy as text</b> gives you the lot to paste anywhere.</li>
+  {% if can("ips") %}<li><b>Connections</b>: their IPs and other accounts. See <a href="#alts">below</a>.</li>{% endif %}
 </ul>
 
-<h2>Notes</h2>
+<h2 id="notes">Notes</h2>
 <p>Whenever you deal with someone, leave a note: what happened, and what you did. Every admin on every server sees it, so the next person doesn't start from scratch.</p>
 <ol class="steps">
-  <li>On their page, type in the <b>Admin notes</b> box.</li>
-  <li>Press <b>Add note</b>. It's saved with your name and the time.</li>
+  <li>Open their <b>Record</b> tab.</li>
+  <li>Type in <b>Add a note</b> and press <b>Add note</b>. It's saved with your name and the time.</li>
 </ol>
-{{ shot("player-notes", "A note left after a warning.") }}
+{{ shot("player-notes", "The Record tab, with a note left after a warning.") }}
+<p>You can edit and delete your own notes. Senior admins can edit anyone's, and managers delete anyone's. Every change goes in the audit log.</p>
+
+{% if can("warn") %}
+<h2 id="warnings">Warnings</h2>
+<p>For a teamkiller who needs a last chance, use <b>Give a warning</b> on their Record tab. Add why if you like, and press <b>Warn</b>.</p>
+<ul>
+  <li>Their next teamkill within 100 m, other than an explosion or a crash, bans them for 10 hours straight away, on every server.</li>
+  <li>That ban lands in <b>Automatic bans to check</b> on the Bans page for an admin to look at.</li>
+  <li>While it's waiting the record shows <b>Warning waiting</b>. You can withdraw it from the Record tab.</li>
+</ul>
+{% else %}
+<h2 id="warnings">Teamkillers</h2>
+<p>Note what happened on their Record tab, kick them if they carry on, and ask an admin.</p>
+{% endif %}
 
 {% if can("users") %}
-<h2>Marking someone as an admin</h2>
-<p>Server pages show which admins are in game. Anyone listed as an admin in the server's own config counts already. For anyone else, like an admin listed there by Steam ID, open their player page and press <b>Mark as admin</b>. <b>Not an admin</b> takes it off.</p>
-<p class="tip">The server's admin list is also what gives people Game Master. Someone there only for GM still shows as an admin.</p>
+<h2 id="admins">Marking someone as an admin</h2>
+<p>Server pages show which admins are in game. Anyone listed as an admin in the server's own config counts already. For anyone else, open their record and press <b>Mark as admin</b>. <b>Not an admin</b> takes it off.</p>
 {% endif %}
 
 {% if can("ips") %}
-<h2>Alt accounts and ban evaders</h2>
+<h2 id="alts">Alt accounts and ban evaders</h2>
 <p>Players on PC, PlayStation and Xbox get a different ID on each, and anyone can make a second account. What ties them together is the IP address they connect from.</p>
-<p>The <b>Connections</b> tab on a player's page lists every IP they've played from, their BattlEye GUID, and every other account seen on the same IP, with a <b>Banned</b> tag on any that are banned.</p>
+<p>The <b>Connections</b> tab lists every IP they've played from, their BattlEye GUID, and every other account seen on the same IP, with a <b>Banned</b> tag on any that are banned.</p>
 {{ shot("player-connections", "Pte Rook and his PlayStation account, Rook_PS5, on the same IP.") }}
-<p>In a server's player list, a pill next to a name shows how many other accounts they have. It's red if one of them is banned: that's very likely someone dodging a ban.</p>
 <p class="tip">People in the same house share an IP too. Two accounts on one IP isn't proof they're the same person. Check the names, times and notes first.</p>
 {% endif %}
 {% endblock %}

@@ -1,10 +1,10 @@
 {% extends "guide/_page.html" %}
 {% from "guide/_macros.html" import shot with context %}
 {% block guide %}
-<p>OYB Control reads the server logs as they're written and watches for the patterns we found when we caught a cheater spawning explosions on our servers. When something trips a check it shows up as a red <b>Sus</b> row in the live feed, and gets posted to the staff Discord channel.</p>
+<p>OYB Control reads the server logs as they're written and watches for the patterns we found when we caught a cheater spawning explosions on our servers. When something trips a check it shows up as a red <b>Sus</b> row in the live feed, on that player's card in <a href="/guide/watch">Watch</a>, and in the staff Discord channel.</p>
 {{ shot("feed-sus", "Two Sus flags: a teamkill spree, and explosions credited to AI with the player who'd just joined.") }}
 
-<h2>What each flag means</h2>
+<h2 id="flags">What each flag means</h2>
 <div class="scroll"><table>
   <thead><tr><th>Flag</th><th>What it spotted</th><th>Why it matters</th></tr></thead>
   <tbody>
@@ -20,24 +20,24 @@
   </tbody>
 </table></div>
 
-<p class="tip">The numbers in this table are the defaults. Senior admins can change any of them on <b>Settings → Sus settings</b>: higher numbers mean fewer flags. It applies straight away to every server, and <b>Reset to defaults</b> puts them all back.</p>
+<p class="tip">The numbers in this table are the defaults. Senior admins can change any of them on <b>Watch → Rules → Sus checks</b>: higher numbers mean fewer flags. It applies straight away to every server, and <b>Reset to defaults</b> puts them all back.</p>
 
-<h2>Reading an explosion flag</h2>
+<h2 id="explosions">Reading an explosion flag</h2>
 <p>Explosion and script-error flags wait 2 minutes, then tell you who to look at:</p>
 <ul>
   <li><b>Joined just before</b>: players who connected in the 10 minutes before it started. Players who only reconnected, the victims, and anyone who'd already left are left out.</li>
   <li><b>Killing nearby</b>: players whose own kills landed close to where the explosions hit, around the same time.</li>
   <li><b>At more incidents than their playtime explains</b>: the panel saves everyone who was online at each incident. Someone at 3 or more in 30 days, on any of our servers, is named only if that's at least twice what an average player with their hours would be at, e.g. "Dreadful (4 times, 3.1x normal)". Regulars who are just always on, and staff, are left out.</li>
 </ul>
-<p>Every incident a player was online for is also listed on their <a href="/guide/players">player page</a>.</p>
+<p>Every incident a player was online for is also listed on their <a href="/guide/players#record">Record tab</a>.</p>
 
-<h2>Unusual players</h2>
-<p>A careful cheater can stay under every flag above. <a href="/players/unusual">Players → Unusual players</a> adds up each player's numbers over every saved game (headshots, kills over 300 m, kills per hour and K/D) and compares them with everyone else. A number in red is in the top 5%. Someone red in several columns, or with incidents too, is worth spectating. It opens on <b>Only players who stand out</b>; switch that to see everyone. Good players show up here as well, so it's where to look, not who to ban.</p>
+<h2 id="unusual">Unusual players</h2>
+<p>A careful cheater can stay under every flag above. <a href="/players/unusual">Watch → Unusual players</a> adds up each player's numbers over every saved game (headshots, kills over 300 m, kills per hour and K/D) and compares them with everyone else. A number in red is in the top 5%. Someone red in several columns, or with incidents too, is worth spectating. It opens on <b>Only players who stand out</b>; switch that to see everyone. Good players show up here as well, so it's where to look, not who to ban.</p>
 {{ shot("unusual", "Dreadful is red in every column and was online at 2 incidents.") }}
 
-<h2>What to do with a flag</h2>
+<h2 id="what-to-do">What to do with a flag</h2>
 <ol class="steps">
-  <li>Open the names it mentions (search them on the Players page). Check their notes, ban history{% if can("ips") %} and other accounts on the same IP{% endif %}.</li>
+  <li>Open the names it mentions: their card in Watch, or search them. Check their notes, ban history{% if can("ips") %} and other accounts on the same IP{% endif %}.</li>
   <li>Get in game and spectate them if you can.</li>
   <li>Leave a note on their player page saying what you saw, so the next admin knows.</li>
   <li>If you're sure, {% if can("ban") %}<a href="/guide/banning">ban them</a>{% else %}kick them and ask an admin to ban{% endif %}. If you're not, keep an eye out: the same name at the next incident makes it much clearer.</li>

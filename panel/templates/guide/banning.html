@@ -6,9 +6,9 @@
 {% endif %}
 <p>A ban works on every server at once. If the player is on, they're kicked straight away. A server that's offline picks the ban up as soon as it's back.</p>
 
-<h2>Banning a player</h2>
+<h2 id="ban">Banning a player</h2>
 <ol class="steps">
-  <li><span class="only-desk">Click <b>Bans</b> in the menu on the left.</span><span class="only-phone">Tap <b>Bans</b> in the bar at the bottom.</span></li>
+  <li>Open <b>Players</b> in the menu, then the <b>Bans</b> tab, and open <b>New ban</b>.</li>
   <li>In <b>Player</b>, start typing their in-game name. A list drops down as you type: players who are on right now come first, and it shows their other names and when they were last seen.</li>
   <li><span class="only-desk">Click</span><span class="only-phone">Tap</span> the right player. Their ID fills in under the box, so you know you've got the right one. You can paste an identity ID instead of typing a name.</li>
   <li>Pick a <b>Length</b>: anything from 5 minutes to 30 days, or permanent. For anything else pick <b>Custom…</b> and type a number of minutes, hours or days.</li>
@@ -17,9 +17,9 @@
 </ol>
 {{ shot("ban-typing", "Typing \"ro\" lists both of Rook's accounts and which server each is on.") }}
 {{ shot("ban-form", "Ready to ban. Every ban is an IP ban; the box that turns it off only shows for senior admins.") }}
-<p class="tip">You can also press <b>Ban</b> on a player's row in the server's player list, or on their player page. That fills the form in for you.</p>
+<p class="tip">Quicker: press <b>Ban</b> on their record, on their card in Watch, or on their row in a server's player list. That opens the form with them filled in.</p>
 
-<h2>IP bans</h2>
+<h2 id="ip">IP bans</h2>
 <p>Every ban is an IP ban, so there is nothing to tick. As well as the account you picked, it:</p>
 <ul>
   <li>bans every other account seen on the same IPs: their PC, PlayStation and Xbox accounts, and any alts, with the same length;</li>
@@ -29,7 +29,10 @@
 {{ shot("feed", "The top row of the live feed: Dreadful IP banned automatically when he joined.") }}
 <p class="tip danger">People in the same house share an IP, so a ban hits them too. Only a senior admin can ban the account alone, with <b>Account only</b>. Think before you ban someone who plays from a shared connection.</p>
 
-<h2>The ban list</h2>
+<h2 id="automatic">Automatic bans to check</h2>
+<p>Bans the panel made by itself (a warned player teamkilling again, mine spam, stacked loadouts, an account joining from a banned IP) sit at the top of the Bans page until someone looks at them. Check each one: <b>Keep</b> takes it off the list, <b>Lift</b> unbans them on every server.</p>
+
+<h2 id="list">The ban list</h2>
 <p>Under the form is every active ban: who (their in-game name and ID), why, how long is left, who did it, and whether each server has it yet (green) or is still waiting (red). <b>IP</b> marks IP bans. <b>Show expired and removed</b> shows old ones.</p>
 <ul>
   <li><b>Search name, ID, reason or admin</b> finds a ban fast. Press <b>Clear</b> to see them all again.</li>
@@ -52,7 +55,7 @@
 <h2>Changing a ban</h2>
 <p>Press <b>Edit</b> next to a ban. Whoever made it can reword the reason.{% if can("edit_bans") %} You can change any ban: its reason, and its length from now (Keep as is, a quick pick, Permanent, or a custom length). The new length goes to every server straight away and to BattleMetrics, without the player being unbanned in between.{% else %} Senior admins can also change the length.{% endif %}</p>
 
-<h2>Unbanning</h2>
+<h2 id="unban">Unbanning</h2>
 <p class="tip">Only senior admins can unban.</p>
 <ol class="steps">
   <li>On the <b>Bans</b> page, press <b>Unban</b> next to the ban, and confirm.</li>

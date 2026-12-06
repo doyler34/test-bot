@@ -1,38 +1,20 @@
 {% extends "guide/_page.html" %}
 {% from "guide/_macros.html" import shot with context %}
 {% block guide %}
-<p>The dashboard is the first thing you see after logging in: a card for every server. <span class="only-desk">Click</span><span class="only-phone">Tap</span> a card to open that server on its own page.</p>
-{{ shot("dashboard", "The dashboard: a card for every server.") }}
+<p><b>Home</b> is the first thing you see after logging in: every server on one screen, so you can tell at a glance where you're needed.</p>
+{{ shot("dashboard", "Home: the totals along the top and a card for every server.") }}
 
-<h2>The server cards</h2>
+<h2 id="totals">The totals</h2>
+<p>Along the top: how many are <b>Playing</b> across every server, how many <b>Servers up</b>, the <b>Sus today</b> count (flags in the last 24 hours, red when there are any) and active <b>Bans</b>. {{ '<span class="only-desk">Click</span><span class="only-phone">Tap</span>'|safe }} Sus today to go to <a href="/guide/watch">Watch</a>, or Bans for the ban list.</p>
+
+<h2 id="cards">The server cards</h2>
 {{ shot("cards", "A server's card.") }}
 <ul>
-  <li><b>Online</b> or <b>Offline</b>, and a red <b>No admin on</b> when no admin is in game on it.</li>
-  <li>Its name, number of slots and a short description, over its picture. Senior admins set those on <a href="/guide/settings">Settings → Server cards</a>.</li>
-  <li>Three numbers: players on (out of its slots), the map, and the server's FPS.</li>
+  <li><b>Online</b> or <b>Offline</b>, and a red <b>No admin on</b> when no admin is in game on it. That's the one to watch for.</li>
+  <li>Its name, slots and a short description, over its picture. Senior admins set those on <a href="/guide/settings">Admin → Server cards</a>.</li>
+  <li>Players on (out of its slots), the map, and the server's FPS.</li>
   <li>The <b>★</b> makes it a favourite: favourites go first. It's saved on this <span class="only-desk">computer</span><span class="only-phone">phone</span>, so everyone can have their own.</li>
 </ul>
-<p>The cards refresh on their own. The Start, Restart and Stop buttons are on the server's own page: see <a href="/guide/servers">A server's own page</a>.</p>
-
-<h2>A server's Overview</h2>
-<p>The Overview tab on a server's own page shows:</p>
-
-<h3>Server information</h3>
-<p>Status, how long it's been up, which admins are on (red <b>None</b> when nobody is), the game, map, players, game version, CPU, memory and disk.</p>
-
-<h3>Live map</h3>
-<p>Kills on the map: orange a kill, red a teamkill, purple a kill by AI or nobody, with a line back to where the shot came from. Pick how far back next to the title, from 30 minutes to 30 days, and <span class="only-desk">click</span><span class="only-phone">tap</span> a dot for who, how, when and its grid reference. <b>Layers</b> switches server and adds density, the grid and an area count. More in <a href="/guide/live-feed">The live feed and kill map</a>.</p>
-{{ shot("map", "The live map, with a teamkill picked out.") }}
-
-<h3>Player list and live feed</h3>
-<p>The box on the right switches between two views. Your pick is remembered.</p>
-<ul>
-  <li><b>Player List</b>: everyone on now and how long they've been on. Type in the search box to find someone; <span class="only-desk">click</span><span class="only-phone">tap</span> a name to open their player page.</li>
-  <li><b>Live feed</b>: kills, teamkills, joins and Sus flags as they happen, with the same filters as the server page. Handy next to the map.</li>
-</ul>
-{{ shot("side-feed", "The same box switched to the live feed.") }}
-
-<h3>Charts</h3>
-<p>CPU, memory, players and network for the last hour, with the latest number in the corner. For longer, and for working out lag, open the <a href="/guide/health">Monitor</a>.</p>
-{{ shot("charts", "The four charts.") }}
+<p>{{ '<span class="only-desk">Click</span><span class="only-phone">Tap</span>'|safe }} a card to open <a href="/guide/servers">that server's page</a>. The cards refresh on their own.</p>
+<p class="tip">To watch a game as it happens, use <b>Live</b> in the menu instead: the map full size with the players and feed beside it. See <a href="/guide/live-feed">Live: map and feed</a>.</p>
 {% endblock %}

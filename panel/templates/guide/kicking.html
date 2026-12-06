@@ -1,12 +1,12 @@
 {% extends "guide/_page.html" %}
 {% from "guide/_macros.html" import shot with context %}
 {% block guide %}
-<p>A kick removes a player from the server right now. They can rejoin straight away, so use it for a warning or to sort out someone who's stuck. For anything more, ban.</p>
+<p>A kick removes a player from the server right now. They can rejoin straight away, so use it as a warning shot or to sort out someone who's stuck. For anything more, {{ "ban" if can("ban") else "ask an admin for a ban" }}.</p>
 <ol class="steps">
-  <li>Open the server's own page on the <b>Live feed</b> tab: <b>Players</b> on the dashboard takes you straight there.</li>
-  <li>Find the player in the <b>Players</b> box.</li>
-  <li>Press <b>Kick</b> on their row, and confirm.</li>
-  <li>Leave a note on their player page saying why.</li>
+  <li>Open the server's page and its <b>Live feed</b> tab. From <b>Live</b>, press <b>← Server page</b>.</li>
+  <li>Find the player in the <b>Players</b> box. <b>Search players</b> helps on a full server.</li>
+  <li>Press <b>Kick</b> on their row, pick a reason, and confirm.</li>
+  <li>Leave a note on their Record saying why.</li>
 </ol>
 {{ shot("players-pane", "The Kick button (outlined) on a player's row.") }}
 <p>The kick shows in the live feed and the audit log with your name, and is posted to the staff Discord channel.</p>

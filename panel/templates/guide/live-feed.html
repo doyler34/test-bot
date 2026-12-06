@@ -1,68 +1,71 @@
 {% extends "guide/_page.html" %}
 {% from "guide/_macros.html" import shot with context %}
 {% block guide %}
-<p>The live feed shows what's happening in game, newest at the top, and updates on its own every few seconds. It's in two places: the <b>Live feed</b> side of the box next to the map on the dashboard, and the <b>Live feed</b> tab on a server's own page.</p>
-{{ shot("feed", "The live feed.") }}
+<p><b>Live</b> is where you watch a game as it happens: one server's kill map full size, with who's on and the live feed beside it<span class="only-phone"> in a sheet you pull up from the bottom</span>.</p>
+{{ shot("live", "Live: the servers along the top, the map, and the players beside it.") }}
 
-<h2>What's in it</h2>
+<h2 id="servers">Picking a server</h2>
+<p>Live opens on the busiest server. The row along the top has every server with a green or red dot and how many are on: {{ '<span class="only-desk">click</span><span class="only-phone">tap</span>'|safe }} one to switch. <b>← Server page</b> opens that server's own page, with its history, health and power buttons.</p>
+
+<h2 id="map">The kill map</h2>
+<p>An orange dot is a kill, red a teamkill, purple a kill by AI or with nobody named.</p>
+<ul>
+  <li><b>How far back</b>: the picker next to the title goes from <b>This game</b> to the last 30 days. The short ones update on their own.</li>
+  <li><b>Details</b>: {{ '<span class="only-desk">click</span><span class="only-phone">tap</span>'|safe }} a dot for who killed who (both names open their player pages), each side's faction colour, the weapon, how far, where it hit, when, and its grid reference.</li>
+  <li><b>Grid references</b>: <span class="only-desk">point at the map and the corner shows the grid under the pointer, the same 100 m squares as in game.</span><span class="only-phone">every dot's details give its grid, the same 100 m squares as in game.</span></li>
+  <li><b>⤢</b> opens the map full screen<span class="only-desk">; Esc closes it</span>.</li>
+</ul>
+{{ shot("map", "The kill map with a kill picked out.") }}
+
+<h3>Layers</h3>
+<p><b>Layers</b> on the map picks what's drawn on it:</p>
+<div class="scroll"><table>
+  <thead><tr><th>Layer</th><th>Shows</th></tr></thead>
+  <tbody>
+    <tr><td>Server</td><td>Look at another server's map without leaving the page.</td></tr>
+    <tr><td>Players, Vehicles, Mines, MGs &amp; mortars</td><td>Where each was at the last autosave. Handy for mines in a base.</td></tr>
+    <tr><td>Names</td><td>The names of the bases and towers.</td></tr>
+    <tr><td>Lines</td><td>A line from each killer to their victim.</td></tr>
+    <tr><td>Density</td><td>Each 500 m square shaded by how many died there, with the count.</td></tr>
+    <tr><td>Grid</td><td>The 1 km grid lines.</td></tr>
+    <tr><td>Count</td><td>{{ '<span class="only-desk">Click</span><span class="only-phone">Tap</span>'|safe }} anywhere and it counts the kills within 100 m to 1 km of that spot, with how many were teamkills or by AI.</td></tr>
+  </tbody>
+</table></div>
+<p class="tip">A cluster of purple dots nobody can explain is worth a look: that's how an explosion cheat shows.</p>
+
+<h2 id="players">Who's on</h2>
+<p><b>Player List</b> beside the map is everyone on now and how long they've been on. Type in the search box to find someone; {{ '<span class="only-desk">click</span><span class="only-phone">tap</span>'|safe }} a name to open their record.</p>
+
+<h2 id="feed">The live feed</h2>
+<p>Switch the box to <b>Live feed</b> for what's happening in game, newest at the top. Your pick is remembered.</p>
+{{ shot("side-feed", "The box switched to the live feed.") }}
 <div class="scroll"><table>
   <thead><tr><th>Label</th><th>Means</th></tr></thead>
   <tbody>
     <tr><td>Join / Leave</td><td>Someone connected or left.{% if can("ips") %} Joins show the IP they came from.{% endif %}</td></tr>
     <tr><td>Side</td><td>Someone picked a faction.</td></tr>
     <tr><td>Kill</td><td>Who killed who and from how far. If it wasn't a bullet it says so, e.g. "fragmentation" or "explosive".</td></tr>
-    <tr><td>TK</td><td>A teamkill. Someone who teamkills several players in a short time is also posted to the staff alerts channel in Discord.</td></tr>
+    <tr><td>TK</td><td>A teamkill. Several in a short time are also posted to the staff alerts channel in Discord.</td></tr>
     <tr><td>Sus</td><td>Something that looks like cheating. See <a href="/guide/cheaters">Spotting cheaters</a>.</td></tr>
-    <tr><td>Admin</td><td>Something an admin did in the panel: a kick, a ban, a restart.</td></tr>
-    <tr><td>Server / RCON</td><td>The server going up or down, and messages the game sends the panel.</td></tr>
+    <tr><td>Admin</td><td>Something staff did in the panel: a kick, a ban, a restart.</td></tr>
   </tbody>
 </table></div>
+<p>A small tag before each name shows their side: <b>US</b> blue, <b>RU</b> red, <b>FIA</b> green, and a pink <b>?</b> for no side seen yet.</p>
 
-<h2>Side tags</h2>
-<p>A small tag sits before each player's name in the joins, leaves, side picks and kills, so you can see who is on which side at a glance.</p>
-<div class="scroll"><table>
-  <thead><tr><th>Tag</th><th>Means</th></tr></thead>
-  <tbody>
-    <tr><td>US (blue)</td><td>Last picked the US side.</td></tr>
-    <tr><td>RU (red)</td><td>Last picked the Russian side.</td></tr>
-    <tr><td>FIA (green)</td><td>Last picked FIA.</td></tr>
-    <tr><td>? (pink)</td><td>Hasn't picked a side that the panel has seen, or picked civilian.</td></tr>
-  </tbody>
-</table></div>
-
-<h2>New joiners</h2>
-<p>Tap <b>Joins</b> at the top of the live feed, on the Overview or the Live feed tab, and a joins tool appears above the feed. It lists everyone who connected in the time you pick: type any number and choose minutes, hours or days (up to 7 days). It's there to catch throwaway accounts that turn up to cheat, and cheaters are on PC. <b>PC only</b> is ticked to start with, which hides anyone on console. Press <b>Run</b> to ask again straight away.</p>
-<p>The order is: <b>Watch</b> first, then everyone who has <b>never been on OYB</b>, then the rest, newest first within each.</p>
-<div class="scroll"><table>
-  <thead><tr><th>Tag</th><th>Means</th></tr></thead>
-  <tbody>
-    <tr><td>Never on OYB</td><td>The panel hadn't seen this player before the time you picked, and OYB has no play time on record for them. Where the panel has no play-time records to check, it goes by what the panel itself has seen.</td></tr>
-    <tr><td>PC / Console</td><td>Whether they joined through Steam or on a console. Shown once the server log has said which.</td></tr>
-    <tr><td>Steam account</td><td>Tick <b>Check Steam account age</b> to look up when each PC player's Steam account was made. It only works for public profiles; a private one says so. Under 90 days old counts as new. <b>Run</b> checks up to 15 at a time. If Steam tells the panel to slow down, the card says so and tries again a few minutes later.</td></tr>
-    <tr><td>Watch</td><td>A first-time player on a new Steam account, or one sharing an address with a banned account. These sit at the top.</td></tr>
-  </tbody>
-</table></div>
-<p>The Steam check asks Steam's public profile page about the accounts on the list, a few at a time, and keeps what it finds, so it doesn't ask twice. It's off until you tick it.</p>
-
-<h2>Filtering</h2>
-<ol class="steps">
-  <li><span class="only-desk">Click</span><span class="only-phone">Tap</span> a chip at the top of the feed: <b>Joins</b>, <b>Kills</b>, <b>TKs</b>, <b>Sus</b>, <b>Admin</b> or <b>RCON</b>. <b>TKs</b> is just the teamkills; <b>Kills</b> has them mixed in with everything else.</li>
-  <li>Only those rows stay. The chip you picked is lit up.</li>
-  <li><b>All</b> shows everything again.</li>
-</ol>
+<h3>Filtering</h3>
+<p>The chips at the top of the feed cut it down: <b>Kills</b>, <b>TKs</b> (just the teamkills), <b>Sus</b>, <b>Joins</b> or <b>Admin</b>. <b>All</b> shows everything again. Each chip looks back through the whole 7 days, so <b>Sus</b> or <b>TKs</b> still finds older ones on a busy server.</p>
 {{ shot("feed-sus", "Filtered to Sus: just the flags.") }}
-<p>Each chip looks back through the whole 7 days, so picking <b>Sus</b> or <b>TKs</b> still finds older ones on a busy server.</p>
 
-<h2>The kill map</h2>
-<p>The <b>Live Map</b> on the dashboard and on a server's Overview puts kills where they happened. An orange dot is a kill, red a teamkill, purple a kill by AI or with nobody named, and the dashed line goes back to where the shot came from.</p>
-<ul>
-  <li><b>How far back</b>: the picker next to the title goes from the last 30 minutes to the last 30 days. The last 30 minutes and hour update on their own.</li>
-  <li><b>Details</b>: <span class="only-desk">click</span><span class="only-phone">tap</span> a dot for who killed who (both names open their player pages), how, from how far, when, and its grid reference.</li>
-  <li><b>Grid references</b>: <span class="only-desk">point at the map and the corner shows the grid reference under the pointer, the same 100 m squares as in game.</span><span class="only-phone">every dot's details give its grid reference, the same 100 m squares as in game.</span></li>
-  <li><b>Layers</b> on the map: pick another <b>server</b>, turn the killer-to-victim <b>Lines</b> off, show <b>Density</b> (each 500 m square shaded by how many died there, with the count), the 1 km <b>Grid</b>, or <b>Count</b>: <span class="only-desk">click</span><span class="only-phone">tap</span> anywhere and it counts the kills within 100 m to 1 km of that spot, with how many were teamkills or by AI.</li>
-  <li><b>⤢</b> opens the map full screen<span class="only-desk">; Esc closes it</span>.</li>
-</ul>
-<p>Put the map next to the live feed (switch the box beside it to <b>Live feed</b>) and you can see a teamkill in the feed and where it happened at once. A cluster of purple dots nobody can explain is worth a look: that's how an explosion cheat shows. The game's logs don't say which weapon was used, only the kind of damage.</p>
-{{ shot("map", "The kill map.") }}
-<p class="tip">The feed keeps the last 7 days. Sus flags are kept for 180 days. For anything older, every game is saved in full under <a href="/guide/history">History</a>.</p>
+<h3 id="joiners">New joiners</h3>
+<p>Pick <b>Joins</b> and a joins tool appears above the feed. It lists everyone who connected in the time you pick (up to 7 days), to catch throwaway accounts that turn up to cheat. <b>PC only</b> is ticked to start with. The order is <b>Watch</b> first, then <b>Never on OYB</b>, then the rest.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Tag</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td>Never on OYB</td><td>The panel hadn't seen them before, and OYB has no play time on record for them.</td></tr>
+    <tr><td>PC / Console</td><td>Whether they joined through Steam or on a console.</td></tr>
+    <tr><td>Steam account</td><td>Tick <b>Check Steam account age</b> to look up when each PC player's Steam account was made (public profiles only). Under 90 days counts as new.</td></tr>
+    <tr><td>Watch</td><td>A first-time player on a new Steam account, or one sharing an address with a banned account.</td></tr>
+  </tbody>
+</table></div>
+<p class="tip">The feed keeps the last 7 days and Sus flags 180 days. For anything older, every game is saved in full under <a href="/guide/history">Past games</a>.</p>
 {% endblock %}

@@ -1,36 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Log in · OYB Control{% endblock %}
 {% block body %}
-<div class="login">
-  <section class="login-hero" aria-hidden="true">
-    <div class="login-brand">
-      <img src="/static/oyb-mark.svg" alt="">
-      <p><b>OYB</b> Control</p>
-    </div>
-    <h2>The staff panel for the OYB&nbsp;servers</h2>
-    <ul>
-      <li><i>01</i>Every server live: players, kills and the map</li>
-      <li><i>02</i>Cheaters and teamkillers flagged as it happens</li>
-      <li><i>03</i>Bans, notes and player history in one place</li>
-    </ul>
-  </section>
-  <form class="login-form" method="post" action="/login">
-    <div class="login-brand login-brand-phone"><img src="/static/oyb-mark.svg" alt=""><p><b>OYB</b> Control</p></div>
-    <p class="login-kicker">Staff only</p>
-    <h1>Log in</h1>
-    {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
-    <label>Username
-      <input name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="off" spellcheck="false" {{ "" if username else "autofocus" }} required>
-    </label>
-    <label>Password
-      <span class="pw-field">
-        <input name="password" type="password" autocomplete="current-password" required data-capslock{{ " autofocus" if username }}>
-        <button type="button" class="pw-toggle" data-show-password aria-label="Show password" aria-pressed="false">Show</button>
-      </span>
-      <small class="caps-warn" hidden>Caps Lock is on</small>
-    </label>
-    <button type="submit">Log in</button>
-    <p class="login-help">No account, or forgot your password? Ask a senior admin. They make accounts and reset passwords.</p>
-  </form>
-</div>
+<form class="login" method="post" action="/login">
+  <p class="login-brand"><img src="/static/oyb-mark.svg" alt=""><span>OYB Control</span></p>
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <label>Username
+    <input name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="off" spellcheck="false" {{ "" if username else "autofocus" }} required>
+  </label>
+  <label>Password
+    <span class="pw-field">
+      <input name="password" type="password" autocomplete="current-password" required data-capslock{{ " autofocus" if username }}>
+      <button type="button" class="pw-toggle" data-show-password aria-label="Show password" aria-pressed="false">Show</button>
+    </span>
+    <small class="caps-warn" hidden>Caps Lock is on</small>
+  </label>
+  <button type="submit">Log in</button>
+  <p class="login-help">Forgotten your password? Ask a senior admin.</p>
+</form>
 {% endblock %}
