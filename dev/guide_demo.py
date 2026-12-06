@@ -2,15 +2,18 @@
 few dozen players, a cheater, bans, notes and a finished game in History.
 Nothing in it is real.
 
-    .venv/bin/python dev/guide_demo.py [port]
+    .venv/bin/python dev/guide_demo.py [port] [public]
 
 Logins: gazlagom (owner), burd (admin), rookie (moderator), all with the
-password guide-demo-1. Then run dev/guide_shots.js to retake the pictures.
+password guide-demo-1. Then run dev/guide_shots.py to retake the pictures.
+With "public" it listens on every address and gives each login its own
+random password, printed at start, for trying it out on a VPS.
 """
 
 import asyncio
 import json
 import random
+import secrets
 import sqlite3
 import sys
 import tempfile
@@ -194,9 +197,9 @@ def seed_bot(data):
     links.db.close()
 
 
-def seed_panel(db, config):
+def seed_panel(db, config, passwords=None):
     for name, role in (("gazlagom", "owner"), ("burd", "admin"), ("rookie", "moderator")):
-        db.add_user(name, auth.hash_password(PASSWORD), role)
+        db.add_user(name, auth.hash_password((passwords or {}).get(name, PASSWORD)), role)
     t = now()
     for server in ("eu1", "eu2"):
         for n in range(24 * 12):
@@ -363,7 +366,7 @@ def seed_instances(folder):
     return folder
 
 
-async def main(port):
+async def main(port, public=False):
     rng = random.Random(7)
     root = Path(tempfile.mkdtemp(prefix="oyb-guide-"))
     seed_logs(root / "logs", rng)
@@ -385,7 +388,8 @@ async def main(port):
     config = PanelConfig(database=str(root / "data" / "panel.sqlite3"), cookie_secure=False, poll_seconds=2, site_hosts=["site.localhost"],
                          oyb_data=str(root / "bot"), servers=servers)
     db = PanelDB(config.database)
-    seed_panel(db, config)
+    passwords = {name: secrets.token_urlsafe(9) for name in ("gazlagom", "burd", "rookie")} if public else None
+    seed_panel(db, config, passwords)
     seed_numbers(db, rng)
     seed_charts(db, rng)
     seed_builds(db, rng)
@@ -412,10 +416,12 @@ async def main(port):
     app[panel.web.FILES_ROOT] = seed_instances(root / "instances")
     runner = web.AppRunner(app)
     await runner.setup()
-    await web.TCPSite(runner, "127.0.0.1", port).start()
-    print(f"Demo panel on http://127.0.0.1:{port} (data in {root})", flush=True)
+    await web.TCPSite(runner, "0.0.0.0" if public else "127.0.0.1", port).start()
+    print(f"Demo panel on port {port} (data in {root})", flush=True)
+    for name, password in (passwords or {}).items():
+        print(f"  {name}: {password}", flush=True)
     await asyncio.Event().wait()
 
 
 if __name__ == "__main__":
-    asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 8099))
+    asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 8099, "public" in sys.argv[2:]))
