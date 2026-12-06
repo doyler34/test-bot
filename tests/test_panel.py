@@ -1971,7 +1971,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('id="tour"', await (await self.client.get("/players")).text())
         await self.client.post("/logout", data={"csrf": token})
 
-        self.db.write("UPDATE users SET toured = 2 WHERE username = 'boss'")      # took the old tour
+        self.db.write("UPDATE users SET toured = 3 WHERE username = 'boss'")      # took the old tour
         await self.login("boss", "boss-password")
         home = await (await self.client.get("/")).text()
         self.assertIn('data-chapters="Home,Live,Players,Bans,Watch,', home)
