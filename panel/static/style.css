@@ -3024,3 +3024,11 @@ header.bar { overflow: visible; border-radius: 0; }
 .avatar.tone-5 { background: linear-gradient(135deg, #a88a35, #66521b); }
 .pop-wrap.me .who { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 2px 6px 6px; padding-bottom: 10px; border-bottom: 1px solid #1e302b; font-weight: 600; }
 .pop-wrap.me .who .role { flex: none; width: auto; margin: 0; }
+
+/* Server overview: player list and feed fill the height of the row */
+@media (min-width: 1101px) {
+  .ctl-grid > .ctl-panel.roster:not(.full) { contain: size; display: flex; flex-direction: column; min-height: 0; }
+  .ctl-grid > .ctl-panel.roster:not(.full) > .ctl-players { flex: 1; min-height: 0; max-height: none; }
+  .ctl-grid > .ctl-panel.roster:not(.full) > .ctl-feed:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ctl-grid > .ctl-panel.roster:not(.full) .ctl-feed-body { flex: 1; min-height: 0; max-height: none; }
+}
