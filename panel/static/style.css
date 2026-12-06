@@ -2951,3 +2951,20 @@ body.app .guide h2[id], body.app .guide h3[id] { scroll-margin-top: 80px; }
   body.app .gx-answer span { display: none; }
   body.app .guide-side-head { display: none; }
 }
+
+/* Live side panel: readable controls, bigger again in full screen */
+body.app .live-side .ctl-switch button { font-size: .85rem; padding: 7px 12px; min-height: 32px; }
+body.app .live-side .filters { gap: 6px; margin-bottom: 8px; }
+body.app .live-side .filters .chip { font-size: .8rem; padding: 5px 12px; min-height: 30px; }
+body.app .live-side .ctl-feed .feed li { font-size: .85rem; padding: 6px 2px; }
+body.app .live-side .expand { width: 34px; height: 34px; min-width: 34px; padding: 0; font-size: 1rem; }
+body.app .live-side .ctl-panel.full .ctl-switch button { font-size: 1rem; padding: 9px 16px; min-height: 40px; }
+body.app .live-side .ctl-panel.full .filters { gap: 8px; margin: 10px 0 12px; }
+body.app .live-side .ctl-panel.full .filters .chip { font-size: .95rem; padding: 7px 16px; min-height: 38px; }
+body.app .live-side .ctl-panel.full .ctl-feed .feed li { font-size: .98rem; padding: 9px 4px; }
+body.app .live-side .ctl-panel.full .ctl-row { font-size: 1rem; padding: 10px 6px; }
+body.app .live-side .ctl-panel.full .ctl-search input { font-size: .95rem; height: 40px; }
+body.app .live-side .ctl-panel.full .expand { width: 42px; height: 42px; min-width: 42px; }
+body.app .live-side .ctl-feed .feed li { grid-template-columns: 4.6em 4.2em minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+body.app .live-side .ctl-feed .feed li > time { font-size: .9em; }
+body.app .live-side .ctl-feed .feed li > b { font-size: .78em; }
