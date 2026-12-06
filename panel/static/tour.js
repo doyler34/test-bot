@@ -93,7 +93,7 @@ function startTour(box) {
     card.querySelector(".tour-skip").hidden = "final" in step.dataset;
     next.textContent = "splash" in step.dataset ? "Show me round"
       : "final" in step.dataset ? "Finish"
-      : step.dataset.next ? `Next: ${chapters[chapter + 1] || "next page"} →`
+      : step.dataset.next ? `Next: ${step.dataset.nextLabel || chapters[chapter + 1] || "next page"} →`
       : at === steps.length - 1 ? "Done" : "Next";
     const el = target(step);
     if (el) el.scrollIntoView({ block: "center", behavior: "instant" });

@@ -2929,3 +2929,13 @@ div.login { width: min(100%, 880px); display: grid; grid-template-columns: 1.1fr
   .login-form { padding: 30px 24px 26px; }
   .login-form .login-brand-phone { display: flex; margin: 0 0 22px; }
 }
+
+/* Intro: role badge, the route through the panel, and the small print */
+.tour-card p.tour-role { text-align: center; margin: -2px 0 10px; }
+.tour-role span { display: inline-block; padding: 3px 12px; border: 1px solid rgba(242, 145, 63, .5); border-radius: 999px;
+  background: rgba(242, 145, 63, .12); color: #f2913f; font: 700 .74rem var(--body); letter-spacing: .12em; text-transform: uppercase; }
+.tour-card p.tour-route { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 4px; margin: 4px 0 8px; }
+.tour-route span { padding: 3px 10px; border-radius: 6px; background: rgba(255, 255, 255, .06); color: #dfe9e5; font-size: .8rem; font-weight: 600; }
+.tour-route i { align-self: center; color: #f2913f; font-style: normal; font-size: .8rem; }
+.tour-card p.tour-small { color: #8b929b; font-size: .8rem; text-align: center; }
+.tour-card.splash .tour-can { max-width: 360px; margin-left: auto; margin-right: auto; }
