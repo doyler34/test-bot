@@ -318,7 +318,7 @@ tr.add-row td { border-top: 0; padding-top: 0; }
   .guide-layout { grid-template-columns: minmax(0, 1fr); }
   .guide-side { position: static; }
   .guide-side ol { display: none; }
-  .guide-side .kicker::before { content: "← All topics · "; }
+  .guide-side .kicker::before { content: "← "; }
   .guide-next { flex-direction: column; }
   .guide-next a { max-width: none; }
 }
@@ -3044,4 +3044,38 @@ header.bar { overflow: visible; border-radius: 0; }
   body.app .live-servers { flex-wrap: wrap; overflow: visible; }
   body.app .mgr-strip .manage-tabs, body.app .srv-strip .manage-tabs { flex-wrap: wrap; overflow: visible; }
   body.app .watch-periods a { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px; }
+}
+
+/* Ban row with Edit open: the form takes the whole row instead of covering the details */
+@media (max-width: 1100px) {
+  .ban-rows > li:has(details.edit-ban[open]) .actions { grid-area: auto; grid-column: 1 / -1; grid-row: auto; flex-wrap: wrap; justify-content: flex-start; }
+  .ban-rows > li:has(details.edit-ban[open]) details.edit-ban { flex: 1 1 100%; }
+  details.edit-ban form { min-width: 0; }
+}
+
+/* Phone pass: bigger tap targets and readable labels */
+@media (max-width: 760px) {
+  body.app main button.small, body.app main a.button.small, body.app main summary.button.small { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  body.app main form > button, body.app main form button[type=submit] { min-height: 42px; }
+  body.app .srv-switch a { display: flex; align-items: center; justify-content: center; min-height: 36px; }
+  body.app .case-more > summary, body.app main details > summary:not(.button) { min-height: 36px; display: flex; align-items: center; }
+  body.app .odd-toggle { min-height: 36px; display: inline-flex; align-items: center; }
+  body.app .ban-list h2 a, body.app main .kicker a, body.app a.kicker { display: inline-block; padding: 8px 0; }
+  body.app main input:not([type=checkbox]):not([type=radio]):not([type=hidden]), body.app main select { min-height: 40px; }
+  body.app main dt, body.app .dc-tile-state { font-size: 11px; }
+  body.app main .stat small, body.app .ctl-card small { font-size: 11px; }
+}
+@media (max-width: 760px) {
+  body.app main dl dt, body.app main dt { font-size: 11px !important; }
+  body.app main dd small, body.app main .ctl-card small { font-size: 11px !important; }
+  body.app .ban-list .row > h2 + a { display: inline-block; padding: 8px 0; }
+}
+@media (max-width: 760px) {
+  body.app main dl dt { white-space: normal; overflow: visible; text-overflow: clip; letter-spacing: .04em; line-height: 1.2; }
+  body.app main dl dd { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+}
+@media (max-width: 760px) {
+  body.app main .rec-facts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  body.app main .rec-facts > div:last-child { grid-column: auto; }
+  body.app main .rec-facts dd { font-size: 1.1rem; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 }
