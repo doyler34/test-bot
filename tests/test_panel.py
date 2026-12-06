@@ -3173,7 +3173,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         page = await (await self.client.get("/server/server-1")).text()
         self.assertIn('<a href="/player/id-gaz">GazLagom</a> killed', page)
         self.assertNotIn('/player/id-gaz">Sgt_Burd', page)
-        self.assertIn('class="ctl-panel" data-expand', page)
+        self.assertIn('class="ctl-panel roster" data-expand', page)
         part = await (await self.client.get("/server/server-1/feed.part")).text()
         self.assertIn('<a href="/player/id-gaz">GazLagom</a>', part)
 
