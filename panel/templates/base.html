@@ -62,7 +62,7 @@
     </div>
   </details>
   <details class="pop-wrap me">
-    <summary aria-label="Your account"><span class="avatar">{{ user.username[:2]|upper }}</span><span class="name">{{ user.username }}</span></summary>
+    <summary aria-label="Your account"><span class="avatar tone-{{ user.username|tone }}">{{ user.username[:2]|upper }}</span><span class="name">{{ user.username }}</span></summary>
     <div class="pop">
       <p class="who">{{ user.username }}<span class="role">{{ user.role|rolename }}</span></p>
       <a href="/account">Account</a>

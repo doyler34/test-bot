@@ -5178,7 +5178,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app[MANAGER].instances_root = app[FILES_ROOT]
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(HERE / "templates"),
                              autoescape=True, trim_blocks=True, lstrip_blocks=True)
-    env.filters.update(axis=_axis, rolename=lambda role: auth.ROLE_NAMES.get(role, role), ts=_ts, ago=_ago, clock=_clock, hms=_hms, until=_until, span=_span, gb=memory.gb,
+    env.filters.update(axis=_axis, rolename=lambda role: auth.ROLE_NAMES.get(role, role), tone=lambda name: sum(map(ord, name.lower())) % 6, ts=_ts, ago=_ago, clock=_clock, hms=_hms, until=_until, span=_span, gb=memory.gb,
                        part=lambda zone: body_part(zone) if zone else "", filesize=_filesize)
     env.globals.update(ban_reasons=reason_options(BAN_REASONS), kick_reasons=reason_options(KICK_REASONS))
     app[JINJA] = env

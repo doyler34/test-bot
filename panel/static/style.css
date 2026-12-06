@@ -3008,3 +3008,19 @@ body.app .ctl-panel.roster.full .expand { width: 42px; height: 42px; min-width: 
 @media (prefers-reduced-motion: reduce) {
   .tour-card.splash.middle, .tw > *, .tw-badge, .tw-badge::after { animation: none; }
 }
+
+/* Top bar: brand, avatar, dropdowns */
+header.bar { overflow: visible; border-radius: 0; }
+.bar-brand { align-items: center; }
+.bar-brand span { line-height: 1; padding-top: 2px; }
+.pop-wrap.me .avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; padding: 0;
+  font: 700 .8rem/1 var(--body); letter-spacing: .04em; color: #fff; box-shadow: 0 0 0 2px rgba(10, 16, 15, .9), 0 0 0 3px rgba(255, 255, 255, .12); }
+.pop-wrap.me summary:hover .avatar { box-shadow: 0 0 0 2px rgba(10, 16, 15, .9), 0 0 0 3px var(--gold); }
+.avatar.tone-0 { background: linear-gradient(135deg, #c96a2b, #8a3f14); }
+.avatar.tone-1 { background: linear-gradient(135deg, #3f8f6b, #22553f); }
+.avatar.tone-2 { background: linear-gradient(135deg, #4a78b8, #2a4673); }
+.avatar.tone-3 { background: linear-gradient(135deg, #8a5bb0, #52336d); }
+.avatar.tone-4 { background: linear-gradient(135deg, #b5484f, #6e2529); }
+.avatar.tone-5 { background: linear-gradient(135deg, #a88a35, #66521b); }
+.pop-wrap.me .who { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 2px 6px 6px; padding-bottom: 10px; border-bottom: 1px solid #1e302b; font-weight: 600; }
+.pop-wrap.me .who .role { flex: none; width: auto; margin: 0; }
