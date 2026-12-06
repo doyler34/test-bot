@@ -2969,3 +2969,42 @@ body.app .ctl-panel.roster.full .ctl-feed .feed li { font-size: .98rem; padding:
 body.app .ctl-panel.roster.full .ctl-row { font-size: 1rem; padding: 10px 6px; }
 body.app .ctl-panel.roster.full .ctl-search input { font-size: .95rem; height: 40px; }
 body.app .ctl-panel.roster.full .expand { width: 42px; height: 42px; min-width: 42px; }
+
+/* Intro welcome and closing cards */
+.tour-card.splash { width: min(500px, calc(100vw - 32px)); padding: 30px 32px 18px; border: 1px solid #25302c; border-radius: 14px;
+  background: radial-gradient(120% 70% at 50% -10%, rgba(242, 145, 63, .10), transparent 60%), #111618;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .65), inset 0 1px rgba(255, 255, 255, .04); }
+.tour-card.splash.middle { animation: tw-card .5s cubic-bezier(.2, .8, .2, 1) both; }
+.tour-card.splash .tour-top { display: none; }
+.tour-card.splash .tour-foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .06); }
+.tour-card.splash .tour-body.in { animation: none; }
+.tw { text-align: center; }
+.tw > * { animation: tw-up .5s cubic-bezier(.2, .8, .2, 1) both; }
+.tw > :nth-child(2) { animation-delay: .25s; } .tw > :nth-child(3) { animation-delay: .32s; } .tw > :nth-child(4) { animation-delay: .39s; }
+.tw > :nth-child(5) { animation-delay: .46s; } .tw > :nth-child(6) { animation-delay: .53s; } .tw > :nth-child(7) { animation-delay: .6s; }
+.tw > :nth-child(8) { animation-delay: .67s; }
+.tw-badge { position: relative; width: 112px; height: 112px; margin: 0 auto 16px; animation: tw-badge .8s cubic-bezier(.2, 1.1, .3, 1) .08s both; }
+.tw-badge img { position: relative; z-index: 1; width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .6)); }
+.tw-badge::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(242, 145, 63, .55);
+  animation: tw-ring 1.4s ease-out .5s both; }
+.tw-badge.small { width: 64px; height: 64px; margin-bottom: 12px; }
+.tour-card .tw-kicker { margin: 0 0 4px; color: #7f8b87; font-size: .7rem; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; }
+.tour-card.splash .tw h3 { margin: 0 0 8px; font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; color: #f2f5f4; text-transform: none; }
+.tour-card .tw-role { display: inline-block; margin: 0 0 14px; padding: 3px 10px; border: 1px solid rgba(242, 145, 63, .4); border-radius: 999px;
+  color: #f2a15c; font-size: .7rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.tour-card .tw-lede { max-width: 400px; margin: 0 auto 16px; color: #b8c2bf; font-size: .95rem; line-height: 1.55; }
+.tw-can { list-style: none; max-width: 380px; margin: 0 auto 18px; padding: 0; display: grid; gap: 7px; text-align: left; }
+.tw-can li { position: relative; padding-left: 18px; color: #dfe5e3; font-size: .9rem; line-height: 1.4; }
+.tw-can li::before { content: ""; position: absolute; left: 2px; top: .52em; width: 6px; height: 6px; border-radius: 50%; background: #f2913f; }
+.tw-route { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 12px; padding: 0; }
+.tw-route li { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; border: 1px solid #25302c; border-radius: 999px;
+  background: rgba(255, 255, 255, .03); color: #dfe5e3; font-size: .8rem; font-weight: 600; }
+.tw-route b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #1f2a26; color: #f2a15c; font-size: .68rem; }
+.tour-card .tw-time { margin: 0; color: #7f8b87; font-size: .8rem; }
+@keyframes tw-card { from { opacity: 0; transform: translate(-50%, -46%) scale(.97); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes tw-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes tw-badge { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
+@keyframes tw-ring { 0% { opacity: 0; transform: scale(.9); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) {
+  .tour-card.splash.middle, .tw > *, .tw-badge, .tw-badge::after { animation: none; }
+}

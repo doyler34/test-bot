@@ -19,23 +19,25 @@
 <div id="tour" hidden data-chapters="{{ chapters|join(',') }}">
 {% if path == "/" %}
   <section data-step data-splash data-chapter="0">
-    <img class="tour-logo" src="/static/oyb-mark.svg" alt="">
-    <p class="tour-kicker">Welcome to OYB Control</p>
-    <h3>Hey {{ user.username }}</h3>
-    <p class="tour-role"><span>{{ user.role|rolename }}</span></p>
-    <p>{%- if user.role == "moderator" %}You keep an eye on the servers, sort players out, and warn or kick when someone steps out of line. Bans go to an admin.
-      {%- elif user.role == "admin" %}You keep the servers in order: everything a moderator does, plus bans.
-      {%- else %}You run the place: everything the staff do, plus the servers, the settings and the accounts.{% endif %}</p>
-    <ul class="tour-can">
-      <li>Watch every server live: who's on, every kill on the map</li>
-      <li>See cheat and teamkill alerts, joined up per player</li>
-      <li>Look anyone up: names, playtime, kills, notes{{ ", IPs and alts" if can("ips") }}</li>
-      {% if can("kick") %}<li>{{ "Kick and ban" if can("ban") else "Kick" }} players{{ " on every server at once" if can("ban") }}</li>{% endif %}
-      {% if can("power") %}<li>Start, restart and stop servers</li>{% endif %}
-      {% if can("users") %}<li>Make accounts and choose what each person can do</li>{% endif %}
-    </ul>
-    <p class="tour-route">{% for c in chapters %}{% if not loop.first %}<i aria-hidden="true">→</i>{% endif %}<span>{{ c }}</span>{% endfor %}</p>
-    <p class="tour-small">About {{ chapters|length }} minutes. You can leave at any point and take it again from the guide.</p>
+    <div class="tw">
+      <div class="tw-badge"><img src="/static/oyb-badge.webp?v={{ asset_version }}" alt="OYB Gaming" width="120" height="120"></div>
+      <p class="tw-kicker">OYB Control</p>
+      <h3>Welcome, {{ user.username }}</h3>
+      <p class="tw-role">{{ user.role|rolename }}</p>
+      <p class="tw-lede">{%- if user.role == "moderator" %}You keep an eye on the servers, sort players out, and warn or kick when someone steps out of line. Bans go to an admin.
+        {%- elif user.role == "admin" %}You keep the servers in order: everything a moderator does, plus bans.
+        {%- else %}You run the place: everything the staff do, plus the servers, the settings and the accounts.{% endif %}</p>
+      <ul class="tw-can">
+        <li>Every server live, with every kill on the map</li>
+        <li>Cheat and teamkill alerts, joined up per player</li>
+        <li>Anyone's record: names, playtime, kills, notes{{ ", IPs and alts" if can("ips") }}</li>
+        {% if can("kick") %}<li>{{ "Kick and ban on every server at once" if can("ban") else "Kick players" }}</li>{% endif %}
+        {% if can("power") %}<li>Start, restart and stop servers</li>{% endif %}
+        {% if can("users") %}<li>Staff accounts and what each person can do</li>{% endif %}
+      </ul>
+      <ol class="tw-route">{% for c in chapters %}<li><b>{{ loop.index }}</b>{{ c }}</li>{% endfor %}</ol>
+      <p class="tw-time">About {{ chapters|length }} minutes. Leave whenever you like and pick it up again from the guide.</p>
+    </div>
   </section>
   <section data-step data-chapter="0" data-target="header.bar .bar-nav" data-phone-target="nav.dock">
     <h3>The menu</h3>
@@ -166,9 +168,10 @@
 {% endif %}
 {% if last %}
   <section data-step data-final>
-    <img class="tour-logo" src="/static/oyb-mark.svg" alt="">
-    <h3>That's the tour</h3>
-    <ul class="tour-can">
+    <div class="tw">
+    <div class="tw-badge small"><img src="/static/oyb-badge.webp?v={{ asset_version }}" alt="OYB Gaming" width="72" height="72"></div>
+    <h3>You're set</h3>
+    <ul class="tw-can">
       {% if can("notes") %}<li>Note everything you do to a player, so the next person knows</li>{% endif %}
       <li>Keep an eye on the bell and on <b>No admin on</b></li>
       <li>A flag is a reason to look, not proof</li>
@@ -177,8 +180,9 @@
       {% if can("power") %}<li>Restarts kick everyone: do them when it's quiet</li>{% endif %}
       {% if can_manage %}<li>The <b>Servers</b> page has its own short tour the first time you open it</li>{% endif %}
     </ul>
-    <p>The guide has all of this in more detail, with pictures.</p>
+    <p class="tw-time">The guide has all of this in more detail, with pictures.</p>
     <p class="tour-links"><a class="button ghost small" href="/guide">Open the guide</a></p>
+    </div>
   </section>
 {% endif %}
 </div>
