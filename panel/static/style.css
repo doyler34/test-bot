@@ -2883,7 +2883,7 @@ body.app main > p.kicker a:hover, body.app main .back-link:hover, body.app .live
 
 /* Log in page: brand panel beside the form, stacked on a phone */
 /* Log in */
-body:has(form.login) { background: #0d1012; }
+body:has(form.login) { background: #0b1114 url("/static/topo.svg") center / 1600px auto fixed; }
 body:has(form.login) main { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 form.login { width: min(100%, 340px); }
 .login-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 28px; color: #e6ece9; font-weight: 600; font-size: 1.05rem; }
