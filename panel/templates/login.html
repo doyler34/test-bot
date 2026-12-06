@@ -2,7 +2,7 @@
 {% block title %}Log in · OYB Control{% endblock %}
 {% block body %}
 <form class="login" method="post" action="/login">
-  <p class="login-brand"><img src="/static/oyb-mark.svg" alt=""><span>OYB Control</span></p>
+  <p class="login-brand"><img src="/static/oyb-badge.webp?v={{ asset_version }}" alt="OYB Gaming" width="56" height="56"><span>OYB Control</span></p>
   {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
   <label>Username
     <input name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="off" spellcheck="false" {{ "" if username else "autofocus" }} required>

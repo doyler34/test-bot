@@ -2890,7 +2890,7 @@ body:has(form.login) { background: #0b1114 url("/static/topo.svg") center / 1600
 body:has(form.login) main { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 form.login { width: min(100%, 340px); }
 .login-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 28px; color: #e6ece9; font-weight: 600; font-size: 1.05rem; }
-.login-brand img { width: 28px; height: 28px; }
+.login-brand img { width: 56px; height: 56px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5)); }
 form.login label { display: block; margin-bottom: 14px; color: #9aa5a1; font-size: .85rem; }
 form.login input { width: 100%; height: 42px; margin-top: 6px; border-radius: 6px; background: #151a1d; border: 1px solid #262e33; color: #e6ece9; font-size: 1rem; }
 form.login input:focus { border-color: #5d6b67; outline: none; }
