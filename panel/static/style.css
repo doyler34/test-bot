@@ -3093,3 +3093,14 @@ header.bar { overflow: visible; border-radius: 0; }
 .body-map .dummy .part.h5 { fill: #ff5a3c; }
 .body-map .dummy .tag rect { fill: rgba(8, 12, 14, .82); stroke: rgba(255, 255, 255, .14); stroke-width: .6; }
 .body-map .dummy .tag text { fill: #f2f5f4; font: 700 8px var(--body, system-ui); text-anchor: middle; stroke: none; paint-order: normal; letter-spacing: .02em; }
+
+/* Server manager: background jobs (start, stop, new game, delete) */
+.job-box { border-left: 3px solid #f2913f; }
+.job-box.is-done { border-left-color: #3ccf5e; }
+.job-box.is-bad { border-left-color: #e0443a; }
+.job-box .job-head { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.job-box p { margin: 0 0 4px; }
+.mgr-job { display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid rgba(242, 145, 63, .35);
+  background: rgba(242, 145, 63, .08); font-size: .82rem; color: #e6ece9; }
+.mgr-job.bad { border-color: rgba(224, 68, 58, .5); background: rgba(224, 68, 58, .08); }
+.manage-power button[disabled] { opacity: .45; cursor: not-allowed; }

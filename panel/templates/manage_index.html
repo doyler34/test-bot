@@ -26,6 +26,14 @@
 </section>
 {% endfor %}
 
+{% for name, j in gone %}
+<section class="card setup-progress {{ 'bad' if j.error else ('done' if j.done else '') }}">
+  <div class="row"><h2>{{ j.label }}: {{ name }}</h2><span class="muted">by {{ j.by }}</span></div>
+  <p>{% if not j.done %}<span class="spinner" aria-hidden="true"></span>{% endif %}{{ j.step }}</p>
+  {% if j.error %}<p class="warn">{{ j.error }}</p>{% endif %}
+</section>
+{% endfor %}
+
 {% if folders %}
 <div class="mgr-grid">
   {% for f in folders %}
@@ -53,10 +61,13 @@
       <div><dt>Up</dt><dd>{{ f.game.up|span if f.game else "—" }}</dd></div>
       <div><dt>Mods</dt><dd>{{ f.mods }}</dd></div>
     </dl>
+    {% if f.job and (not f.job.done or f.job.error) %}
+    <p class="mgr-job{{ ' bad' if f.job.error else '' }}">{% if not f.job.done %}<span class="spinner" aria-hidden="true"></span>{% endif %}<b>{{ f.job.label }}</b> {{ f.job.error or f.job.step }}</p>
+    {% endif %}
     <nav class="mgr-tools" aria-label="{{ f.name }}">
       {% for key, href, label, perm, icon in tools if can_on(perm, f.name) %}<a href="{{ href }}"><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>{{ label }}</a>{% endfor %}
     </nav>
-    {% if can_on("power", f.name) and has_amp %}
+    {% if can_on("power", f.name) and has_amp and not (f.job and not f.job.done) %}
     <div class="mgr-actions">
       {% if f.running %}
       {% if f.game %}

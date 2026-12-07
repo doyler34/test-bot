@@ -20,7 +20,7 @@ from panel.servers import ServerManager
 import asyncio
 
 from panel import web as web_module
-from panel.web import AMP, FILES_ROOT, create_app
+from panel.web import AMP, FILES_ROOT, create_app, JOB_TASKS
 
 
 class FolderTests(unittest.TestCase):
@@ -87,11 +87,18 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         self.client = TestClient(TestServer(self.app))
         await self.client.start_server()
         self.addAsyncCleanup(self.client.close)
+        patch = mock.patch("panel.web.WATCH_PAUSE", 0)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     async def login(self, who):
         await self.client.post("/login", data={"username": who, "password": f"{who}-password"})
         page = await (await self.client.get("/settings")).text()
         return re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+
+    async def jobs(self):
+        """Power buttons and the like finish in the background; wait for them."""
+        await asyncio.gather(*list(self.app[JOB_TASKS]))
 
     async def test_managers_browse_edit_upload_and_delete(self):
         token = await self.login("chief")
@@ -746,10 +753,13 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch("panel.files.amp_running", return_value=False):
             page = await (await self.client.get("/manage")).text()
         self.assertIn('action="/instances/Plus01/start"', page)
-        for words in (">OYB Plus</a>", "[OYB] Plus | Modded", "<span> / 64</span>", "AMP off", "Servers running"):
+        for words in (">OYB Plus</a>", "[OYB] Plus | Modded", "<small> / 64</small>", "AMP off", "<dt>Running</dt>"):
             self.assertIn(words, page)
+        amp.status = mock.AsyncMock(return_value={"State": 0})
         await self.client.post("/instances/Plus01/start", data={"csrf": token})
+        await self.jobs()
         amp.instance_power.assert_awaited_once_with("Plus01", "start")
+        self.assertTrue(self.db.one("SELECT 1 FROM audit WHERE action = 'start AMP instance' AND ok = 1"))
         self.assertEqual((await self.client.post("/instances/..%2fx/start", data={"csrf": token})).status, 404)
 
     def test_a_running_game_reports_its_memory_and_uptime(self):
@@ -808,7 +818,9 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Running", overview)
         self.assertIn("Active Users", overview)
         await self.client.post("/manage/Plus01/power/restart", data={"csrf": token})
-        amp.power.assert_awaited_once_with({"InstanceID": "p", "InstanceName": "Plus01"}, "restart")
+        await self.jobs()
+        self.assertEqual(amp.power.await_args.args, ({"InstanceID": "p", "InstanceName": "Plus01"}, "restart"))
+        self.assertTrue(self.db.one("SELECT 1 FROM audit WHERE action = 'restart through AMP' AND ok = 1"))
 
         console = await (await self.client.get("/manage/Plus01/console")).text()
         self.assertIn("Player joined", console)
@@ -996,7 +1008,8 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((profile / ".save").exists())
         token = await self.login("chief")
         with mock.patch("panel.files.amp_running", side_effect=[True, False]):
-            await self.client.post("/manage/Plus01/newgame", data={"csrf": token})
+            await self.client.post("/manage/Plus01/newgame", data={"csrf": token}, allow_redirects=False)
+            await self.jobs()
         self.assertEqual([c.args for c in amp.instance_power.await_args_list],
                          [("Plus01", "stop"), ("Plus01", "start")])
         self.assertFalse((profile / ".save").exists())
@@ -1004,7 +1017,7 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([p.read_text() for p in kept], ["progress"])
         self.assertTrue(trash.exists())
         self.assertTrue(self.db.one("SELECT 1 FROM audit WHERE action = 'new game'"))
-        self.assertIn("is on a new game", await (await self.client.get("/manage/Plus01")).text())
+        self.assertIn("On a new game and starting", await (await self.client.get("/manage/Plus01")).text())
 
     async def test_new_game_on_a_stopped_server_does_not_start_it(self):
         profile = self.root / "Plus01" / "arma-reforger" / "1874900" / "AReforgerMaster" / "profile"
@@ -1014,7 +1027,8 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         self.app[AMP] = amp
         token = await self.login("chief")
         with mock.patch("panel.files.amp_running", return_value=False):
-            await self.client.post("/manage/Plus01/newgame", data={"csrf": token})
+            await self.client.post("/manage/Plus01/newgame", data={"csrf": token}, allow_redirects=False)
+            await self.jobs()
         amp.instance_power.assert_not_awaited()
         self.assertFalse((profile / ".save").exists())
 
@@ -1044,7 +1058,8 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         await self.client.post("/manage/Plus01/delete", data={"csrf": token, "confirm": "plus01"})
         amp.delete_instance.assert_not_awaited()                     # has to be typed exactly
         with mock.patch("panel.files.amp_running", side_effect=[True, False]):
-            await self.client.post("/manage/Plus01/delete", data={"csrf": token, "confirm": "Plus01"})
+            await self.client.post("/manage/Plus01/delete", data={"csrf": token, "confirm": "Plus01"}, allow_redirects=False)
+            await self.jobs()
         amp.instance_power.assert_awaited_once_with("Plus01", "stop")
         amp.delete_instance.assert_awaited_once_with("Plus01")
         saved = list((self.root.parent / files.BACKUPS).glob("Plus01-*.tar.gz"))

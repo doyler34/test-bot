@@ -3,6 +3,13 @@
 {% block body %}
 {% include "_manage_tabs.html" %}
 
+{% set busy = job and not job.done %}
+<section class="card job-box{{ ' is-busy' if busy else (' is-bad' if job and job.error else (' is-done' if job else '')) }}" data-job="/manage/{{ inst }}/status.json"{% if not job %} hidden{% endif %}>
+  <p class="job-head"><span class="spinner" aria-hidden="true"{% if not busy %} hidden{% endif %}></span><b data-job-label>{{ job.label if job else "" }}</b><span class="muted" data-job-by>{% if job %} · {{ job.by }} · {{ job.seconds|span }}{% endif %}</span></p>
+  <p data-job-step>{{ job.step if job else "" }}</p>
+  <p class="warn" data-job-error{% if not job or not job.error %} hidden{% endif %}>{{ job.error if job else "" }}</p>
+</section>
+
 {% if not running %}
 <section class="card">
   <p><span class="pill">AMP off</span> {{ inst }}'s AMP isn't running, so its game server can't run either.</p>
@@ -17,8 +24,8 @@
 {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
 <section class="card">
   <div class="row">
-    <h2>Game server {% if state %}<span class="pill {{ 'on' if state == 'Running' else ('down' if state in ('Failed', 'Stopped') else 'gold') }}">{{ state }}</span>{% endif %}</h2>
-    {% if uptime %}<span class="muted">Up {{ uptime }}</span>{% endif %}
+    <h2>Game server {% if state %}<span data-state class="pill {{ 'on' if state == 'Running' else ('down' if state in ('Failed', 'Stopped') else 'gold') }}">{{ state }}</span>{% endif %}</h2>
+    <span class="muted" data-uptime>{% if uptime %}Up {{ uptime }}{% endif %}</span>
   </div>
   {% if metrics %}
   <div class="tiles manage-metrics">
@@ -31,12 +38,12 @@
     {% for action, label, confirm in [("start", "Start", "Start " ~ inst ~ "?"), ("restart", "Restart", "Restart " ~ inst ~ "? Everyone on it gets kicked."), ("stop", "Stop", "Stop " ~ inst ~ "? Everyone on it gets kicked."), ("update", "Update", "Update " ~ inst ~ "? It stops while the game updates.")] %}
     <form method="post" action="/manage/{{ inst }}/power/{{ action }}" class="inline" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="small {{ 'danger' if action == 'stop' else ('' if action == 'start' else 'ghost') }}">{{ label }}</button>
+      <button class="small {{ 'danger' if action == 'stop' else ('' if action == 'start' else 'ghost') }}"{% if busy %} disabled{% endif %}>{{ label }}</button>
     </form>
     {% endfor %}
     <form method="post" action="/manage/{{ inst }}/newgame" class="inline" data-confirm="Start a new game on {{ inst }}? Everyone on it is kicked and its save is wiped (a copy is kept). It starts again by itself.">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="small danger">New game (hard reset)</button>
+      <button class="small danger"{% if busy %} disabled{% endif %}>New game (hard reset)</button>
     </form>
   </div>
 </section>

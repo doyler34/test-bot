@@ -66,8 +66,48 @@ if (form) {
 const from = document.querySelector("[data-reload-from]");
 from?.addEventListener("change", () => { location.href = "/manage/new?from=" + encodeURIComponent(from.value); });
 
-// Server manager list: while a new server is being set up, check on it every few seconds.
-if (document.querySelector(".setup-progress .spinner")) setTimeout(() => location.reload(), 8000);
+// Server manager list: while a new server is being set up or a job runs, check on it every few seconds.
+if (document.querySelector(".setup-progress .spinner, .mgr-job .spinner")) setTimeout(() => location.reload(), 6000);
+
+// One server's Overview: follow AMP's state and any job (start, stop, new game...) as it goes.
+const jobBox = document.querySelector("[data-job]");
+if (jobBox) {
+  const label = jobBox.querySelector("[data-job-label]"), by = jobBox.querySelector("[data-job-by]");
+  const stepText = jobBox.querySelector("[data-job-step]"), error = jobBox.querySelector("[data-job-error]");
+  const spinner = jobBox.querySelector(".spinner"), statePill = document.querySelector("[data-state]");
+  const uptime = document.querySelector("[data-uptime]");
+  let wasBusy = jobBox.classList.contains("is-busy"), lastState = statePill ? statePill.textContent.trim() : "";
+  const mins = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
+  const check = async () => {
+    if (document.hidden) return;
+    try {
+      const reply = await fetch(jobBox.dataset.job, { credentials: "same-origin", cache: "no-store" });
+      if (!reply.ok) return;
+      const now = await reply.json();
+      const job = now.job;
+      if (job) {
+        jobBox.hidden = false;
+        label.textContent = job.label;
+        by.textContent = ` · ${job.by} · ${mins(job.seconds)}`;
+        stepText.textContent = job.step;
+        error.textContent = job.error;
+        error.hidden = !job.error;
+        spinner.hidden = job.done;
+        jobBox.classList.toggle("is-busy", !job.done);
+        jobBox.classList.toggle("is-bad", !!job.error);
+        jobBox.classList.toggle("is-done", job.done && !job.error);
+      }
+      if (statePill && now.state) statePill.textContent = now.state;
+      if (uptime) uptime.textContent = now.uptime ? `Up ${now.uptime}` : "";
+      const finished = wasBusy && job && job.done;
+      const changed = now.state && lastState && now.state !== lastState && !(job && !job.done);
+      if (finished || changed || (!now.running) !== !document.querySelector("[data-amp-card]")) location.reload();
+      wasBusy = !!(job && !job.done);
+      if (now.state) lastState = now.state;
+    } catch (e) { /* try again next time */ }
+  };
+  setInterval(check, 3000);
+}
 
 // Mods page: tick several mods, then add them together.
 for (const bar of document.querySelectorAll("[data-pick]")) {

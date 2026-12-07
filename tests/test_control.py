@@ -1,3 +1,4 @@
+import asyncio
 import re
 import unittest
 from unittest import mock
@@ -8,7 +9,7 @@ from panel import archive, auth
 from panel.config import PanelConfig, ServerConfig
 from panel.db import PanelDB, now
 from panel.servers import ServerManager
-from panel.web import AMP, create_app
+from panel.web import AMP, JOB_TASKS, create_app
 
 PERSON = "0a1b2c3d-0000-4000-8000-000000000001"
 
@@ -115,6 +116,7 @@ class ControlPageTests(unittest.IsolatedAsyncioTestCase):
         amp = mock.Mock()
         amp.instances = mock.AsyncMock(return_value={"A3x01": {"InstanceID": "x", "InstanceName": "A3x01"}})
         amp.power = mock.AsyncMock()
+        amp.status = mock.AsyncMock(return_value={"State": 20})
         self.app[AMP] = amp
         await self.login("boss")
         self.assertNotIn("/power/", await (await self.client.get("/")).text())      # not on the dashboard cards
@@ -124,7 +126,10 @@ class ControlPageTests(unittest.IsolatedAsyncioTestCase):
         token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
         reply = await self.client.post("/server/one/power/restart", data={"csrf": token}, allow_redirects=False)
         self.assertEqual(reply.headers["Location"], "/")
-        amp.power.assert_awaited_once_with({"InstanceID": "x", "InstanceName": "A3x01"}, "restart")
+        with mock.patch("panel.web.WATCH_PAUSE", 0):
+            await asyncio.gather(*list(self.app[JOB_TASKS]))
+        amp.power.assert_awaited_once()
+        self.assertEqual(amp.power.await_args.args, ({"InstanceID": "x", "InstanceName": "A3x01"}, "restart"))
         self.assertEqual(self.db.all("SELECT action FROM audit WHERE action LIKE '%AMP%'")[0]["action"], "restart through AMP")
         await self.client.post("/logout", data={"csrf": token})
         await self.login("mod")

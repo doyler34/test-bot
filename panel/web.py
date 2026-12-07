@@ -2296,17 +2296,17 @@ async def control_power(request):
         raise web.HTTPFound(back)
     try:
         state, instance = await amp_instance_for(request, request.match_info["id"])
-        await request.app[AMP].power(instance, action)
+        run_job(request, instance["InstanceName"], action.capitalize(),
+                lambda step: power_work(request.app, instance, action, step), audit_as=f"{action} through AMP")
     except AmpError as exc:
         audit(request, f"{action} through AMP", request.match_info["id"], detail=str(exc), ok=False)
         flash(request, f"That didn't work: {exc}", "error")
         raise web.HTTPFound(back)
-    audit(request, f"{action} through AMP", state.config.id)
     alert(request, f"{CONTROL_ACTIONS[action]} {state.config.name}", "From the panel.",
           colour=RED if action == "stop" else GOLD)
-    flash(request, f"{CONTROL_ACTIONS[action]} {state.config.name}. AMP takes a minute or two.")
+    flash(request, f"{CONTROL_ACTIONS[action]} {state.config.name}. AMP takes a minute or two; "
+          "the Server manager shows how it's going.")
     raise web.HTTPFound(back)
-
 
 # The log's hit zones, drawn as nine parts of a body and summed into four groups.
 BODY_PARTS = {"head": ("Head",), "neck": ("Neck",), "chest": ("Chest",), "abdomen": ("Abdomen",), "hips": ("Hips",),
@@ -2931,9 +2931,9 @@ def file_url(inst, rel=""):
     return "/files/" + inst + ("/" + quote(rel) if rel else "")
 
 
-AMP_STATES = {0: "Stopped", 5: "Getting ready", 7: "Configuring", 10: "Starting", 20: "Running", 30: "Restarting",
+AMP_STATES = {-1: "Unknown", 0: "Stopped", 5: "Getting ready", 7: "Configuring", 10: "Starting", 20: "Running", 30: "Restarting",
               40: "Stopping", 45: "Going to sleep", 50: "Asleep", 60: "Waiting", 70: "Installing", 75: "Updating",
-              80: "Waiting for input", 100: "Failed", 200: "Suspended", 250: "Maintenance"}
+              80: "Waiting for input", 100: "Failed", 200: "Suspended", 250: "Maintenance", 999: "Unknown"}
 MANAGE_TABS = (("overview", "Overview", "power"), ("console", "Console", "files"), ("settings", "Settings", "amp_settings"),
                ("mods", "Mods", "mods"), ("arsenal", "Arsenal", "arsenal"), ("vehicles", "Vehicles", "vehicles"),
                ("announcements", "Announcements", "announcements"), ("files", "Files", "files"))
@@ -2967,7 +2967,7 @@ def manage_card(request, root, name, amp_info, panel_states):
             "mods": len(files.parse_mods(settings.get("mods", ""))), "admins": len(parse_ids(settings.get("admins", ""))),
             "max": settings.get("$MaxUsers", ""), "players": len(live.players) if live and live.online else None,
             "map": (live.query.get("map") if live and live.online else "") or "",
-            "panel_id": live.config.id if live else "",
+            "panel_id": live.config.id if live else "", "job": job_view(request.app[JOBS].get(name)),
             "home": next((tab["url"] for tab in manage_tabs(request, name, "")), f"/manage/{name}")}
 
 
@@ -2990,8 +2990,11 @@ async def manage_index(request):
                if only is None or name in only]
     totals = {"running": sum(1 for f in folders if f["game"]), "players": sum(f["players"] or 0 for f in folders),
               "memory": sum(f["game"]["memory"] for f in folders if f["game"])}
+    listed = {f["name"] for f in folders}
+    gone = [(name, job_view(job)) for name, job in request.app[JOBS].items()
+            if name not in listed and (only is None or name in only) and (not job["done"] or now() - job["at"] < 3600)]
     return render(request, "manage_index.html", folders=folders, root=root, has_amp=bool(request.app[AMP]),
-                  totals=totals, setups=sorted(request.app[SETUPS].items(), key=lambda item: -item[1]["at"]))
+                  totals=totals, setups=sorted(request.app[SETUPS].items(), key=lambda item: -item[1]["at"]), gone=gone)
 
 
 SETUPS = web.AppKey("setups", dict)
@@ -3129,6 +3132,97 @@ async def manage_create(request):
 SETUP_TASKS = web.AppKey("setup_tasks", set)
 BUSY_STATES = (5, 7, 10, 70, 75)
 
+# Power buttons and other slow AMP jobs run here, not while the page waits: AMP can take
+# minutes, and a browser or the proxy in front of the panel gives up long before that.
+JOBS = web.AppKey("jobs", dict)
+JOB_TASKS = web.AppKey("job_tasks", set)
+RUNNING, STOPPED, FAILED = 20, 0, 100
+WATCH_PAUSE = 3
+
+
+def job_busy(app, inst):
+    job = app[JOBS].get(inst)
+    return job if job and not job["done"] else None
+
+
+def run_job(request, inst, label, work, audit_as=None):
+    """work(step) runs in the background; step(text) is what the pages show meanwhile.
+    Its result (or why it failed) stays on the server's pages and in the audit log."""
+    busy = job_busy(request.app, inst)
+    if busy:
+        raise AmpError(f"{inst} is still busy with {busy['label'].lower()} ({busy['step']}). Wait for that to finish.")
+    job = {"label": label, "step": "Asking AMP", "done": False, "error": "", "at": now(), "started": now(),
+           "by": request[USER]["username"]}
+    request.app[JOBS][inst] = job
+
+    def step(text):
+        job.update(step=text, at=now())
+
+    async def go():
+        try:
+            result = await work(step)
+            job.update(done=True, step=result or "Done", at=now())
+            audit(request, audit_as or label.lower(), inst, detail=job["step"])
+        except (AmpError, files.FileError, OSError) as exc:
+            job.update(done=True, error=str(exc), step="Didn't finish", at=now())
+            audit(request, audit_as or label.lower(), inst, detail=str(exc), ok=False)
+        except Exception as exc:
+            log.exception("%s on %s failed", label, inst)
+            job.update(done=True, error=f"The panel hit a problem: {exc}", step="Didn't finish", at=now())
+            audit(request, audit_as or label.lower(), inst, detail=str(exc), ok=False)
+
+    task = asyncio.create_task(go())
+    request.app[JOB_TASKS].add(task)
+    task.add_done_callback(request.app[JOB_TASKS].discard)
+    return job
+
+
+async def watch_state(amp, instance, want, step, doing, limit=600, pause=None, after_busy=False):
+    """Read AMP's state until it's one of want, saying each new state as it goes.
+    after_busy waits for a busy state first (an update that hasn't begun yet looks done)."""
+    pause = WATCH_PAUSE if pause is None else pause
+    seen, was_busy = None, not after_busy
+    for _ in range(max(1, int(limit / max(pause, 0.5)))):
+        await asyncio.sleep(pause)
+        try:
+            state = (await amp.status(instance)).get("State")
+        except AmpError:
+            step(f"{doing}: waiting for AMP to answer")
+            continue
+        if state != seen:
+            seen = state
+            step(f"{doing}: {AMP_STATES.get(state, f'state {state}')}")
+        if state in BUSY_STATES or state in (30, 40):
+            was_busy = True
+        if state == FAILED:
+            raise AmpError("AMP says the game server failed. Its Console shows why.")
+        if state in want and was_busy:
+            return state
+    raise AmpError(f"Still {AMP_STATES.get(seen, 'not answering').lower()} after {limit // 60} minutes. "
+                   "Check its Console, or AMP itself.")
+
+
+async def power_work(app, instance, action, step):
+    amp = app[AMP]
+    step({"start": "Asking AMP to start it", "stop": "Asking AMP to stop it", "restart": "Asking AMP to restart it",
+          "update": "Asking AMP to update the game"}[action])
+    await amp.power(instance, action, step=step)
+    if action == "stop":
+        await watch_state(amp, instance, (STOPPED,), step, "Stopping", limit=240)
+        return "Stopped"
+    if action == "update":
+        await watch_state(amp, instance, (STOPPED, RUNNING), step, "Updating", limit=3600, after_busy=True)
+        return "Updated"
+    await watch_state(amp, instance, (RUNNING,), step, "Starting" if action == "start" else "Restarting", limit=900)
+    return "Running"
+
+
+def job_view(job):
+    if not job:
+        return None
+    return {"label": job["label"], "step": job["step"], "done": job["done"], "error": job["error"], "by": job["by"],
+            "seconds": int(job["at"] - job["started"]) if job["done"] else int(now() - job["started"])}
+
 
 async def finish_setup(app, name, settings, start, pause=5, patience=600, download=3600, quick_stop=False):
     """Wait for the new instance to answer, give it its settings, wait out the game
@@ -3177,7 +3271,7 @@ async def finish_setup(app, name, settings, start, pause=5, patience=600, downlo
 
 async def manage_delete(request):
     """Delete a whole server, carefully: named accounts only, its name typed out,
-    stopped first and backed up before AMP removes it."""
+    stopped first and backed up before AMP removes it. Runs in the background."""
     require_on(request, "delete_servers")
     inst = request.match_info["inst"]
     base, _ = server_folder(request)
@@ -3189,27 +3283,33 @@ async def manage_delete(request):
     if not request.app[AMP]:
         flash(request, "The panel has no AMP login yet, so it can't delete servers.", "error")
         raise web.HTTPFound(back)
-    try:
+    amp = request.app[AMP]
+
+    async def work(step):
         if files.amp_running(base):
-            await request.app[AMP].instance_power(inst, "stop")
+            step("Stopping it")
+            await amp.instance_power(inst, "stop")
             for _ in range(60):
-                await asyncio.sleep(1)
+                await asyncio.sleep(min(1, WATCH_PAUSE))
                 if not files.amp_running(base):
                     break
             else:
                 raise AmpError(f"{inst} didn't stop within a minute, so it wasn't deleted.")
+        step("Backing up its settings, saves and logs")
         saved, size = await asyncio.to_thread(files.backup, request.app[FILES_ROOT], base)
         audit(request, "backed up server", inst, detail=f"{saved} ({size // 1024 // 1024} MB)")
-        await request.app[AMP].delete_instance(inst)
-    except (AmpError, OSError) as exc:
-        audit(request, "delete server", inst, detail=str(exc), ok=False)
-        flash(request, f"{inst} wasn't deleted: {exc}", "error")
-        raise web.HTTPFound(back)
-    audit(request, "delete server", inst, detail=f"backup {saved}")
-    alert(request, f"Server deleted: {inst}", f"By {request[USER]['username']}. Backup: {saved}", colour=RED)
-    flash(request, f"Deleted {inst}. A backup of its settings, saves and logs is at {saved}.")
-    raise web.HTTPFound("/manage")
+        step("Deleting it in AMP")
+        await amp.delete_instance(inst)
+        alert(request, f"Server deleted: {inst}", f"By {request[USER]['username']}. Backup: {saved}", colour=RED)
+        return f"Deleted. A backup of its settings, saves and logs is at {saved}."
 
+    try:
+        run_job(request, inst, "Delete", work, audit_as="delete server")
+    except AmpError as exc:
+        flash(request, str(exc), "error")
+        raise web.HTTPFound(back)
+    flash(request, f"Deleting {inst}. Its progress shows below.")
+    raise web.HTTPFound("/manage")
 
 async def manage_newgame(request):
     """A new game on one server: stop it, put its save aside (kept, not deleted) and start it again."""
@@ -3223,36 +3323,39 @@ async def manage_newgame(request):
     if files.save_folder(base) is None:
         flash(request, f"{inst} has no save, so it's already on a new game.")
         raise web.HTTPFound(back)
-    was_running = files.amp_running(base)
-    try:
+    amp = request.app[AMP]
+
+    async def work(step):
+        was_running = files.amp_running(base)
         if was_running:
-            await request.app[AMP].instance_power(inst, "stop")
+            step("Stopping it")
+            await amp.instance_power(inst, "stop")
             for _ in range(90):
-                await asyncio.sleep(1)
+                await asyncio.sleep(min(1, WATCH_PAUSE))
                 if not files.amp_running(base):
                     break
             else:
                 raise AmpError(f"{inst} didn't stop within 90 seconds, so its save was left alone.")
+        step("Putting the old save aside")
         kept = await asyncio.to_thread(files.new_game, request.app[FILES_ROOT], base)
-    except (AmpError, OSError) as exc:
-        audit(request, "new game", inst, detail=str(exc), ok=False)
-        flash(request, f"{inst} wasn't reset: {exc}", "error")
-        raise web.HTTPFound(back)
-    problem = ""
-    manager = request.app[MANAGER]
-    state = next((st for st in manager.states.values()
-                  if (st.config.amp_instance or amp_instance_name(st.config.log_dir)) == inst), None)
-    if was_running:
+        alert(request, f"New game: {inst}", f"By {request[USER]['username']}. The old save is kept at {kept}.", colour=GOLD)
+        if not was_running:
+            return f"On a new game. The old save is kept at {kept}."
+        step("Starting it again")
         try:
-            await request.app[AMP].instance_power(inst, "start")
+            await amp.instance_power(inst, "start")
         except AmpError as exc:
-            problem = f" It didn't start again ({exc}). Start it from here."
-    audit(request, "new game", inst, detail=f"old save kept at {kept}", ok=not problem)
-    alert(request, f"New game: {inst}", f"By {request[USER]['username']}. The old save is kept at {kept}.", colour=GOLD)
-    flash(request, f"{inst} is on a new game. Its old save is kept at {kept}." + problem,
-          "error" if problem else "ok")
-    raise web.HTTPFound(back)
+            raise AmpError(f"It's on a new game (old save kept at {kept}) but didn't start again: {exc}. "
+                           "Start it from here.") from None
+        return f"On a new game and starting. The old save is kept at {kept}."
 
+    try:
+        run_job(request, inst, "New game", work)
+    except AmpError as exc:
+        flash(request, str(exc), "error")
+        raise web.HTTPFound(back)
+    flash(request, f"Starting a new game on {inst}. Its progress shows here.")
+    raise web.HTTPFound(back)
 
 async def manage_overview(request):
     require_on(request, "power")
@@ -3268,26 +3371,44 @@ async def manage_overview(request):
     return render(request, "manage_overview.html", inst=inst, running=running, error=error, metrics=metrics,
                   state=AMP_STATES.get(status.get("State"), "Unknown") if status else "", uptime=status.get("Uptime", ""),
                   has_amp=bool(request.app[AMP]), can_delete=allowed_on(request, "delete_servers", inst),
-                  tabs=manage_tabs(request, inst, "overview"))
+                  job=job_view(request.app[JOBS].get(inst)), tabs=manage_tabs(request, inst, "overview"))
 
 
 async def manage_power(request):
-    """The game server's own power buttons, through that server's AMP."""
+    """The game server's own power buttons, through that server's AMP, in the background."""
     require_on(request, "power")
     inst, action = request.match_info["inst"], request.match_info["action"]
     server_folder(request)
     if action not in ("start", "stop", "restart", "update"):
         raise web.HTTPNotFound()
     try:
-        await request.app[AMP].power(await amp_instance(request, inst), action)
+        instance = await amp_instance(request, inst)
+        run_job(request, inst, {"start": "Start", "stop": "Stop", "restart": "Restart", "update": "Update"}[action],
+                lambda step: power_work(request.app, instance, action, step), audit_as=f"{action} through AMP")
     except AmpError as exc:
         audit(request, f"{action} through AMP", inst, detail=str(exc), ok=False)
         flash(request, str(exc), "error")
         raise web.HTTPFound(f"/manage/{inst}")
-    audit(request, f"{action} through AMP", inst)
     flash(request, {"start": "Starting", "stop": "Stopping", "restart": "Restarting", "update": "Updating"}[action]
-          + f" {inst}'s game server.")
+          + f" {inst}. Its progress shows here; you can leave this page.")
     raise web.HTTPFound(f"/manage/{inst}")
+
+
+async def manage_status(request):
+    """What the Overview page checks every few seconds: AMP's state and any job running."""
+    require_on(request, "power")
+    inst = request.match_info["inst"]
+    base, _ = server_folder(request)
+    running, state, uptime = files.amp_running(base), None, ""
+    if running and request.app[AMP]:
+        try:
+            status = await request.app[AMP].status(await amp_instance(request, inst))
+            state, uptime = status.get("State"), status.get("Uptime", "")
+        except AmpError:
+            pass
+    return web.json_response({"running": running, "state": AMP_STATES.get(state, "") if state is not None else "",
+                              "uptime": uptime, "job": job_view(request.app[JOBS].get(inst))},
+                             headers={"Cache-Control": "no-store"})
 
 
 async def manage_console(request):
@@ -4529,24 +4650,41 @@ async def arsenal_change(request):
 
 
 async def instance_power(request):
-    """Start or stop a whole AMP instance from the panel."""
+    """Start or stop a whole AMP instance from the panel, in the background."""
     require_on(request, "power")
     inst, action = request.match_info["inst"], request.match_info["action"]
-    server_folder(request)
+    base, _ = server_folder(request)
     if action not in ("start", "stop"):
         raise web.HTTPNotFound()
+    referer = request.headers.get("Referer", "")
+    back = referer if "/manage" in referer else "/manage"
+    amp = request.app[AMP]
+
+    async def work(step):
+        step("Asking AMP to " + ("switch it on" if action == "start" else "switch it off"))
+        await amp.instance_power(inst, action)
+        for _ in range(60):
+            await asyncio.sleep(WATCH_PAUSE)
+            if action == "stop" and not files.amp_running(base):
+                return "AMP is off"
+            if action == "start":
+                try:
+                    await amp.status(await amp_instance(request, inst))
+                    return "AMP is on. Press Start to run the game server."
+                except AmpError:
+                    step("Waiting for its AMP to answer")
+        raise AmpError(f"{inst}'s AMP didn't {'answer' if action == 'start' else 'stop'} within two minutes. Check AMP.")
+
     try:
-        if not request.app[AMP]:
+        if not amp:
             raise AmpError("The panel has no AMP login yet. A manager adds it under Settings → AMP login.")
-        await request.app[AMP].instance_power(inst, action)
+        run_job(request, inst, "Start AMP" if action == "start" else "Stop AMP", work, audit_as=f"{action} AMP instance")
     except AmpError as exc:
         audit(request, f"{action} AMP instance", inst, detail=str(exc), ok=False)
         flash(request, str(exc), "error")
-        raise web.HTTPFound(request.headers.get("Referer", "/manage") if "/manage" in request.headers.get("Referer", "") else "/manage")
-    audit(request, f"{action} AMP instance", inst)
-    flash(request, f"{'Starting' if action == 'start' else 'Stopping'} {inst}'s AMP. Give it a few seconds, then reload.")
-    raise web.HTTPFound(request.headers.get("Referer", "/manage") if "/manage" in request.headers.get("Referer", "") else "/manage")
-
+        raise web.HTTPFound(back)
+    flash(request, f"{'Starting' if action == 'start' else 'Stopping'} {inst}'s AMP. Its progress shows on its card.")
+    raise web.HTTPFound(back)
 
 async def network_page(request):
     require(request, "box")
@@ -5156,6 +5294,8 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app[CONSOLE] = {}
     app[SETUPS] = {}
     app[SETUP_TASKS] = set()
+    app[JOBS] = {}
+    app[JOB_TASKS] = set()
     app[RESTARTS] = {}
     app[SITE_LIVE] = {}
     app[FILES_ROOT] = files.instances_root(config.servers)
@@ -5298,6 +5438,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/manage/{inst}", manage_overview)
     app.router.add_post("/manage/{inst}/delete", manage_delete)
     app.router.add_post("/manage/{inst}/power/{action}", manage_power)
+    app.router.add_get("/manage/{inst}/status.json", manage_status)
     app.router.add_post("/manage/{inst}/newgame", manage_newgame)
     app.router.add_route("GET", "/manage/{inst}/console", manage_console)
     app.router.add_get("/manage/{inst}/console.txt", manage_console)

@@ -48,6 +48,15 @@ def parse_ids(value) -> list[str]:
     return seen
 
 
+def app_node(node, known):
+    """Meta.GenericModule.$MaxUsers -> the App.MaxUsers node AMP actually lists, if it lists one."""
+    field = node.rsplit(".", 1)[-1]
+    if not field.startswith("$"):
+        return node
+    found = [k for k in known if k.lower().endswith(".app." + field[1:].lower())]
+    return found[0] if len(found) == 1 else node
+
+
 def format_ids(ids) -> str:
     return ",".join(f'"{i}"' for i in ids)
 
@@ -61,6 +70,16 @@ def instance_name(log_dir: str) -> str:
 
 
 GAME_NODE = "Meta.GenericModule."
+# AMP's own login answers that need a person, not a retry (its AuthenticationResult numbers).
+LOGIN_PROBLEMS = {
+    5: "The panel's AMP account isn't allowed into this server. Give it access to the instance in AMP.",
+    6: "AMP says this server is suspended.",
+    20: "AMP wants the panel's AMP account to change its password. Log in to AMP as it once and change it.",
+    25: "The panel's AMP account is disabled in AMP.",
+    40: "The panel's AMP account has two-factor login on. Use an AMP account without it for the panel.",
+    45: "AMP wants the panel's AMP account to set up two-factor login. Use an AMP account without it for the panel.",
+    500: "AMP's login server didn't answer. Try again in a minute.",
+}
 
 
 class Amp:
@@ -89,7 +108,8 @@ class Amp:
         except ValueError:
             raise AmpError(f"AMP sent something that isn't JSON for {endpoint}.") from None
         if isinstance(data, dict) and "StackTrace" in data:
-            if "unauthori" in str(data.get("Title", "")).lower():
+            said = f"{data.get('Title', '')} {data.get('Message', '')}".lower()
+            if "unauthori" in said or "session" in said:
                 raise AmpSessionError(f"AMP turned the login away on {endpoint}: {data.get('Message') or data['Title']}")
             raise AmpError(f"AMP error on {endpoint}: {data.get('Message') or data.get('Title') or 'unknown'}")
         if isinstance(data, dict) and set(data) == {"result"}:
@@ -103,6 +123,9 @@ class Amp:
         result = await self._post(http, base, "Core/Login", {"username": self.username, "password": self.password,
                                                               "token": "", "rememberMe": False})
         if not isinstance(result, dict) or not result.get("success") or not result.get("sessionID"):
+            code = result.get("result") if isinstance(result, dict) else None
+            if code in LOGIN_PROBLEMS:
+                raise AmpError(LOGIN_PROBLEMS[code])
             reason = result.get("resultReason") if isinstance(result, dict) else ""
             raise AmpError(f"AMP refused the login{': ' + str(reason) if reason else ''}. "
                            "Check the AMP username and password the panel uses.")
@@ -161,11 +184,19 @@ class Amp:
         if isinstance(result, dict) and result.get("Status") is False:
             raise AmpError(f"AMP didn't create {name}: {result.get('Reason') or 'no reason given'}")
 
-    async def delete_instance(self, name):
+    async def delete_instance(self, name, wait=180, pause=3):
+        """AMP deletes in the background and answers with that task, so this waits until
+        the instance is really off its list."""
         self.forget_instances()
         result = await self._ads("ADSModule/DeleteInstance", {"InstanceName": name})
-        if isinstance(result, dict) and result.get("Status") is False:
-            raise AmpError(f"AMP didn't delete {name}: {result.get('Reason') or 'no reason given'}")
+        if isinstance(result, dict) and (result.get("Status") is False or result.get("State") == 3):
+            raise AmpError(f"AMP didn't delete {name}: {result.get('Reason') or result.get('StateMessage') or 'no reason given'}")
+        for _ in range(max(1, int(wait / max(pause, 0.01)))):
+            self.forget_instances()
+            if name not in await self.instances():
+                return
+            await asyncio.sleep(pause)
+        raise AmpError(f"AMP took the delete but {name} is still listed after {wait // 60} minutes. Check AMP.")
 
     async def ask(self, inst, endpoint, args=None):
         """One call to one instance's own API, logged in fresh."""
@@ -192,10 +223,17 @@ class Amp:
                 if isinstance(setting, dict) and setting.get("Name")]
 
     async def set_configs(self, inst, values):
-        """Several settings ({node: value}) in one login; the nodes AMP refused, by reason."""
+        """Several settings ({node: value}) in one login; the nodes AMP refused, by reason.
+        The template's $ fields ($MaxUsers and the ports) are AMP's own App settings, so
+        they're found by name in AMP's settings list instead."""
         refused = {}
         async with aiohttp.ClientSession(timeout=TIMEOUT) as http:
             base, session = await self._instance(http, inst)
+            if any("$" in node for node in values):
+                spec = await self._call(http, base, session, "Core/GetSettingsSpec")
+                known = [s["Node"] for group in (spec.values() if isinstance(spec, dict) else []) for s in group or []
+                         if isinstance(s, dict) and s.get("Node")]
+                values = {app_node(node, known): value for node, value in values.items()}
             for node, value in values.items():
                 try:
                     result = await self._call(http, base, session, "Core/SetConfig", {"node": node, "value": value})
@@ -324,7 +362,7 @@ class Amp:
     async def restart(self, inst):
         await self.power(inst, "restart")
 
-    async def power(self, inst, action, wait=90, pause=3):
+    async def power(self, inst, action, wait=90, pause=3, step=None):
         """Start, stop, restart or update the game server in one instance. Starting
         one whose AMP is off switches that AMP on first and waits for it to answer."""
         endpoint = {"start": "Core/Start", "stop": "Core/Stop", "restart": "Core/Restart",
@@ -336,6 +374,8 @@ class Amp:
             except AmpError:
                 if action != "start" or inst.get("Running"):
                     raise
+                if step:
+                    step("Switching its AMP on first")
                 await self.instance_power(inst["InstanceName"], "start")
                 for _ in range(max(1, int(wait / max(pause, 0.01)))):
                     await asyncio.sleep(pause)

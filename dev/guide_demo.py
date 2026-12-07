@@ -359,11 +359,132 @@ def seed_instances(folder):
         (folder / name).mkdir(parents=True)
         settings = {"name": title, "$MaxUsers": players, "mods": mods if on else "", "admins": '"a","b","c"'}
         (folder / name / files.KVP).write_text(files.SETTINGS_LINE + json.dumps(settings) + "\n", encoding="utf-8")
-    up = {"OYB01": 2 * 3600, "OYB02": 5 * 3600}
-    files.amp_running = lambda base, proc="/proc": True
-    files.game_process = lambda base, proc="/proc": ({"pid": 1, "memory": int(1.4 * GB), "up": up[base.name]}
-                                                      if base.name in up else None)
     return folder
+
+
+class DemoAmp:
+    """A pretend AMP for the demo: power buttons go through the same steps a real one
+    reports (Starting, Ready, Stopping...), a few seconds each, and settings are kept in memory."""
+
+    STEPS = {"start": [(5, 4), (10, 6), (20, 0)], "stop": [(40, 4), (0, 0)], "restart": [(30, 3), (10, 5), (20, 0)],
+             "update": [(75, 8), (20, 0)]}
+
+    def __init__(self, folder):
+        from panel import files
+        self.folder = folder
+        self.amp_on = {"OYB01": True, "OYB02": True, "OYB03": False}
+        self.since = {"OYB01": time.time() - 2 * 3600, "OYB02": time.time() - 5 * 3600}
+        self.plan = {name: [(20 if name in self.since else 0, 0)] for name in self.amp_on}
+        self.started = {name: time.time() for name in self.amp_on}
+        self.values = {}
+        files.amp_running = lambda base, proc="/proc": self.amp_on.get(base.name, False)
+        files.game_process = lambda base, proc="/proc": (
+            {"pid": 1, "memory": int(1.4 * GB), "up": int(time.time() - self.since[base.name])}
+            if self.state(base.name) == 20 and base.name in self.since else None)
+
+    def state(self, name):
+        left = time.time() - self.started[name]
+        for state, seconds in self.plan[name]:
+            if not seconds or left < seconds:
+                if state == 20:
+                    self.since.setdefault(name, time.time())
+                else:
+                    self.since.pop(name, None)
+                return state
+            left -= seconds
+        return self.plan[name][-1][0]
+
+    def go(self, name, action):
+        self.plan[name], self.started[name] = self.STEPS[action], time.time()
+        if action == "update" and self.state(name) == 0:
+            self.plan[name] = [(75, 8), (0, 0)]
+
+    async def instances(self):
+        return {name: {"InstanceID": name.lower(), "InstanceName": name, "FriendlyName": name, "Running": on,
+                       "Module": "GenericModule"} for name, on in self.amp_on.items()}
+
+    def forget_instances(self):
+        pass
+
+    def _need(self, inst):
+        from panel.amp import AmpError
+        if not self.amp_on.get(inst["InstanceName"]):
+            raise AmpError(f"{inst['InstanceName']}'s AMP is off.")
+        return inst["InstanceName"]
+
+    async def status(self, inst):
+        name = self._need(inst)
+        state = self.state(name)
+        up = int(time.time() - self.since[name]) if state == 20 and name in self.since else 0
+        users = {"OYB01": 41, "OYB02": 18}.get(name, 0) if state == 20 else 0
+        return {"State": state, "Uptime": f"{up // 3600:02d}:{up % 3600 // 60:02d}:{up % 60:02d}",
+                "Metrics": {"CPU Usage": {"RawValue": 38 if state == 20 else 2, "MaxValue": 100, "Units": "%"},
+                            "Memory Usage": {"RawValue": 5200 if state == 20 else 300, "MaxValue": 16000, "Units": "MB"},
+                            "Active Users": {"RawValue": users, "MaxValue": 64}}}
+
+    async def power(self, inst, action, wait=90, pause=3, step=None):
+        name = inst["InstanceName"]
+        if not self.amp_on.get(name):
+            if action != "start":
+                self._need(inst)
+            if step:
+                step("Switching its AMP on first")
+            await asyncio.sleep(3)
+            self.amp_on[name] = True
+        self.go(name, action)
+
+    async def restart(self, inst):
+        await self.power(inst, "restart")
+
+    async def instance_power(self, name, action):
+        await asyncio.sleep(2)
+        self.amp_on[name] = action == "start"
+        if action == "stop":
+            self.plan[name], self.started[name] = [(0, 0)], time.time()
+
+    def _kvp(self, name):
+        from panel import files
+        line = (self.folder / name / files.KVP).read_text(encoding="utf-8").splitlines()[0]
+        return json.loads(line[len(files.SETTINGS_LINE):])
+
+    async def setting(self, inst, key):
+        return str(self.values.get((self._need(inst), key), self._kvp(inst["InstanceName"]).get(key, "")))
+
+    async def change_setting(self, inst, key, change):
+        value = change(await self.setting(inst, key))
+        self.values[(inst["InstanceName"], key)] = value
+        return value
+
+    async def admins(self, inst):
+        from panel.amp import parse_ids
+        return parse_ids(await self.setting(inst, "admins"))
+
+    async def change_admins(self, inst, add=(), remove=()):
+        from panel.amp import format_ids
+        ids = [i for i in await self.admins(inst) if i not in remove]
+        ids += [i for i in add if i not in ids]
+        self.values[(inst["InstanceName"], "admins")] = format_ids(ids)
+        return ids
+
+    async def configs(self, inst, nodes):
+        name = self._need(inst)
+        return [{"Name": node.rsplit(".", 1)[-1], "Node": node, "InputType": "text", "Subcategory": "Server:dns:1",
+                 "CurrentValue": self.values.get((name, node), "")} for node in nodes]
+
+    async def settings_spec(self, inst):
+        self._need(inst)
+        return {}
+
+    async def set_config(self, inst, node, value):
+        self.values[(self._need(inst), node)] = value
+
+    async def set_configs(self, inst, values):
+        for node, value in values.items():
+            await self.set_config(inst, node, value)
+        return {}
+
+    async def send_console(self, inst, message):
+        self._need(inst)
 
 
 async def main(port, public=False):
@@ -414,6 +535,7 @@ async def main(port, public=False):
     manager = ServerManager(config, db, sampler=sampler)
     app = create_app(config, db, manager)
     app[panel.web.FILES_ROOT] = seed_instances(root / "instances")
+    app[panel.web.AMP] = DemoAmp(app[panel.web.FILES_ROOT])
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0" if public else "127.0.0.1", port).start()
