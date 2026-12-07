@@ -1,7 +1,8 @@
 """Set up a test copy of the panel beside the real one.
 
-Run from the test copy's folder, with the path of the real panel:
-    /root/oyb-panel/.venv/bin/python dev/test_copy.py /root/oyb-panel
+Run from the test copy's folder, with the path of the real panel and, if Caddy
+puts it behind a domain, that domain:
+    /root/oyb-panel/.venv/bin/python dev/test_copy.py /root/oyb-panel test.oybgaming.com
 
 It writes panel.local.json here from the real one (own port, test_copy on, no Discord
 webhook or BattleMetrics token) and takes a copy of the real database, so the test
@@ -17,7 +18,7 @@ PORT = 8095
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
-def main(live):
+def main(live, domain=""):
     live = Path(live).resolve()
     here = Path.cwd().resolve()
     taken = json.loads((live / "panel.local.json").read_text(encoding="utf-8")).get("port")
@@ -49,8 +50,8 @@ def main(live):
     copy.commit()
     copy.close()
 
-    raw.update(listen="0.0.0.0", port=PORT, cookie_secure=False, database=str(target), test_copy=True,
-               discord_webhook="", battlemetrics_token="", site_hosts=[])
+    raw.update(listen="127.0.0.1" if domain else "0.0.0.0", port=PORT, cookie_secure=bool(domain),
+               database=str(target), test_copy=True, discord_webhook="", battlemetrics_token="", site_hosts=[])
     config = here / "panel.local.json"
     config.write_text(json.dumps(raw, indent=2), encoding="utf-8")
     config.chmod(0o600)
@@ -59,4 +60,4 @@ def main(live):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "/root/oyb-panel")
+    main(sys.argv[1] if len(sys.argv) > 1 else "/root/oyb-panel", sys.argv[2] if len(sys.argv) > 2 else "")
