@@ -56,6 +56,9 @@ class PanelConfig:
     amp: dict = field(default_factory=dict)
     # The only panel accounts that get the box console, whatever their role.
     console_users: tuple[str, ...] = ("gazlagom", "burd")
+    # A second panel beside the real one: it watches the live servers but sends no
+    # game server commands, Discord alerts or BattleMetrics bans of its own.
+    test_copy: bool = False
     servers: list[ServerConfig] = field(default_factory=list)
 
     def server(self, server_id: str) -> ServerConfig | None:
@@ -134,6 +137,7 @@ def load_config(path: str | os.PathLike | None = None) -> PanelConfig:
         discord_webhook=str(raw.get("discord_webhook") or ""),
         oyb_data=str(raw.get("oyb_data") or "data"),
         suspicion=suspicion,
+        test_copy=bool(raw.get("test_copy", False)),
         site_hosts=[str(h).strip().lower() for h in raw.get("site_hosts", []) if str(h).strip()],
         battlemetrics_token=str(raw.get("battlemetrics_token") or "").strip(),
         battlemetrics_ban_list=str(raw.get("battlemetrics_ban_list") or "").strip(),

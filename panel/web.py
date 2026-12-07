@@ -5301,7 +5301,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app[FILES_ROOT] = files.instances_root(config.servers)
     app[PICTURES] = Path(config.database).resolve().parent / "server-pictures"
     app[BM] = BanSync(app[DB], config.battlemetrics_token, config.battlemetrics_ban_list) \
-        if config.battlemetrics_token else None
+        if config.battlemetrics_token and not config.test_copy else None
     app[AMP] = Amp(**config.amp) if config.amp else None
 
     async def amp_power(state, action):
@@ -5320,7 +5320,8 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
                              autoescape=True, trim_blocks=True, lstrip_blocks=True)
     env.filters.update(axis=_axis, rolename=lambda role: auth.ROLE_NAMES.get(role, role), tone=lambda name: sum(map(ord, name.lower())) % 6, ts=_ts, ago=_ago, clock=_clock, hms=_hms, until=_until, span=_span, gb=memory.gb,
                        part=lambda zone: body_part(zone) if zone else "", filesize=_filesize)
-    env.globals.update(ban_reasons=reason_options(BAN_REASONS), kick_reasons=reason_options(KICK_REASONS))
+    env.globals.update(ban_reasons=reason_options(BAN_REASONS), kick_reasons=reason_options(KICK_REASONS),
+                       test_copy=config.test_copy)
     app[JINJA] = env
     app[WORKSHOP] = workshop.Workshop()
 
@@ -5331,7 +5332,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
                 app[BM].start()
             if heights.load() is None:
                 asyncio.get_running_loop().run_in_executor(None, heights.ensure)
-            if network_tuned(app[DB]):
+            if network_tuned(app[DB]) and not config.test_copy:
                 # A reboot clears the send queue length; nothing in it disturbs the link.
                 asyncio.get_running_loop().run_in_executor(None, apply_network_tune)
             yield

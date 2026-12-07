@@ -12,6 +12,7 @@
 {% block head %}{% endblock %}
 </head>
 <body{% if user %} class="app{% block body_class %}{% endblock %}"{% endif %}>
+{% if test_copy %}<div class="test-copy-bar">Test copy. It watches the live servers but never kicks, bans or posts to Discord. Start, stop and settings changes are real.</div>{% endif %}
 {% if user %}
 {#- Which part of the menu a page belongs to, by its address. Pages keep their own addresses. -#}
 {% set data_pages = ('/data', '/bot/data', '/ip-lookup', '/network', '/attacks', '/audit', '/console') %}

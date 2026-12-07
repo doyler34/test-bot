@@ -3104,3 +3104,6 @@ header.bar { overflow: visible; border-radius: 0; }
   background: rgba(242, 145, 63, .08); font-size: .82rem; color: #e6ece9; }
 .mgr-job.bad { border-color: rgba(224, 68, 58, .5); background: rgba(224, 68, 58, .08); }
 .manage-power button[disabled] { opacity: .45; cursor: not-allowed; }
+
+.test-copy-bar { position: sticky; top: 0; z-index: 200; padding: 6px 12px; background: #b8862b; color: #111;
+  font-size: 13px; font-weight: 600; text-align: center; }

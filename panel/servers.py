@@ -187,7 +187,7 @@ class ServerManager:
                  alerts: Alerts | None = None):
         self.config = config
         self.db = db
-        self.alerts = alerts or Alerts(config.discord_webhook)
+        self.alerts = alerts or Alerts("" if config.test_copy else config.discord_webhook)
         self.client_factory = client_factory
         self.sampler = sampler
         self.settle = memory.SETTLE_SECONDS
@@ -1042,6 +1042,8 @@ class ServerManager:
             raise RconError("unknown server")
         if not (state.online and state.client):
             raise RconError(state.error or "server is offline")
+        if self.config.test_copy and text != state.config.commands["players"]:
+            raise RconError("this is the test copy, which only watches the game servers")
         try:
             return await state.client.command(text)
         except RconReply:
