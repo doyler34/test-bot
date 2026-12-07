@@ -13,13 +13,16 @@ import sqlite3
 import sys
 from pathlib import Path
 
-PORT = 8090
+PORT = 8095
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def main(live):
     live = Path(live).resolve()
     here = Path.cwd().resolve()
+    taken = json.loads((live / "panel.local.json").read_text(encoding="utf-8")).get("port")
+    if taken == PORT:
+        sys.exit(f"The real panel already uses port {PORT}; change PORT in this script.")
     if here == live:
         sys.exit("Run this from the test copy's folder, not the real panel's.")
     raw = json.loads((live / "panel.local.json").read_text(encoding="utf-8"))
