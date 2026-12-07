@@ -173,6 +173,22 @@ def _string(data, at):
     return data[at:end].decode("utf-8", "replace"), end + 1
 
 
+MODES = {"Campaign": "Conflict", "CombatOps": "Combat Ops", "Combat_Ops": "Combat Ops", "GameMaster": "Game Master",
+         "GM": "Game Master", "Tutorial": "Tutorial", "Training": "Training"}
+
+
+def map_label(text):
+    """The server browser gets the game's own text key for official scenarios
+    ("#AR-Campaign_ScenarioName_Everon"); this turns it into "Everon · Conflict"."""
+    found = re.fullmatch(r"#AR-(\w+?)_ScenarioName_(\w+)", text or "")
+    if not found:
+        return text
+    mode, island = found.groups()
+    island = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", island).replace("_", " ")
+    mode = MODES.get(mode, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", mode).replace("_", " "))
+    return f"{island} · {mode}"
+
+
 def parse_info(data):
     """The useful parts of an A2S_INFO reply."""
     if data[:5] != b"\xff\xff\xff\xffI":
@@ -187,7 +203,7 @@ def parse_info(data):
         version = _string(data, at + 9)[0]
     except (IndexError, ValueError):
         version = ""
-    return {"name": name, "map": game_map, "players": players, "slots": slots, "version": version}
+    return {"name": name, "map": map_label(game_map), "players": players, "slots": slots, "version": version}
 
 
 class _Query(asyncio.DatagramProtocol):

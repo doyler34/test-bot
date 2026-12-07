@@ -32,6 +32,11 @@ def fake_proc(root, cpu, rx, udp_err, rcvbuf, rx_drop=0):
 
 
 class ReadingTests(unittest.TestCase):
+    def test_official_scenarios_get_a_readable_name(self):
+        self.assertEqual(monitor.map_label("#AR-Campaign_ScenarioName_Everon"), "Everon · Conflict")
+        self.assertEqual(monitor.map_label("#AR-CombatOps_ScenarioName_Arland"), "Arland · Combat Ops")
+        self.assertEqual(monitor.map_label("OYB Everon"), "OYB Everon")
+
     def test_box_rates_from_two_readings(self):
         with tempfile.TemporaryDirectory() as root:
             fake_proc(root, (100, 100, 800), 1_000_000, 0, 0)

@@ -2101,7 +2101,7 @@ body.app { padding-left: 0; }
 .bar-nav a.on svg { stroke: var(--gold); opacity: 1; }
 .bar-search { flex: 0 1 300px; margin-left: auto; }
 .bar .bell { margin-left: 0; }
-body.app main { max-width: 1480px; padding: 26px clamp(14px, 2.4vw, 32px) 64px; }
+body.app main { max-width: 1640px; margin: 0 auto; padding: 26px clamp(14px, 2.4vw, 32px) 64px; }
 @media (max-width: 1280px) { .bar-nav svg { display: none; } .bar-nav a { padding: 0 11px; } }
 @media (max-width: 1080px) { .bar-search { flex-basis: 44px; } .bar-search input { padding: 0; width: 44px; color: transparent; cursor: pointer; } .bar-search input:focus { width: 240px; padding: 0 12px 0 38px; color: inherit; } .pop-wrap.me .name { display: none; } }
 
@@ -3107,3 +3107,11 @@ header.bar { overflow: visible; border-radius: 0; }
 
 .test-copy-bar { position: sticky; top: 0; z-index: 200; padding: 6px 12px; background: #b8862b; color: #111;
   font-size: 13px; font-weight: 600; text-align: center; }
+
+.live-map .ctl-map-panel > p.muted { margin: 0; padding: 64px 24px 24px; }
+.ctl-info dd { min-width: 0; overflow-wrap: anywhere; }
+.ctl-players { scrollbar-width: thin; scrollbar-color: #33413d transparent; }
+.ctl-players::-webkit-scrollbar { width: 8px; }
+.ctl-players::-webkit-scrollbar-thumb { background: #33413d; border-radius: 8px; }
+.ctl-players::-webkit-scrollbar-track { background: transparent; }
+.roster .ctl-panel-head .ctl-search { min-width: 112px; }
