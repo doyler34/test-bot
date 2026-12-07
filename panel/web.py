@@ -38,7 +38,7 @@ from .reasons import BAN_REASONS, KICK_REASONS, options as reason_options, with_
 from .rcon import RconError
 from .battlemetrics import BanSync
 from .suspicion import DAMAGE, DEFAULTS as SUS_DEFAULTS, LIMITS as SUS_LIMITS, body_part, check_settings as check_sus
-from .servers import (ATTACK_LOGINS, ATTACK_WINDOW, UNREACHABLE_AFTER, RconError, ServerManager, clean, systemctl,
+from .servers import (BY_PERSON, ATTACK_LOGINS, ATTACK_WINDOW, UNREACHABLE_AFTER, RconError, ServerManager, clean, systemctl,
                       valid_identity)
 
 log = logging.getLogger("panel.web")
@@ -371,7 +371,13 @@ async def session(request, handler):
             raise web.HTTPForbidden(text="This form expired. Go back, reload the page and try again.")
     if user["must_change"] and request.path not in ("/account", "/logout"):
         raise web.HTTPFound("/account")
-    return await handler(request)
+    if request.method != "POST":
+        return await handler(request)
+    pressed = BY_PERSON.set(True)
+    try:
+        return await handler(request)
+    finally:
+        BY_PERSON.reset(pressed)
 
 
 # login

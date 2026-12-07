@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import json
 import logging
 import math
@@ -18,6 +19,10 @@ from .alerts import Alerts
 from .connections import LogReader
 from .db import PanelDB, now
 from .rcon import RconClient, RconError, RconReply
+
+# Set while a person's button press is being handled, so a test copy can tell their
+# kicks and bans from the ones the panel makes by itself.
+BY_PERSON = contextvars.ContextVar("by_person", default=False)
 from bot.discord import welcome_doc
 from bot.discord.ban_roles import length_text
 from .suspicion import DEFAULTS, Detector, check_settings
@@ -219,15 +224,17 @@ class ServerManager:
             self._tasks.append(asyncio.create_task(self._watch_amp()))
 
     def _start_state(self, state: ServerState):
+        # A server added while someone's request runs still watches as the panel, not as them.
+        own = contextvars.Context()
         tasks = self._state_tasks.setdefault(state.config.id, [])
         if state.config.configured:
-            tasks.append(asyncio.create_task(self._run(state)))
+            tasks.append(own.run(asyncio.create_task, self._run(state)))
         else:
             state.error = ("RCON is not set up in this server's serverconfig.json" if state.config.amp_instance
                            else "RCON is not set up in panel.local.json")
         if state.config.log_dir:
-            tasks.append(asyncio.create_task(self._watch_logs(state)))
-            tasks.append(asyncio.create_task(self._watch_loadouts(state)))
+            tasks.append(own.run(asyncio.create_task, self._watch_logs(state)))
+            tasks.append(own.run(asyncio.create_task, self._watch_loadouts(state)))
         self._tasks.extend(tasks)
 
     def add_server(self, config: ServerConfig) -> ServerState:
@@ -1042,8 +1049,8 @@ class ServerManager:
             raise RconError("unknown server")
         if not (state.online and state.client):
             raise RconError(state.error or "server is offline")
-        if self.config.test_copy and text != state.config.commands["players"]:
-            raise RconError("this is the test copy, which only watches the game servers")
+        if self.config.test_copy and text != state.config.commands["players"] and not BY_PERSON.get():
+            raise RconError("this is the test copy, which leaves automatic kicks and bans to the real panel")
         try:
             return await state.client.command(text)
         except RconReply:

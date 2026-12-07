@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ from unittest import mock
 from panel.config import PanelConfig, ServerConfig, load_config
 from panel.db import PanelDB
 from panel.rcon import RconError
-from panel.servers import ServerManager
+from panel.servers import BY_PERSON, ServerManager
 
 
 class TestCopyTests(unittest.IsolatedAsyncioTestCase):
@@ -19,7 +20,7 @@ class TestCopyTests(unittest.IsolatedAsyncioTestCase):
         state.online, state.client = True, mock.Mock(command=mock.AsyncMock(return_value="ok"))
         return manager, state.client
 
-    async def test_the_test_copy_reads_players_but_sends_nothing_else(self):
+    async def test_the_test_copy_only_kicks_and_bans_when_a_person_presses(self):
         manager, client = self.manager(True)
         self.assertEqual(await manager.command("one", "#players"), "ok")
         with self.assertRaisesRegex(RconError, "test copy"):
@@ -27,7 +28,27 @@ class TestCopyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RconError, "test copy"):
             await manager.command("one", "#ban create x 0 y")
         client.command.assert_awaited_once_with("#players")
+        pressed = BY_PERSON.set(True)
+        try:
+            await manager.kick("one", "4")
+        finally:
+            BY_PERSON.reset(pressed)
+        client.command.assert_awaited_with("#kick 4")
         self.assertFalse(manager.alerts.enabled)
+
+    async def test_a_server_added_during_a_button_press_still_watches_as_the_panel(self):
+        manager, _ = self.manager(True)
+        seen = []
+        async def run(state):
+            seen.append(BY_PERSON.get())
+        manager._run = run
+        pressed = BY_PERSON.set(True)
+        try:
+            manager.add_server(ServerConfig("two", "Two", rcon_port=2, rcon_password="pw"))
+        finally:
+            BY_PERSON.reset(pressed)
+        await asyncio.gather(*manager._state_tasks["two"])
+        self.assertEqual(seen, [False])
 
     async def test_the_real_panel_still_sends(self):
         manager, client = self.manager(False)
