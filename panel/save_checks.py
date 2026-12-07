@@ -16,14 +16,21 @@ HOME_REACH = 300
 MINE_REACH = 75
 # Two supply changes this close in size look like the same supplies moving.
 SAME_AMOUNT = 0.15
-# Below this height a player on foot is under the map (the sea is at 0, and there's no diving).
-UNDER_MAP = -2
+# Where the ground height isn't known: this far below the sea, swimming can't put anyone.
+UNDER_MAP = -15
 MINE_SIDES = (("PMN", "USSR"), ("TM62", "USSR"), ("M14", "US"), ("M15", "US"))
 # This many players caught by the same check between the same two autosaves is something they did together:
 # a helicopter or truck ride, a base capture. Not a cheat, so it stays in the panel as one line.
 GROUP = 3
 # XP limits are per this many seconds between autosaves, so a long gap doesn't flag normal play.
 XP_PER = 600
+# Vehicles taken out are counted within this long; over a whole long game anyone gets through plenty.
+SPAWN_WINDOW = 3600
+# Faster than this between two autosaves (metres a second) nothing in the game moves: a helicopter
+# flat out is about 70.
+TELEPORT_SPEED = 80
+# On foot this far under the ground is under the map; a little below allows for slopes between height points.
+UNDER_GROUND = 3
 
 
 def mine_side(name):
@@ -155,9 +162,11 @@ def vehicles(before, after, s, name, game_vehicles, roadkills, home_wrecks):
             yield ("Vehicle griefing", ("roadkill", identity),
                    f"**{name(identity)}** has run over {count} teammates with a vehicle this game.")
     for identity, ids in game_vehicles.items():
-        if len(ids) >= s["vehicle_spawns"]:
+        times = sorted(ids.values()) if isinstance(ids, dict) else []
+        busiest = max((sum(1 for t in times if start <= t < start + SPAWN_WINDOW) for start in times), default=0)
+        if busiest >= s["vehicle_spawns"]:
             yield ("Vehicle griefing", ("spawns", identity),
-                   f"**{name(identity)}** has taken {len(ids)} vehicles out this game.")
+                   f"**{name(identity)}** took {busiest} vehicles out within an hour ({len(times)} this game).")
     homes = [b for b in after.get("base", {}).values() if b.get("hq") and placed(b)]
     for key, v in after.get("build", {}).items():
         old = before.get("build", {}).get(key)
@@ -184,22 +193,36 @@ def own_mines(after, s):
                    f"{base['faction']} holds. Their own side walks there.")
 
 
-def movement(before, after, gap, s, name):
+def ground_at(after):
+    """The ground height at a point, for the maps we have heights for; None for the rest."""
+    world = ((after.get("match") or {}).get("now") or {}).get("map", "")
+    if world != "Everon":
+        return None
+    from bot.mortar import heights
+    grid = heights.load()
+    return (lambda x, z: grid.at(x, z)) if grid else None
+
+
+def movement(before, after, gap, s, name, ground=None):
     for identity, p in after.get("player", {}).items():
         if not placed(p) or p.get("dead"):
             continue
-        if p.get("y") is not None and p["y"] < UNDER_MAP and not p.get("seat"):
-            yield ("Under the map", ("under", identity),
-                   f"**{name(identity)}** is under the map, {-p['y']:.0f} m below sea level and not in a vehicle.")
+        if p.get("y") is not None and not p.get("seat"):
+            floor = ground(p["x"], p["z"]) if ground else None
+            under = p["y"] < floor - UNDER_GROUND if floor is not None else p["y"] < UNDER_MAP
+            if under:
+                depth = f"{floor - p['y']:.0f} m under the ground" if floor is not None else f"{-p['y']:.0f} m below sea level"
+                yield ("Under the map", ("under", identity),
+                       f"**{name(identity)}** is under the map, {depth} and not in a vehicle.")
         old = before.get("player", {}).get(identity)
         if (not old or not placed(old) or old.get("dead") or old.get("body") != p.get("body")
                 or old.get("seat") or p.get("seat")):
             continue
         moved = far(old, p)
-        if moved >= s["teleport_km"] * 1000:
+        if moved >= s["teleport_km"] * 1000 and moved / max(gap, 1) > TELEPORT_SPEED:
             yield ("Teleport", ("teleport", identity),
-                   f"**{name(identity)}** moved {moved / 1000:.1f} km in {minutes(gap)} between two autosaves, on foot "
-                   "in both, without dying. A vehicle ride in between can do this, so check before acting.")
+                   f"**{name(identity)}** moved {moved / 1000:.1f} km in {max(round(gap), 1)} seconds between two "
+                   "autosaves, on foot in both, without dying. Not even a helicopter is that fast.")
 
 
 def together(found, title, what, name_of):
@@ -242,7 +265,7 @@ def run(before, after, gap, s, name, kills, game_vehicles, roadkills, home_wreck
     if s["ownmines_on"]:
         found += own_mines(after, s)
     if s["teleport_on"]:
-        found += movement(before, after, gap, s, name)
+        found += movement(before, after, gap, s, name, ground_at(after))
     found = together(found, "Teleport", "they moved together, most likely one helicopter or truck ride.", name)
     found = together(found, "XP farming", "they gained XP together, most likely capturing or defending a base.", name)
     return [(title, once, text, route(title, once, s)) for title, once, text in found]

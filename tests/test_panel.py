@@ -772,9 +772,9 @@ class MassTeamkillTests(unittest.TestCase):
 
     def test_mine_spam_goes_to_the_staff_channel_once(self):
         at = now()
-        events = [{"kind": "kill", "at": at + n, "relation": "ENEMY", "killer": BUFORD, "killer_name": "Buford",
-                   "killer_label": "Buford", "victim": person(n), "victim_name": f"V{n}", "damage": "EXPLOSIVE",
-                   "zone": "LFoot", "distance": 2400.0} for n in range(7)]
+        events = [{"kind": "kill", "at": at + n, "relation": "TK" if n == 4 else "ENEMY", "killer": BUFORD,
+                   "killer_name": "Buford", "killer_label": "Buford", "victim": person(n), "victim_name": f"V{n}",
+                   "damage": "EXPLOSIVE", "zone": "LFoot", "distance": 2400.0} for n in range(7)]
         self.manager.check(self.manager.states["one"], events)
         alerts = self.db.staff_alerts()
         self.assertEqual(len(alerts), 1)
@@ -955,7 +955,7 @@ class AutoPunishTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mines_on_enemies_are_alerted_but_never_punished(self):
         self.settings(mines=3, mines_kick=2, mines_ban=4)
-        events = [self.mine_kill(n, "ENEMY") for n in range(6)]
+        events = [self.mine_kill(n, "ENEMY") for n in range(5)] + [self.mine_kill(5, "TK")]
         for action in self.manager.check(self.state, events):
             await self.manager.auto_punish(self.state, *action)
         self.assertEqual((self.kicked, self.db.active_ban(BUFORD)), ([], None))
@@ -2410,7 +2410,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('name="tk_kick_on" checked', page)
         self.assertIn('name="tk_ban_on" checked', page)
         self.assertNotIn('name="mines_kick_on" checked', page)
-        self.assertIn('name="xp_gain" type="number" min="100" max="100000" value="1000"', page)
+        self.assertIn('name="xp_gain" type="number" min="100" max="100000" value="2500"', page)
         self.assertIn('name="evasion_on" checked', page)
         self.assertIn('name="mines_ban_on" checked', page)
         self.assertIn('<option value="0" selected>Permanent</option>', page)

@@ -188,7 +188,8 @@ class Detector:
         return e.get("killer") or self.names.get(owner) or f"name:{owner}"
 
     def _mine(self, e):
-        """Explosive kills to the feet by one player, all game: most likely AP mines.
+        """Explosive kills to the feet by one player, all game: most likely AP mines. Mining the enemy is
+        what mines are for, so it only flags once one of them has killed a teammate.
         Once it flags, one running line keeps the count and who they killed."""
         limit, owner, key = self.s["mine_kills"], e.get("killer_label"), self.mine_owner(e)
         if not limit or key is None:
@@ -198,7 +199,7 @@ class Detector:
         side = {"TK": "tk", "ENEMY": "enemy"}.get(e.get("relation"), "after")
         tally[side] += 1
         count = sum(tally["victims"].values())
-        if not tally["flagged"] and count < limit:
+        if not tally["flagged"] and (count < limit or not tally["tk"]):
             return []
         first = not tally["flagged"]
         tally["flagged"] = True

@@ -99,7 +99,7 @@
   <div class="rule-grid">
   <section class="card rule">
     {{ head("AP mine spam", "mines_on", "mixed") }}
-    <p class="muted">Mine kills (an explosion to the foot) by one player in one game. Mining the enemy is fair play, so Discord only hears once teammates die to them.</p>
+    <p class="muted">Mine kills (an explosion to the foot) by one player in one game. Mining the enemy is fair play, so nothing shows until at least one teammate dies to them, and Discord only hears after the number below.</p>
     <div class="grid">
       <label>Mine kills to flag <input name="mines" type="number" min="2" max="50" value="{{ doc.mines }}" inputmode="numeric"></label>
       <label>Teammates killed before Discord <input name="mines_discord_tk" type="number" min="0" max="50" value="{{ doc.mines_discord_tk }}" inputmode="numeric"></label>
@@ -134,7 +134,7 @@
 
   <section class="card rule">
     {{ head("Teleporting and under the map", "teleport_on", doc.teleport_discord) }}
-    <p class="muted">On foot in both saves, same life, and moved this far; or on foot below sea level. Under the map always goes to Discord.</p>
+    <p class="muted">On foot in both saves, same life, and moved this far faster than a helicopter could; or on foot more than 3 m under the ground. Under the map always goes to Discord.</p>
     <div class="grid">
       <label>Kilometres between two saves <input name="teleport_km" type="number" min="1" max="15" value="{{ doc.teleport_km }}" inputmode="numeric"></label>
       {{ way("teleport", "A teleport") }}
@@ -148,7 +148,7 @@
     <div class="grid">
       <label>Teammates run over <input name="vehicle_roadkills" type="number" min="1" max="50" value="{{ doc.vehicle_roadkills }}" inputmode="numeric"></label>
       <label>Wrecks at a main base <input name="vehicle_wrecks" type="number" min="1" max="50" value="{{ doc.vehicle_wrecks }}" inputmode="numeric"></label>
-      <label>Vehicles taken out <input name="vehicle_spawns" type="number" min="2" max="100" value="{{ doc.vehicle_spawns }}" inputmode="numeric"></label>
+      <label>Vehicles taken out within an hour <input name="vehicle_spawns" type="number" min="2" max="100" value="{{ doc.vehicle_spawns }}" inputmode="numeric"></label>
       {{ way("spawns", "Vehicles taken out") }}
       {{ ping("vehicle_ping_role") }}
     </div>

@@ -375,7 +375,7 @@ def default_staffalerts():
 
 
 # The autosave exploit checks: each has a switch, its limits and a role to ping. They only alert for now.
-EXPLOIT_DEFAULTS = {"xp_on": True, "xp_gain": 1000, "xp_ping_role": "",
+EXPLOIT_DEFAULTS = {"xp_on": True, "xp_gain": 2500, "xp_ping_role": "",
                     "supply_on": True, "supply_gain": 1500, "supply_ping_role": "",
                     "grief_on": True, "grief_count": 3, "grief_ping_role": "",
                     "vehicle_on": True, "vehicle_roadkills": 3, "vehicle_wrecks": 3, "vehicle_spawns": 10,

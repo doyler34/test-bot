@@ -2,6 +2,22 @@
 import re
 
 BOLD = re.compile(r"\*\*(.+?)\*\*")
+LABELS = ("Joined shortly before: ", "Getting kills close by at the time: ")
+
+
+def named_in(text):
+    """The players an incident points at: who joined just before it and who was getting kills close by.
+    Everyone else who happened to be on stays in the incident's own list, not on their card."""
+    text, found = text or "", set()
+    for label in LABELS:
+        at = text.find(label)
+        if at < 0:
+            continue
+        part = text[at + len(label):]
+        stops = [part.find(other) for other in LABELS if part.find(other) >= 0]
+        part = part[:min(stops)] if stops else part
+        found |= {n.strip() for n in part.strip().rstrip(".").split(", ") if n.strip()}
+    return found
 
 
 def alert_kind(title, groups):
@@ -44,7 +60,10 @@ def build(alerts, incidents, unusual, resolve, groups, server_names, labels):
                           "server": server, "quiet": quiet})
 
     for i in incidents:
+        named = named_in(i["text"])
         for p in i["players"]:
+            if p["name"] not in named:
+                continue
             add(case(p["identity"], p["name"]), "incidents", i["at"], "On at an incident", i["text"],
                 server_names.get(i["server"]) or i["server"])
 

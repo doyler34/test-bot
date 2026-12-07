@@ -1211,13 +1211,13 @@ class PanelDB:
         return len(rows)
 
     def game_vehicles(self, server, game):
-        """{player: {vehicle id}} for every vehicle a player took out this game, from the kept autosaves."""
+        """{player: {vehicle id: first autosave it was in}} for every vehicle a player took out this game."""
         out = {}
-        for r in self.all("SELECT DISTINCT key, data FROM save_rows WHERE server = ? AND game = ? AND kind = 'build'"
-                          " AND data LIKE '%\"kind\": \"vehicle\"%'", server, game):
+        for r in self.all("SELECT key, data, MIN(saved) AS first FROM save_rows WHERE server = ? AND game = ?"
+                          " AND kind = 'build' AND data LIKE '%\"kind\": \"vehicle\"%' GROUP BY key", server, game):
             author = json.loads(r["data"]).get("author")
             if author:
-                out.setdefault(author, set()).add(r["key"])
+                out.setdefault(author, {})[r["key"]] = r["first"]
         return out
 
     def prune_save_history(self, days=7):

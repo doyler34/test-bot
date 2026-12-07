@@ -32,15 +32,16 @@ class Checks(unittest.TestCase):
                                [] if wrecks is None else wrecks)
 
     def test_xp_without_kills_is_farming(self):
-        before, after = {"player": {A: player(xp=100)}}, {"player": {A: player(xp=1200)}}
+        before, after = {"player": {A: player(xp=100)}}, {"player": {A: player(xp=2700)}}
         found = self.run_checks(before, after)
         self.assertEqual(titles(found), ["XP farming"])
-        self.assertIn("**Alpha** gained 1100 game XP in 5 minutes", found[0][2])
+        self.assertIn("**Alpha** gained 2600 game XP in 5 minutes", found[0][2])
 
     def test_xp_with_a_kill_or_below_the_limit_is_fine(self):
-        before, after = {"player": {A: player(xp=100)}}, {"player": {A: player(xp=1200)}}
+        before, after = {"player": {A: player(xp=100)}}, {"player": {A: player(xp=2700)}}
         self.assertEqual(self.run_checks(before, after, kills={A: 1}), [])
-        self.assertEqual(self.run_checks(before, after, xp_gain=2000), [])
+        self.assertEqual(self.run_checks({"player": {A: player(xp=100)}}, {"player": {A: player(xp=1200)}}), [])
+        self.assertEqual(self.run_checks(before, after, xp_gain=3000), [])
 
     def test_supplies_from_nowhere_are_a_jump(self):
         before = {"storage": {"s1": {"x": None, "z": None, "supplies": 100}, "s2": {"x": None, "z": None, "supplies": 500}}}
@@ -117,7 +118,7 @@ class Checks(unittest.TestCase):
         before = {"base": {"b": base}, "build": {"t": {**truck, "wreck": False}}}
         after = {"base": {"b": base}, "build": {"t": {**truck, "wreck": True}}}
         wrecks = []
-        found = self.run_checks(before, after, roadkills={B: 3}, game_vehicles={C: set(range(10))}, wrecks=wrecks,
+        found = self.run_checks(before, after, roadkills={B: 3}, game_vehicles={C: {n: 1000 + n * 60 for n in range(10)}}, wrecks=wrecks,
                                 vehicle_wrecks=1)
         self.assertEqual(sorted(f[1] for f in found), [("roadkill", B), ("spawns", C), ("wrecks", "")])
         self.assertEqual(wrecks, [("M923A1", A)])
@@ -133,7 +134,19 @@ class Checks(unittest.TestCase):
     def test_teleport_and_under_the_map(self):
         before = {"player": {A: player(x=1000), B: player(x=1000)}}
         after = {"player": {A: player(x=6000), B: player(x=1000, y=-20)}}
-        self.assertEqual(sorted(titles(self.run_checks(before, after))), ["Teleport", "Under the map"])
+        self.assertEqual(sorted(titles(self.run_checks(before, after, gap=60))), ["Teleport", "Under the map"])
+
+    def test_a_long_gap_or_a_helicopter_is_not_a_teleport(self):
+        before = {"player": {A: player(x=1000), B: player(x=1000)}}
+        after = {"player": {A: player(x=6000), B: player(x=1000, y=-5)}}
+        self.assertEqual(self.run_checks(before, after), [])
+
+    def test_under_the_map_follows_the_ground(self):
+        p = {A: player(y=40.0)}
+        self.assertEqual(titles(save_checks.movement({"player": {A: player()}}, {"player": p}, 60, SETTINGS, name,
+                                                     lambda x, z: 45.0)), ["Under the map"])
+        self.assertEqual(list(save_checks.movement({"player": {A: player()}}, {"player": p}, 60, SETTINGS, name,
+                                                   lambda x, z: 42.0)), [])
 
     def test_a_new_life_or_a_vehicle_is_not_a_teleport(self):
         before = {"player": {A: player(x=1000), B: player(x=1000)}}
@@ -149,7 +162,7 @@ class Grouping(unittest.TestCase):
     def test_a_group_ride_is_one_quiet_finding(self):
         before = {"player": {i: player(x=1000) for i in (A, B, C)}}
         after = {"player": {i: player(x=7000) for i in (A, B, C)}}
-        found = Checks.run_checks(Checks(), before, after)
+        found = Checks.run_checks(Checks(), before, after, gap=60)
         self.assertEqual(len(found), 1)
         title, once, text, way = found[0]
         self.assertEqual((title, once[0], way), ("Teleport", "group", "panel"))
@@ -158,11 +171,11 @@ class Grouping(unittest.TestCase):
     def test_two_players_are_still_checked_one_by_one(self):
         before = {"player": {i: player(x=1000) for i in (A, B)}}
         after = {"player": {i: player(x=7000) for i in (A, B)}}
-        found = Checks.run_checks(Checks(), before, after)
+        found = Checks.run_checks(Checks(), before, after, gap=60)
         self.assertEqual([(f[0], f[3]) for f in found], [("Teleport", "repeat")] * 2)
 
     def test_xp_scales_with_the_time_between_saves(self):
-        before, after = {"player": {A: player(xp=0)}}, {"player": {A: player(xp=1500)}}
+        before, after = {"player": {A: player(xp=0)}}, {"player": {A: player(xp=3000)}}
         self.assertEqual(Checks.run_checks(Checks(), before, after, gap=1200), [])
         self.assertEqual(titles(Checks.run_checks(Checks(), before, after, gap=600)), ["XP farming"])
 
@@ -221,7 +234,7 @@ class Wiring(unittest.IsolatedAsyncioTestCase):
         self.db.add_save("one", 100, 1000, 0, {"build": {"t1": truck}})
         self.db.add_save("one", 100, 1300, 0, {"build": {"t2": truck}})
         self.db.add_save("one", 100, 1600, 0, {"build": {"w": {"kind": "structure", "author": A}}})
-        self.assertEqual(self.db.game_vehicles("one", 100), {A: {"t1", "t2"}})
+        self.assertEqual(self.db.game_vehicles("one", 100), {A: {"t1": 1000, "t2": 1300}})
 
     async def test_ban_evasion_is_checked_once_per_join(self):
         from unittest.mock import patch as mock_patch
@@ -256,7 +269,7 @@ class Wiring(unittest.IsolatedAsyncioTestCase):
 class Settings(unittest.TestCase):
     def test_old_pages_get_the_checks_switched_on(self):
         doc, problems = welcome_doc.check_staffalerts({"on": True, "count": 3, "seconds": 60})
-        self.assertEqual((problems, doc["xp_on"], doc["xp_gain"], doc["teleport_km"]), ([], True, 1000, 4))
+        self.assertEqual((problems, doc["xp_on"], doc["xp_gain"], doc["teleport_km"]), ([], True, 2500, 4))
 
     def test_limits_are_checked(self):
         doc, problems = welcome_doc.check_staffalerts({**SETTINGS, "teleport_km": 99, "xp_on": False})
