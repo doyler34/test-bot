@@ -71,8 +71,8 @@ class Checks(unittest.TestCase):
         people = {A: player(x=5000), B: player(x=1010), C: player(x=1020)}
         found = self.run_checks({"build": self.walls(), "player": people}, {"build": {}, "player": people})
         self.assertEqual(titles(found), ["Base griefing"])
-        self.assertIn("3 finished structures built by their own side went between two autosaves: "
-                      "SandbagWall by Alpha", found[0][2])
+        self.assertIn("3 finished structures built by their own side went between two autosaves, with no enemy "
+                      "near and the builder away: SandbagWall by Alpha", found[0][2])
         self.assertIn("Their own side nearby: **Bravo**, **Charlie**.", found[0][2])
 
     def test_unfinished_or_replaced_structures_are_not_griefing(self):
@@ -92,6 +92,24 @@ class Checks(unittest.TestCase):
         before = {"build": walls, "player": {A: player(x=1000), C: player(side="USSR", x=1000)}}
         after = {"build": {}, "player": {A: player(x=1000), C: player(side="USSR", x=1000)}}
         self.assertEqual(self.run_checks(before, after), [])
+
+    def test_things_the_game_or_the_owner_did_are_not_griefing(self):
+        walls, gone = self.walls(), {"build": {}}
+        # An enemy close by: blown up.
+        people = {A: player(x=5000), B: player(x=1010), C: player(side="USSR", x=1130)}
+        self.assertEqual(self.run_checks({"build": walls, "player": people}, {**gone, "player": people}), [])
+        # The builder was there in the earlier save: taken down by their owner.
+        moved = {A: player(x=5000), B: player(x=1010)}
+        self.assertEqual(self.run_checks({"build": walls, "player": {**moved, A: player(x=1005)}},
+                                         {**gone, "player": moved}), [])
+        # The base they stood at changed hands.
+        base = {"b1": {"x": 1100.0, "z": 1000.0, "faction": "US"}}
+        self.assertEqual(self.run_checks({"build": walls, "player": moved, "base": base},
+                                         {**gone, "player": moved, "base": {"b1": {**base["b1"], "faction": "USSR"}}}), [])
+        # The teammate there was building there himself: rearranging the base.
+        rebuilt = {"n1": {"kind": "structure", "name": "E_Bunker_S_US_01", "author": B, "x": 1040.0, "z": 1000.0,
+                          "progress": 1.0}}
+        self.assertEqual(self.run_checks({"build": walls, "player": moved}, {"build": rebuilt, "player": moved}), [])
 
     def test_vehicle_griefing(self):
         base = {"faction": "US", "hq": True, "x": 2000.0, "z": 2000.0, "name": "Main"}

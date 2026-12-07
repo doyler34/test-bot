@@ -103,8 +103,11 @@ def build_name(name):
 
 def griefing(before, after, s, name):
     """Finished structures built by their own side that are gone, with a teammate other than the builder
-    nearby: one alert for the lot. A structure only placed and never finished building is cleared away by
-    the game, and one swapped for a new one in the same spot (a finished build) hasn't gone."""
+    nearby: one alert for the lot. Left out, because the game does these by itself or the owner did:
+    a structure only placed and never finished (the game clears it), one swapped for a new one in the
+    same spot, one with an enemy nearby (blown up), one whose builder was there (taken down by its owner),
+    and one at a base that changed hands. A teammate who was building there himself is rearranging the
+    base, not griefing it."""
     old, new = before.get("build", {}), after.get("build", {})
     appeared = [b for k, b in new.items() if b.get("kind") == "structure" and k not in old and placed(b)]
     gone = [b for k, b in old.items()
@@ -117,22 +120,33 @@ def griefing(before, after, s, name):
         for identity, p in snap.get("player", {}).items():
             if placed(p) and not p.get("dead"):
                 people.setdefault(identity, []).append(p)
-    sides = {i: p.get("faction") for i, p in before.get("player", {}).items()}
-    hit, near = [], set()
+    sides = {i: p.get("faction") for snap in (after, before) for i, p in snap.get("player", {}).items()}
+    taken = [b for k, b in before.get("base", {}).items() if placed(b)
+             and (after.get("base", {}).get(k) or {}).get("faction", b.get("faction")) != b.get("faction")]
+
+    def near(identity, b, reach=GRIEF_REACH):
+        return any(far(p, b) <= reach for p in people.get(identity, ()))
+
+    hit, suspects = [], set()
     for b in gone:
         side = sides.get(b["author"])
-        here = {i for i, spots in people.items() if side and i != b["author"] and sides.get(i) == side
-                and any(far(p, b) <= GRIEF_REACH for p in spots)}
+        if not side or near(b["author"], b) or any(far(base, b) <= HOME_REACH for base in taken):
+            continue
+        if any(sides.get(i) and sides.get(i) != side and near(i, b, GRIEF_REACH * 2) for i in people):
+            continue
+        here = {i for i in people if i != b["author"] and sides.get(i) == side and near(i, b)
+                and not any(a.get("author") == i and far(a, b) <= GRIEF_REACH for a in appeared)}
         if here:
             hit.append(b)
-            near |= here
+            suspects |= here
     if len(hit) >= s["grief_count"]:
         listed = ", ".join(f"{build_name(b['name'])} by {name(b['author'])}" for b in hit[:8])
         more = f" and {len(hit) - 8} more" if len(hit) > 8 else ""
-        who = ", ".join(f"**{name(i)}**" for i in sorted(near, key=name)[:10])
+        who = ", ".join(f"**{name(i)}**" for i in sorted(suspects, key=name)[:10])
         yield ("Base griefing", ("grief", min(b["author"] + str(b["x"]) for b in hit)),
-               f"{len(hit)} finished structures built by their own side went between two autosaves: {listed}{more}. "
-               f"Their own side nearby: {who}. Check the GM log for who deleted them.")
+               f"{len(hit)} finished structures built by their own side went between two autosaves, with no enemy "
+               f"near and the builder away: {listed}{more}. Their own side nearby: {who}. "
+               "The game doesn't log who takes structures down, so check with them.")
 
 
 def vehicles(before, after, s, name, game_vehicles, roadkills, home_wrecks):
