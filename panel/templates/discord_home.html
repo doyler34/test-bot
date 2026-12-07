@@ -4,7 +4,7 @@
 <p class="kicker">Discord</p>
 <h1>Discord</h1>
 <p class="muted">Everything the OYB bot says and does in Discord, changed from here. Pick what you want to change. Nothing reaches Discord until you press <b>Publish</b> on that page.</p>
-{% if can("power") %}
+{% if can("restart_bot") or can("power") %}
 <form method="post" action="/bot/restart" class="card row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <span>{% if bridge %}The bot last checked in {{ bridge.updated|ago }}.{% else %}The bot hasn't checked in.{% endif %}</span>

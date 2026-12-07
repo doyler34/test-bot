@@ -1496,6 +1496,25 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 403)
         run.assert_not_awaited()
 
+    async def test_restart_bot_can_be_ticked_for_one_person_without_server_power(self):
+        self.db.add_user("adm", auth.hash_password("adm-password"), "admin")
+        adm = self.db.user_by_name("adm")["id"]
+        self.db.set_grants(adm, {"discord"})
+        await self.login("adm", "adm-password")
+        self.assertNotIn("Restart the bot", await (await self.client.get("/discord")).text())
+        token = await self.csrf("/discord")
+        with unittest.mock.patch("panel.web.systemctl", new=unittest.mock.AsyncMock()) as run:
+            response = await self.client.post("/bot/restart", data={"csrf": token}, allow_redirects=False)
+        self.assertEqual(response.status, 403)
+        run.assert_not_awaited()
+        self.db.set_grants(adm, {"discord", "restart_bot"})
+        self.assertIn("Restart the bot", await (await self.client.get("/discord")).text())
+        with unittest.mock.patch("panel.web.systemctl", new=unittest.mock.AsyncMock(return_value="")) as run:
+            response = await self.client.post("/bot/restart", data={"csrf": token}, allow_redirects=False)
+        self.assertEqual(response.status, 302)
+        run.assert_awaited_once_with("restart", "reforger-timer.service")
+        self.assertIn(("restart_bot", "Restart the Discord bot"), auth.GRANTS)
+
     async def test_notes_are_edited_and_deleted_by_their_author_and_the_right_roles_and_logged(self):
         self.db.add_user("mod2", auth.hash_password("mod2-password"), "moderator")
         self.db.add_user("chief", auth.hash_password("chief-password"), "manager")

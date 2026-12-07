@@ -30,6 +30,8 @@ PERMISSIONS = {
     "audit": "manager",
     "users": "owner",
     "discord": "owner",
+    # Restarting the Discord bot on its own, without server power.
+    "restart_bot": "owner",
     "website": "owner",
     "game_admins": "owner",
     "sus": "owner",
@@ -77,6 +79,7 @@ GRANTS = (
     ("console", "Box console: run commands on the machine"),
     ("delete_servers", "Delete whole servers in the Server manager"),
     ("discord", "Every Discord page"),
+    ("restart_bot", "Restart the Discord bot"),
 )
 
 # What the Server manager can give one person on one server only, ticked per
