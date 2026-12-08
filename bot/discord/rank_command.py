@@ -17,13 +17,9 @@ class RankCommand:
     def __init__(self, bot):
         self.bot = bot
         self.slots = asyncio.Semaphore(2)
-        # The bot's own tree; a bare client (the tests) gets one of its own.
-        self.tree = getattr(bot, "tree", None) or app_commands.CommandTree(bot)
-        self.guild = discord.Object(id=bot.config.guild_id)
         self.command = app_commands.Command(name="rank", description="Show your OYB Reforger rank card", callback=self.show)
         app_commands.checks.cooldown(1, 10, key=lambda i: (i.guild_id, i.user.id))(self.command)
         self.command.error(self.error)
-        self.tree.add_command(self.command, guild=self.guild)
 
     async def error(self, interaction, error):
         message = (f"Try /rank again in {error.retry_after:.0f} seconds."

@@ -6,6 +6,7 @@ import discord
 from discord import app_commands
 
 from bot.discord.help_command import HelpCommand, HelpView, pages
+from bot.core import OybBot
 from bot.discord.rank_command import RankCommand
 
 
@@ -51,18 +52,22 @@ class ViewTests(unittest.IsolatedAsyncioTestCase):
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.bot = discord.Client(intents=discord.Intents.default())
+        self.bot = OybBot(1)
         self.bot.config = SimpleNamespace(guild_id=1)
         self.bot.rank_command = RankCommand(self.bot)
         self.help = HelpCommand(self.bot)
+        self.bot.feature("ranks", slash=(self.bot.rank_command.command,))
+        self.bot.feature("help", slash=(self.help.command,))
+        await self.bot.load_features()
 
     async def asyncTearDown(self):
         await self.bot.close()
 
     async def test_help_is_registered_and_lists_the_commands_that_are(self):
-        tree, guild = self.bot.rank_command.tree, self.bot.rank_command.guild
-        self.assertIsNotNone(tree.get_command("help", guild=guild))
+        self.assertIsNotNone(self.bot.tree.get_command("help", guild=self.bot.guild_object))
         self.assertEqual(set(self.help.commands()), {"rank", "help"})
+        await self.bot.remove_cog("ranks")                  # a feature switched off leaves /help's list
+        self.assertEqual(set(self.help.commands()), {"help"})
 
     async def test_help_answers_privately_with_the_first_page(self):
         interaction = SimpleNamespace(response=SimpleNamespace(send_message=AsyncMock()))

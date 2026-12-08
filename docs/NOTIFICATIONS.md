@@ -137,6 +137,7 @@ for example `BOT_FEATURES_OFF=heli_board,mortar`, then restart the bot:
 | ban_tickets | spotting banned players opening tickets |
 | welcome | the Start here message and arrivals |
 | mortar | the mortar web page and `/mortar` |
+| help | `/help`, listing whichever commands are on |
 
 Switching a feature off stops its job, its Discord events and its slash command.
 The server channels, linking panel and onboarding are always set up.

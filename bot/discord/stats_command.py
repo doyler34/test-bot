@@ -88,12 +88,10 @@ class StatsCommand:
         self.command = app_commands.Command(name='stats',description='Show recorded OYB Reforger combat statistics',callback=self.show)
         app_commands.checks.cooldown(1,5,key=lambda i:(i.guild_id,i.user.id))(self.command)
         self.command.error(self.error)
-        bot.rank_command.tree.add_command(self.command,guild=bot.rank_command.guild)
         self.lifetime_command = app_commands.Command(name='lifetime',
             description='Show all-time OYB Reforger combat statistics',callback=self.show_lifetime)
         app_commands.checks.cooldown(1,5,key=lambda i:(i.guild_id,i.user.id))(self.lifetime_command)
         self.lifetime_command.error(self.error)
-        bot.rank_command.tree.add_command(self.lifetime_command,guild=bot.rank_command.guild)
 
     async def error(self, interaction, error):
         name = interaction.command.name if interaction.command else 'stats'

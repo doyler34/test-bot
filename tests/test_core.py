@@ -69,6 +69,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"BOT_FEATURES_OFF": "mortar, Heli_Board"}):
             bot = NotificationBot(config)
         try:
+            await bot.load_features()
             names = [f.name for f in bot.features]
             self.assertNotIn("mortar", names)
             self.assertNotIn("heli_board", names)

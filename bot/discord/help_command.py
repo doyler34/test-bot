@@ -77,11 +77,10 @@ class HelpCommand:
                                             callback=self.show)
         app_commands.checks.cooldown(1, 5, key=lambda i: (i.guild_id, i.user.id))(self.command)
         self.command.error(self.error)
-        bot.rank_command.tree.add_command(self.command, guild=bot.rank_command.guild)
 
     def commands(self):
-        tree, guild = self.bot.rank_command.tree, self.bot.rank_command.guild
-        return {command.name: command.description for command in tree.get_commands(guild=guild)}
+        return {command.name: command.description
+                for command in self.bot.tree.get_commands(guild=self.bot.guild_object)}
 
     async def error(self, interaction, error):
         text = (f"Try /help again in {error.retry_after:.0f} seconds."

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import discord
 
-from bot.config import (mortar_map_config, mortar_session_ttl, mortar_web_base_url,
+from bot.config import (mortar_command_enabled, mortar_map_config, mortar_session_ttl, mortar_web_base_url,
                         mortar_web_host, mortar_web_port, staging_enabled)
 from bot.storage.notification_store import NotificationStore
 from bot.discord.server_stats import label_for, format_elapsed
@@ -169,9 +169,10 @@ class NotificationBot(OybBot):
         # Each feature runs as its own cog, started in this order once the
         # channels are ready. BOT_FEATURES_OFF switches any of them off.
         self.feature("match_alerts", owner=self, job="delivery_loop")
-        self.feature("ranks", owner=self.rank_sync, job="run", slash=("rank",))
+        self.feature("ranks", owner=self.rank_sync, job="run", slash=(self.rank_command.command,))
         self.feature("message_xp", events={"on_message": self.award_post})
-        self.feature("combat", owner=self.combat_ingestor, job="run", slash=("stats", "lifetime"))
+        self.feature("combat", owner=self.combat_ingestor, job="run",
+                     slash=(self.stats_command.command, self.stats_command.lifetime_command))
         self.feature("leaderboard", owner=self.leaderboard_display, job="run")
         self.feature("weekly_winners", owner=self.weekly_winners, job="run")
         self.feature("live_board", owner=self.live_board, job="run", close="close")
@@ -184,7 +185,9 @@ class NotificationBot(OybBot):
                                             "on_thread_create": self.ticket_thread})
         self.feature("welcome", owner=self.welcome, job="run",
                      events={"on_member_join": self.arrival, "on_interaction": self.start_here})
-        self.feature("mortar", owner=self.mortar_web, job="run", close="close", slash=("mortar",))
+        self.feature("mortar", owner=self.mortar_web, job="run", close="close",
+                     slash=(self.mortar_command.command,) if mortar_command_enabled() else ())
+        self.feature("help", slash=(self.help_slash.command,))
 
     async def setup_hook(self):
         self.leaderboard_display.register()

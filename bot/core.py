@@ -1,7 +1,8 @@
 """The bot's core: a commands.Bot that runs each feature as its own cog.
 
 A feature is a background job, the Discord events it listens to and the slash
-commands it owns. Each one starts and stops on its own: a feature that crashes
+commands it owns. Its commands are on the bot's one command tree only while its
+cog is loaded, the same as a cog's own app commands. Each one starts and stops on its own: a feature that crashes
 is logged and started again a minute later while the rest carry on, and any
 feature can be switched off with BOT_FEATURES_OFF (comma separated names).
 """
@@ -55,10 +56,14 @@ class Feature(commands.Cog):
     async def cog_load(self):
         for event, handler in self.events.items():
             self.bot.add_listener(handler, event)
+        for command in self.slash:
+            self.bot.tree.add_command(command, guild=self.bot.guild_object, override=True)
 
     async def cog_unload(self):
         for event, handler in self.events.items():
             self.bot.remove_listener(handler, event)
+        for command in self.slash:
+            self.bot.tree.remove_command(command.name, guild=self.bot.guild_object)
         await self.stop()
 
     def start(self):
@@ -104,8 +109,6 @@ class OybBot(commands.Bot):
     def feature(self, name, **parts):
         if name in switched_off():
             LOG.info("%s is switched off (BOT_FEATURES_OFF)", name)
-            for command in parts.get("slash", ()):
-                self.tree.remove_command(command, guild=self.guild_object)
             return None
         added = Feature(self, name, **parts)
         self.features.append(added)

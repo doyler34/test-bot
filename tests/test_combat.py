@@ -364,7 +364,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 app_permissions=SimpleNamespace(embed_links=True),
                 response=SimpleNamespace(send_message=AsyncMock(),defer=AsyncMock()),followup=SimpleNamespace(send=AsyncMock()))
             try:
-                self.assertEqual({c.name for c in bot.rank_command.tree.get_commands(guild=discord.Object(id=1))},{'rank','stats','lifetime'})
+                self.assertEqual((command.command.name,command.lifetime_command.name),('stats','lifetime'))
                 await command.show(interaction)
                 self.assertIn('#join-oyb',interaction.response.send_message.await_args.args[0])
                 bot.account_links.verified_link(1,10,VICTIM,'admin:20')
