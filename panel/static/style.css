@@ -3190,8 +3190,12 @@ header.bar { overflow: visible; border-radius: 0; }
 .files-list { width: 100%; }
 .files-drop .scroll { overflow: visible; }
 .files-list td.name { word-break: break-all; }
-.files-list th.pick, .files-list td.pick { width: 1px; padding-right: 4px; }
-.files-list .pick input[type=checkbox] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; display: block; }
+.files-list { table-layout: fixed; }
+.files-list th.tick, .files-list td.tick { width: 40px; padding-right: 0; vertical-align: middle; }
+.files-list th:nth-child(3) { width: 110px; }
+.files-list th:nth-child(4) { width: 140px; }
+.files-list th:nth-child(5) { width: 52px; }
+.files-list .tick input[type=checkbox] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; display: block; }
 .files-list th .sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .files-list th .sort[aria-sort=ascending]::after { content: " ▲"; font-size: .7em; }
 .files-list th .sort[aria-sort=descending]::after { content: " ▼"; font-size: .7em; }
@@ -3218,4 +3222,5 @@ header.bar { overflow: visible; border-radius: 0; }
   .files-filter { max-width: none; }
   .files-move input { width: 10em; }
   .files-list td:nth-child(4), .files-list th:nth-child(4) { display: none; }
+  .files-list th:nth-child(3) { width: 80px; }
 }

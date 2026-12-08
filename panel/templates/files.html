@@ -88,7 +88,7 @@
 <div class="files-drop" data-files-drop>
 <div class="scroll"><table class="files-list" data-files-table>
   <thead><tr>
-    <th class="pick"><input type="checkbox" aria-label="Tick everything" data-pick-all></th>
+    <th class="tick"><input type="checkbox" aria-label="Tick everything" data-pick-all></th>
     <th><button type="button" class="sort" data-sort="name">Name</button></th>
     <th><button type="button" class="sort" data-sort="size">Size</button></th>
     <th><button type="button" class="sort" data-sort="modified">Changed</button></th>
@@ -98,7 +98,7 @@
   {% if up %}<tr class="up"><td></td><td colspan="4"><a href="{{ up }}">⬑ Up a folder</a></td></tr>{% endif %}
   {% for e in entries %}
   <tr data-name="{{ e.name|lower }}" data-dir="{{ 1 if e.dir else 0 }}" data-size="{{ -1 if e.dir else e.size }}" data-modified="{{ e.modified }}">
-    <td class="pick"><input type="checkbox" name="pick" value="{{ e.name }}" form="picked" aria-label="Tick {{ e.name }}"></td>
+    <td class="tick"><input type="checkbox" name="pick" value="{{ e.name }}" form="picked" aria-label="Tick {{ e.name }}"></td>
     <td class="name"><a href="{{ join(e.name) }}"><span class="ico" aria-hidden="true">{{ icon(e) }}</span>{{ e.name }}</a></td>
     <td class="muted">{{ "" if e.dir else e.size|filesize }}</td>
     <td class="muted" title="{{ e.modified|ts }}">{{ e.modified|ago }}</td>
