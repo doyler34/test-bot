@@ -93,7 +93,6 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
             "token", 1, (self.server,), str(Path(self.tmp.name) / "state.sqlite3")
         )
         self.bot = NotificationBot(self.config)
-        self.bot._set_status = AsyncMock()
         self.bot.category_timers.prepare = AsyncMock()
         self.bot.rank_sync.run = AsyncMock()
         self.bot._connection.user = SimpleNamespace(id=99)
@@ -348,25 +347,18 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.on_ready()  # already booted -> no re-prepare
         self.bot.prepare_servers.assert_awaited_once()
 
-    async def test_old_match_restores_card_without_voice_or_announcement(self):
-        from dataclasses import replace
-        self.bot.config = replace(self.config, voice_channel_id=123)
-        self.bot.voice_channel_id = 123
+    async def test_old_match_restores_card_without_an_announcement(self):
         self.bot.get_guild = Mock(return_value=self.guild)
         self.bot.prepare_servers = AsyncMock()
         self.bot.prepare_announcement_channel = AsyncMock()
         self.bot.channels_by_server = {"server-1": self.channel}
-        self.bot.handle_session_start = AsyncMock()
-        self.bot.handle_session_end = AsyncMock()
         with patch("bot.discord.server_notifications.ReforgerMonitor.run", new_callable=AsyncMock):
             await self.bot.on_ready()
         monitor = self.bot.monitors[0][1]
         monitor.session_key = "recovered"
         await monitor.on_session_start(2100)
-        self.bot.handle_session_start.assert_not_awaited()
         self.assertEqual(self.bot.store.pending(), [])
         await monitor.on_session_end()
-        self.bot.handle_session_end.assert_not_awaited()
         await monitor.on_session_start(0)
         self.assertEqual(len(self.bot.store.pending()), 1)
 
@@ -378,13 +370,6 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         with patch("bot.discord.server_notifications.time.time", return_value=2771):
             await self.bot.deliver_or_delete(self.bot.store.pending()[0])
         deletion.assert_awaited_once()
-
-    async def test_sidebar_is_static_and_does_not_start_refresh_task(self):
-        await self.bot.handle_session_start(764)
-        self.bot._set_status.assert_not_awaited()
-        self.assertIsNone(self.bot._status_task)
-        await self.bot.handle_session_end()
-        self.assertEqual(self.bot._set_status.await_args.args, ("",))
 
     async def test_card_reflects_live_and_offline_state(self):
         self.bot._server_channel = self.channel

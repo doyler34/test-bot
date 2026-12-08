@@ -8,9 +8,7 @@ from a .env file). See .env.example for the full list.
 import logging
 import os
 import sys
-from dataclasses import dataclass
 
-from dotenv import load_dotenv
 
 
 class ConfigError(Exception):
@@ -214,55 +212,6 @@ def _optional_bool(name: str, default: bool) -> bool:
     if value in ("false", "0", "no", "off"):
         return False
     raise ConfigError(f"{name} must be true or false, got {raw!r}.")
-
-
-@dataclass(frozen=True)
-class Config:
-    """Validated runtime configuration."""
-
-    discord_token: str
-    guild_id: int
-    voice_channel_id: int
-    log_dir: str
-
-    # Heartbeat watchdog: end the session if no server FPS heartbeat line is
-    # seen for this many seconds (server likely crashed / logs stopped shipping).
-    session_stale_seconds: int
-
-    # How often to refresh the voice-channel status text while a match is live.
-    status_refresh_seconds: int
-
-    # Optional A2S liveness fallback.
-    a2s_host: str | None
-    a2s_port: int | None
-
-    # Stay out of voice by default; publish the channel status via REST only.
-    join_voice_channel: bool = False
-
-    @property
-    def a2s_enabled(self) -> bool:
-        return bool(self.a2s_host and self.a2s_port)
-
-
-def load_config() -> Config:
-    """Load and validate configuration from the environment."""
-    load_dotenv()
-
-    a2s_host = os.getenv("A2S_HOST") or None
-    a2s_port_raw = os.getenv("A2S_PORT")
-    a2s_port = int(a2s_port_raw) if a2s_port_raw else None
-
-    return Config(
-        discord_token=_require("DISCORD_BOT_TOKEN"),
-        guild_id=_require_int("GUILD_ID"),
-        voice_channel_id=_require_int("VOICE_CHANNEL_ID"),
-        log_dir=_require("REFORGER_LOG_DIR"),
-        session_stale_seconds=_optional_int("SESSION_STALE_SECONDS", 120),
-        status_refresh_seconds=_optional_int("STATUS_REFRESH_SECONDS", 60),
-        a2s_host=a2s_host,
-        a2s_port=a2s_port,
-        join_voice_channel=_optional_bool("JOIN_VOICE_CHANNEL", False),
-    )
 
 
 def setup_logging() -> None:

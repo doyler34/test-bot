@@ -22,13 +22,14 @@ async def remove_timer_categories(bot, guild):
 
     Any channels inside them are moved out (ungrouped) first, never deleted, so
     an operator's own voice channels survive. The live match counter now lives on
-    the SERVER STATS channels instead.
+    the SERVER STATS channels instead. True when nothing is left to do.
     """
     try:
         channels = await guild_channels(guild)
     except discord.HTTPException:
         LOG.exception("Retiring server categories deferred; check Manage Channels")
-        return
+        return False
+    finished = True
     categories = [c for c in channels if isinstance(c, discord.CategoryChannel)
                   and any(matches_category(c, server) for server in bot.config.servers)]
     for category in categories:
@@ -37,15 +38,20 @@ async def remove_timer_categories(bot, guild):
                 await channel.edit(category=None, sync_permissions=False,
                                    reason="OYB SERVER STATS replaces per-server categories")
             except discord.HTTPException:
+                finished = False
                 LOG.warning("Could not ungroup channel %s from a retired category", channel.id)
         try:
             await category.delete(reason="Replaced by SERVER STATS live channels")
             LOG.info("Removed retired server category %s", category.name)
         except discord.HTTPException:
+            finished = False
             LOG.warning("Could not delete retired category %s; check Manage Channels", category.id)
+    return finished
 
 
 async def cleanup_legacy_layout(bot, guild):
+    """Delete the old per-server information channels. True when none are left."""
+    finished = True
     try:
         channels = await guild_channels(guild)
         shared = {c.id for c in bot.channels_by_server.values()}
@@ -57,11 +63,14 @@ async def cleanup_legacy_layout(bot, guild):
                     continue
                 # Retain a channel until its durable alert queue finishes expiry.
                 if bot.store.db.execute("SELECT 1 FROM announcements WHERE channel=? AND done=0", (channel.id,)).fetchone():
+                    finished = False
                     continue
                 if channel.threads:
+                    finished = False
                     continue
                 archived = [t async for t in channel.archived_threads(limit=1)]
                 if archived:
+                    finished = False
                     continue
                 safe = True
                 async for message in channel.history(limit=None):
@@ -74,6 +83,7 @@ async def cleanup_legacy_layout(bot, guild):
                 if safe:
                     await channel.delete(reason="OYB information migrated to shared servers channel")
                 else:
+                    finished = False
                     LOG.warning("Keeping legacy channel %s because it contains other messages", channel.id)
         # Fetch again so recently deleted text channels don't make empty categories look occupied.
         channels = await guild_channels(guild)
@@ -86,3 +96,5 @@ async def cleanup_legacy_layout(bot, guild):
                 await category.delete(reason="Remove empty duplicate OYB server category")
     except discord.HTTPException:
         LOG.exception("Legacy layout cleanup deferred; check Manage Channels and Read Message History")
+        return False
+    return finished

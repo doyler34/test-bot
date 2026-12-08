@@ -105,9 +105,33 @@ a message accepted before its ID could be saved. Pending deletions resume after 
 restart, including announcements whose deadlines passed while the bot was offline.
 It never purges the channel or schedules deletion of the information message.
 
-To return to the legacy voice-status timer, remove SERVERS_CONFIG from .env and
-restart. First allow existing announcements to expire in notification mode: legacy
-mode does not run its deletion worker. Created text channels and rules remain.
+## Features
+
+Each part of the bot runs as its own cog (`bot/core.py`). If one crashes, it is
+logged as `<name> stopped with an error` and started again a minute later while
+the rest keep going. Switch any of them off with a comma-separated list in .env,
+for example `BOT_FEATURES_OFF=heli_board,mortar`, then restart the bot:
+
+| Name | What it runs |
+|---|---|
+| match_alerts | match-started posts and the #servers card refresh |
+| ranks | rank sync and roles, `/rank` |
+| message_xp | XP for Discord posts |
+| combat | kill feed ingest, `/stats`, `/lifetime` |
+| leaderboard | the weekly leaderboard board |
+| weekly_winners | the weekly winners post |
+| live_board | the live match board |
+| match_results | the end-of-match results post |
+| heli_board | the heli pilots board |
+| server_stats | the SERVER STATS channels |
+| maintenance | database tidy-up |
+| ban_roles | ban roles from the panel's bans |
+| ban_tickets | spotting banned players opening tickets |
+| welcome | the Start here message and arrivals |
+| mortar | the mortar web page and `/mortar` |
+
+Switching a feature off stops its job, its Discord events and its slash command.
+The server channels, linking panel and onboarding are always set up.
 
 ## Verification
 

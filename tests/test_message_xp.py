@@ -39,7 +39,7 @@ class MessageXPTests(unittest.IsolatedAsyncioTestCase):
             created_at=datetime.fromtimestamp(self.created,timezone.utc))
 
     async def test_handler_default_reply_attachment_and_duplicate(self):
-        await NotificationBot.on_message(self.bot,self.message())
+        await NotificationBot.award_post(self.bot,self.message())
         await award_message(self.bot,self.message())
         await award_message(self.bot,self.message(101,type=discord.MessageType.reply))
         attachment=self.message(102)

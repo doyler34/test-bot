@@ -50,9 +50,6 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_guild_registration_and_command_contract(self):
         self.assertEqual(self.command.tree.get_command('rank',guild=discord.Object(id=1)).name,'rank')
         self.assertEqual(len(self.command.command.checks),1)
-        with patch.object(self.command.tree,'sync',new=AsyncMock()) as sync:
-            await self.command.register()
-            self.assertEqual(sync.await_args.kwargs['guild'].id,1)
 
     async def test_full_bot_startup_hook_registers_and_closes_cleanly(self):
         import main  # Verify the production entry point and its imports too.
@@ -64,6 +61,8 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 await bot.setup_hook()
                 await bot._jobs[0]
                 sync.assert_awaited_once()
+                self.assertEqual(sync.await_args.kwargs['guild'].id,1)
+                self.assertIs(bot.rank_command.tree, bot.tree)   # one tree, the bot's own
         finally:
             await bot.close()
             bot.store.close()

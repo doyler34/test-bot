@@ -17,27 +17,13 @@ class RankCommand:
     def __init__(self, bot):
         self.bot = bot
         self.slots = asyncio.Semaphore(2)
-        self.tree = app_commands.CommandTree(bot)
+        # The bot's own tree; a bare client (the tests) gets one of its own.
+        self.tree = getattr(bot, "tree", None) or app_commands.CommandTree(bot)
         self.guild = discord.Object(id=bot.config.guild_id)
         self.command = app_commands.Command(name="rank", description="Show your OYB Reforger rank card", callback=self.show)
         app_commands.checks.cooldown(1, 10, key=lambda i: (i.guild_id, i.user.id))(self.command)
         self.command.error(self.error)
         self.tree.add_command(self.command, guild=self.guild)
-
-    async def register(self):
-        # Retry transient registration failures without taking tracking offline.
-        for delay in (0, 30, 120, 300):
-            if delay:
-                await asyncio.sleep(delay)
-            try:
-                await self.tree.sync(guild=self.guild)
-                LOG.info("OYB /rank command ready")
-                for name in ('stats', 'mortar', 'help'):
-                    if self.tree.get_command(name, guild=self.guild):
-                        LOG.info("OYB /%s command ready", name)
-                return
-            except discord.HTTPException:
-                LOG.exception("Could not register /rank; check applications.commands authorization")
 
     async def error(self, interaction, error):
         message = (f"Try /rank again in {error.retry_after:.0f} seconds."
