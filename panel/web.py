@@ -28,7 +28,7 @@ from bot.mortar.solution import OUT_OF_RANGE, apply_wind, bearing, parse_grid, p
 from bot.mortar.wind import Wind
 
 from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_TEAMKILL
-from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, steamage, whois, workshop, xlsx
+from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, stall, steamage, whois, workshop, xlsx
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
@@ -1625,23 +1625,31 @@ async def players_page(request):
                    if q and q.lower() in (st.config.name.lower(), st.config.id.lower())), None)
     if server:
         raise web.HTTPFound(f"/server/{server.config.id}")
-    rows = [dict(r) for r in request.app[DB].search_players(q, limit=50)]
-    if q and re.fullmatch(r"[0-9a-fA-F.:]{3,}", q) and allowed(request, "ips"):
-        seen = {r["identity"] for r in rows}
-        rows += [dict(r) for r in request.app[DB].search_ip(q) if r["identity"] not in seen]
-    if re.fullmatch(r"7656119\d{10}", q) and allowed(request, "ips"):
-        seen = {r["identity"] for r in rows}
-        rows += [dict(r) for r in request.app[DB].all(
-            "SELECT p.* FROM players p JOIN platforms f ON f.identity = p.identity WHERE f.steam_id = ?", q)
-            if r["identity"] not in seen]
-    if q:
-        seen = {r["identity"] for r in rows}
-        rows += [dict(r, last_seen=0, last_server="") for r in request.app[STATS].search(q) if r["identity"] not in seen]
-    db, states = request.app[DB], request.app[MANAGER].states.values()
+    ips = allowed(request, "ips")
+    stats = request.app[STATS]
+
+    def find(db):
+        # A search reads every name ever seen, so it runs on its own connection in another
+        # thread: the rest of the panel carries on while it does.
+        rows = [dict(r) for r in db.search_players(q, limit=50)]
+        if q and re.fullmatch(r"[0-9a-fA-F.:]{3,}", q) and ips:
+            seen = {r["identity"] for r in rows}
+            rows += [dict(r) for r in db.search_ip(q) if r["identity"] not in seen]
+        if re.fullmatch(r"7656119\d{10}", q) and ips:
+            seen = {r["identity"] for r in rows}
+            rows += [dict(r) for r in db.all(
+                "SELECT p.* FROM players p JOIN platforms f ON f.identity = p.identity WHERE f.steam_id = ?", q)
+                if r["identity"] not in seen]
+        if q:
+            seen = {r["identity"] for r in rows}
+            rows += [dict(r, last_seen=0, last_server="") for r in stats.search(q) if r["identity"] not in seen]
+        return (rows, stats.playtimes([r["identity"] for r in rows if r["identity"]]),
+                {b["identity"] for b in db.bans()}, db.one("SELECT COUNT(*) FROM players")[0])
+
+    rows, times, banned, seen = await read_apart(request, find)
+    states = request.app[MANAGER].states.values()
     online = {p["identity"]: st.config.name for st in states if st.online for p in st.players if p.get("identity")}
-    banned = {b["identity"] for b in db.bans()}
-    return render(request, "players.html", q=q, rows=rows, played=played(request, [r["identity"] for r in rows]),
-                  online=online, banned=banned, seen=db.one("SELECT COUNT(*) FROM players")[0])
+    return render(request, "players.html", q=q, rows=rows, played=times, online=online, banned=banned, seen=seen)
 
 
 KILL_LOGS = (("tk_by", "Teamkills they did"), ("tk_on", "Who teamkilled them"), ("all", "All their kills and deaths"))
@@ -5701,6 +5709,8 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
 
     if start_manager:
         async def lifecycle(app):
+            watchdog = stall.Watchdog()
+            beating = watchdog.start()
             app[MANAGER].start()
             if app[BM]:
                 app[BM].start()
@@ -5713,6 +5723,8 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
             if app[BM]:
                 await app[BM].stop()
             await app[MANAGER].stop()
+            watchdog.stop.set()
+            beating.cancel()
             app[DB].close()
         app.cleanup_ctx.append(lifecycle)
 

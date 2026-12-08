@@ -19,6 +19,7 @@ LOOK_ALIKE = str.maketrans({"0": "o", "1": "i", "l": "i", "!": "i", "|": "i", "3
 
 
 @lru_cache(maxsize=100_000)
+@lru_cache(maxsize=1 << 19)
 def loose(text) -> str:
     """A name with case, spaces, symbols, accents and look-alike characters taken out, for matching."""
     text = unicodedata.normalize("NFKD", str(text or "")).lower().translate(LOOK_ALIKE)
@@ -873,6 +874,10 @@ class PanelDB:
                     continue
                 folded = loose(r["name"])
                 if any(w not in folded for w in short):
+                    continue
+                # Each typo loses at most one of the word's letters, so a name missing more than that can't match.
+                letters = set(folded)
+                if any(len(set(word) - letters) > most for word, most in wanted):
                     continue
                 total = 0
                 for word, most in wanted:
