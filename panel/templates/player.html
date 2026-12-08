@@ -14,6 +14,7 @@
       <p class="rec-badges">
         {% if active %}<span class="badge down">Banned · {{ active.expires_at|until }}</span>{% endif %}
         {% if open_warning %}<span class="badge gold">Warning waiting</span>{% endif %}
+        {% if watched %}<span class="badge gold" title="{{ watched.reason }}">On the watch list</span>{% endif %}
         {% if staff or config_staff %}<span class="badge on">Admin</span>{% endif %}
         {% if platform %}<span class="pill">{{ "PC · Steam" if platform.platform == "steam" else "Console" }}</span>{% endif %}
       </p>
@@ -160,10 +161,29 @@
     <button class="small">Add note</button>
   </form>
   {% endif %}
-  {% if can("warn") and not open_warning %}
+  {% if can("notes") %}
+  {% if watched %}
+  <form method="post" action="/player/{{ identity }}/watch" class="rec-watch">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="off" value="1">
+    <p class="muted">On the watch list since {{ watched.added_at|ago }}, added by {{ watched.added_by }}{% if watched.reason %}: {{ watched.reason }}{% endif %}</p>
+    <button class="small ghost">Take off the watch list</button>
+  </form>
+  {% else %}
+  <details class="rec-warn">
+    <summary class="button small ghost">Watch this player</summary>
+    <p class="muted">Staff alerts says so whenever they join a server.</p>
+    <form method="post" action="/player/{{ identity }}/watch">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="reason" maxlength="300" placeholder="Why (optional)">
+      <button class="small">Watch</button>
+    </form>
+  </details>
+  {% endif %}
+  {% endif %}
+  {% if can("warn") %}
   <details class="rec-warn">
     <summary class="button small ghost">Give a warning</summary>
-    <p class="muted">Their next teamkill within 100 m, other than an explosion or a crash, is an automatic 10 hour ban until an admin reviews it.</p>
+    <p class="muted">Their next teamkill within 100 m, other than an explosion or a crash, is an automatic 10 hour ban until an admin reviews it. Enough warnings can also kick or ban them straight away (Staff alerts page).</p>
     <form method="post" action="/player/{{ identity }}/warn">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input name="reason" maxlength="500" placeholder="Why (optional)">

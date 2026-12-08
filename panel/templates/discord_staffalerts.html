@@ -93,6 +93,33 @@
     <p class="muted">Joining with the Steam ID or BattlEye GUID of a banned account. Same-IP accounts are already banned automatically.</p>
     <div class="grid">{{ ping("evasion_ping_role") }}</div>
   </section>
+
+  <section class="card rule">
+    {{ head("Watched players", "watch_on", "now") }}
+    <p class="muted">Someone on the watch list joining a server. Add or take people off on their player page. At most once every 30 minutes per player.</p>
+    <div class="grid">{{ ping("watch_ping_role") }}</div>
+  </section>
+
+  <section class="card rule">
+    <header class="rule-head">
+      <h2>Warnings</h2>
+      <span class="rule-route now">Discord</span>
+    </header>
+    <p class="muted">Warnings an admin gives on a player's page. A warning always makes their next close-range teamkill a 10 hour ban. On top of that, these kick or ban them as soon as they reach this many warnings. Taken-back warnings don't count. The kick or ban goes to Discord with the mass teamkill role.</p>
+    <div class="grid">
+      <div class="auto-action" data-auto>
+        <label class="check"><input type="checkbox" name="warn_kick_on" {% if doc.warn_kick %}checked{% endif %}> Automatic kick</label>
+        <label>at <input name="warn_kick" type="number" min="1" max="100" value="{{ doc.warn_kick or '' }}" inputmode="numeric"> warnings</label>
+      </div>
+      <div class="auto-action" data-auto>
+        <label class="check"><input type="checkbox" name="warn_ban_on" {% if doc.warn_ban %}checked{% endif %}> Automatic ban</label>
+        <label>at <input name="warn_ban" type="number" min="1" max="100" value="{{ doc.warn_ban or '' }}" inputmode="numeric"> warnings</label>
+      </div>
+      <label>Ban for
+        <select name="warn_ban_length">{% for value, label in auto_lengths %}<option value="{{ value }}" {% if value == doc.warn_ban_length %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="muted">Admins are never kicked or banned automatically.</p>
+  </section>
   </div>
 
   <h3 class="rule-group">Checked before Discord</h3>

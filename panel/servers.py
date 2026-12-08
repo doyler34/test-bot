@@ -71,6 +71,8 @@ STACK_RETRY = 300
 # A warned player's next teamkill this close, by bullet or similar, earns an automatic ban.
 WARNED_METRES = 100
 WARNED_BAN = 10 * 3600
+# The watch list says someone joined at most this often per server.
+WATCH_GAP = 1800
 # Explosions and crashes: a car blast can't be told from a grenade in the log, so none of them count.
 WARNED_SKIP = {"EXPLOSIVE", "FRAGMENTATION", "INCENDIARY", "COLLISION"}
 
@@ -126,7 +128,6 @@ class ServerState:
     memory: int = 0
     process_age: int = 0
     fresh: int = 0
-    check: dict | None = None
     ping_ms: int = 0
     fps: float = 0.0
     fps_at: int = 0
@@ -154,6 +155,7 @@ class ServerState:
     mine_loud: set = field(default_factory=set)
     home_wrecks: list = field(default_factory=list)
     evasion_alerted: dict = field(default_factory=dict)
+    watch_alerted: dict = field(default_factory=dict)
     # Players on now whose ban evasion check has run this time they're on.
     evasion_checked: set = field(default_factory=set)
     # The side each player last joined in the log, for the players-per-side chart.
@@ -930,9 +932,6 @@ class ServerManager:
                 state.fresh = self._saved_baseline(state, sample["pid"], started)
                 if state.pid:
                     self._process_gone(state, at=started)
-                    # A new server process starts with clean memory, so an old warning no longer applies.
-                    if state.check and state.check["status"] != "waiting":
-                        state.check = None
                 if sample["age"] < 300:
                     self.db.add_event(state.config.id, "started", "", at=started)
             state.pid, state.memory, state.process_age = sample["pid"], sample["rss"], sample["age"]
@@ -942,7 +941,6 @@ class ServerManager:
             if not state.fresh and self.settle <= state.process_age <= self.settle + memory.BASELINE_WINDOW:
                 state.fresh = state.memory
                 self.db.save_baseline(state.config.id, state.pid, now() - state.process_age, state.memory)
-        self._finish_check(state)
 
     def _saved_baseline(self, state: ServerState, pid: int, started: float) -> int:
         """The fresh-start reading for this server process, if one was taken
@@ -965,30 +963,6 @@ class ServerManager:
         text = f"The server program ended without anyone pressing a button. {detail}".strip()
         self.db.add_staff_alert(state.config.id, at or now(), f"Server crash on {state.config.name}",
                                 text + (f"\nThe last lines of its log:\n```\n{tail}\n```" if tail else ""))
-
-    async def start_mission_check(self, server_id: str, username: str):
-        state = self.states[server_id]
-        if not state.config.service:
-            return
-        await self.refresh_memory(state)
-        if state.pid:
-            state.check = {"status": "waiting", "by": username, "started": now(), "pid": state.pid,
-                           "before": state.memory, "fresh": state.fresh}
-
-    def _finish_check(self, state: ServerState):
-        check = state.check
-        if not check or check["status"] != "waiting" or now() - check["started"] < self.settle:
-            return
-        if state.pid != check["pid"]:
-            status, message = "ok", "The server program restarted since, so its memory was fully cleared."
-        elif not state.pid:
-            return
-        else:
-            status, message = memory.verdict(check["before"], state.memory, check["fresh"])
-        check.update(status=status, after=state.memory, message=message, finished=now())
-        self.db.log(check["by"], "mission restart check", state.config.id, detail=message, ok=status != "leak")
-        if status == "leak":
-            self.alerts.send(f"{state.config.name}: memory didn't clear", message, alert_colours.GOLD)
 
     async def _connect(self, state: ServerState):
         cfg = state.config
@@ -1113,10 +1087,14 @@ class ServerManager:
         online = {p["identity"] for p in state.players if p["identity"]}
         state.evasion_checked &= online
         joined = online - state.evasion_checked
-        if joined and self.staff_alert_settings()["evasion_on"]:
+        if joined:
+            settings = self.staff_alert_settings()
             for player in state.players:
                 if player["identity"] in joined:
-                    self.ban_evasion(state, player["identity"], player["name"])
+                    if settings["evasion_on"]:
+                        self.ban_evasion(state, player["identity"], player["name"])
+                    if settings["watch_on"]:
+                        self.watched_joined(state, player["identity"], player["name"])
         state.evasion_checked |= joined
         for player in state.players:
             identity = player["identity"]
@@ -1149,6 +1127,45 @@ class ServerManager:
                 f" ({hit['reason'] or 'no reason given'}).")
         self.db.add_staff_alert(state.config.id, now(), f"Ban evasion on {state.config.name}", text)
         self.db.add_feed(state.config.id, "sus", text.replace("**", ""))
+
+    def watched_joined(self, state: ServerState, identity: str, name: str):
+        """A staff alert when someone on the watch list joins, at most once every 30 minutes per server."""
+        row = self.db.watched(identity)
+        if row is None or now() - state.watch_alerted.get(identity, 0) < WATCH_GAP:
+            return
+        state.watch_alerted[identity] = now()
+        why = f": {row['reason']}" if row["reason"] else ""
+        text = f"**{name}** joined {state.config.name}. On the watch list, added by {row['added_by']}{why}"
+        self.db.add_staff_alert(state.config.id, now(), f"Watched player joined {state.config.name}", text)
+        self.db.add_feed(state.config.id, "sus", text.replace("**", ""))
+
+    async def warning_limits(self, identity: str, name: str):
+        """After a warning is given: kicks or bans them once they reach the count set on the Staff alerts
+        page. Returns what was done ("kick", "ban" or "")."""
+        settings = self.staff_alert_settings()
+        count = self.db.warning_count(identity)
+        ban_at, kick_at = settings["warn_ban"], settings["warn_kick"]
+        action = "ban" if ban_at and count >= ban_at else "kick" if kick_at and count >= kick_at else ""
+        if not action or identity in self.staff_ids() or self.db.active_ban(identity):
+            return ""
+        what = f"reaching {count} warnings"
+        if action == "ban":
+            seconds = settings["warn_ban_length"]
+            ban = self.db.ban(self.db.add_ban(identity, name, f"{count} warnings (automatic ban)", "Automatic",
+                                              now() + seconds if seconds else None))
+            await self.push_ban(ban)
+            where = await self.kick_everywhere(identity)
+            length = f"for {length_text(seconds)}" if seconds else "permanently"
+            text = f"**{name}** was banned {length} for {what}."
+        else:
+            where = await self.kick_everywhere(identity)
+            if not where:
+                return ""
+            text = f"**{name}** was kicked for {what}."
+        self.db.log("Automatic", f"auto {action}", "", name, text.replace("**", ""))
+        self.db.add_staff_alert(where[0] if where else "", now(),
+                                f"Auto-{'banned' if action == 'ban' else 'kicked'} for warnings", text)
+        return action
 
     async def ban_for_banned_ip(self, state: ServerState, identity: str, name: str):
         """Ban an account that has connected from an IP-banned address, and kick it if it's on."""

@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ s.name }} · {{ game.started|ts }} · OYB Control{% endblock %}
+{% block head %}{% if has_map %}<link rel="stylesheet" href="/control-map/leaflet.css">
+<script src="/control-map/leaflet.js" defer></script>
+<script src="/static/replay.js?v={{ asset_version }}" defer></script>{% endif %}{% endblock %}
 {% block body %}
 <p class="kicker"><a href="/server/{{ s.id }}#history">{{ s.name }}</a> · Game</p>
 <div class="row">
@@ -15,6 +18,29 @@
   <div class="stat"><b>{{ game.flags|length }}</b><span>Sus flags</span></div>
   <div class="stat"><b>{{ game.ended|hms }}</b><span>{{ "Last line" if not archived else "Ended" }}</span></div>
 </div>
+
+{% if has_map %}
+<section class="card replay">
+  <div class="replay-head">
+    <h2>Replay</h2>
+    <p class="muted" data-replay-note>Loading…</p>
+  </div>
+  <div class="replay-body">
+    <div id="replay-map" data-src="/server/{{ s.id }}/game/{{ folder }}/replay.json"></div>
+    <ol class="replay-recent" data-replay-recent aria-live="polite"></ol>
+  </div>
+  <div class="replay-controls">
+    <button type="button" class="small" data-replay-play>Play</button>
+    <button type="button" class="small ghost" data-replay-jump="prev" title="Previous kill">◀ Kill</button>
+    <button type="button" class="small ghost" data-replay-jump="next" title="Next kill">Kill ▶</button>
+    <output class="replay-clock" data-replay-clock></output>
+    <input type="range" step="1" value="0" data-replay-time aria-label="Time in the game">
+    <select data-replay-speed aria-label="Speed">
+      <option value="30">30×</option><option value="60" selected>60×</option><option value="180">180×</option><option value="600">600×</option>
+    </select>
+  </div>
+</section>
+{% endif %}
 
 {% if game.flags %}
 <section class="card pane sus-pane" data-expand>

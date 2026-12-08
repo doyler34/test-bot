@@ -8,4 +8,3 @@
   <div class="stat minor"><b>{{ s.process_age|span if s.pid else "—" }}</b><span>Running for</span></div>
 </div>
 {% if s.online and s.admins %}<p class="admins-on">Admin on: {{ s.admins|map(attribute="name")|join(", ") }}</p>{% endif %}
-{% if s.check and s.check.status == "leak" %}<p class="warn">Memory didn't clear after the last mission restart. See the Health tab.</p>{% endif %}

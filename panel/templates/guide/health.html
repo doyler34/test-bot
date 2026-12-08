@@ -6,7 +6,7 @@
 <h2 id="lag">Players say it's lagging</h2>
 <ol class="steps">
   <li>Open the server's page. Look at <b>Server FPS</b> on the Live feed tab: under 20 is red, and players feel it.</li>
-  <li>Check memory on the Health tab, and the bell for <b>Memory didn't clear</b>.</li>
+  <li>Check memory on the Health tab: how much more it holds now than when it started fresh.</li>
   <li>Open the <b>Monitor</b> and look at <b>What stands out</b> for the time they mean.</li>
   <li>If it's memory, restart when it's quiet (below). If the server's fine but one player lags, it's their connection.</li>
 </ol>
@@ -30,8 +30,8 @@
 
 <h2 id="restart">When to do a full restart</h2>
 <ol class="steps">
-  <li>If you see "Memory didn't clear" on the server page or in the bell, {{ "press <b>Restart</b>"|safe if can("power") else "ask a senior admin to restart it" }} when it's quiet (it disconnects everyone for a minute or two).</li>
-  <li>If memory climbs higher after every mission restart, that's a leak: restart the server.</li>
+  <li>If the Health tab shows it holding a lot more memory than a fresh start, {{ "press <b>Restart</b>"|safe if can("power") else "ask a senior admin to restart it" }} when it's quiet (it disconnects everyone for a minute or two).</li>
+  <li>If memory climbs higher after every new game, that's a leak: restart the server.</li>
   <li>Either way, a full restart every 6–12 hours keeps things smooth.</li>
 </ol>
 

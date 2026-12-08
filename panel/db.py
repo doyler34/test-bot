@@ -372,6 +372,14 @@ CREATE TABLE IF NOT EXISTS warnings (
     withdrawn_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS warnings_identity ON warnings (identity);
+-- Players staff want to hear about whenever they join.
+CREATE TABLE IF NOT EXISTS watchlist (
+    identity TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    added_by TEXT NOT NULL,
+    added_at INTEGER NOT NULL
+);
 -- Costs staff mean to give a server's vehicles later: kept here only, nothing in game reads them.
 CREATE TABLE IF NOT EXISTS vehicle_plans (
     server TEXT NOT NULL,
@@ -1210,6 +1218,30 @@ class PanelDB:
             self.db.executemany("INSERT OR REPLACE INTO save_latest VALUES (?, ?, ?, ?, ?, ?)", rows)
         return len(rows)
 
+    def replay_positions(self, server, since, until):
+        """[(saved, {identity: player data})] for each autosave between the two times, oldest first. Each save
+        only keeps what changed, so the players are carried forward from the saves before it in the same game."""
+        points = self.all("SELECT game, saved FROM save_points WHERE server = ? AND saved BETWEEN ? AND ?"
+                          " ORDER BY saved", server, since, until)
+        if not points:
+            return []
+        games = sorted({p["game"] for p in points})
+        rows = self.all(f"SELECT game, key, saved, data FROM save_rows WHERE server = ? AND kind = 'player'"
+                        f" AND game IN ({', '.join('?' * len(games))}) AND saved <= ? ORDER BY saved",
+                        server, *games, points[-1]["saved"])
+        state, frames, at = {}, [], 0
+        for point in points:
+            while at < len(rows) and rows[at]["saved"] <= point["saved"]:
+                r = rows[at]
+                people = state.setdefault(r["game"], {})
+                if r["data"] is None:
+                    people.pop(r["key"], None)
+                else:
+                    people[r["key"]] = json.loads(r["data"])
+                at += 1
+            frames.append((point["saved"], dict(state.get(point["game"], {}))))
+        return frames
+
     def game_vehicles(self, server, game):
         """{player: {vehicle id: first autosave it was in}} for every vehicle a player took out this game."""
         out = {}
@@ -1480,6 +1512,26 @@ class PanelDB:
     def edit_warning(self, warning_id: int, reason: str, editor: str):
         self.write("UPDATE warnings SET reason = ?, edited_by = ?, edited_at = ? WHERE id = ?",
                    reason, editor, now(), warning_id)
+
+    def warning_count(self, identity: str) -> int:
+        """Warnings that still stand: not taken back."""
+        return self.one("SELECT COUNT(*) AS n FROM warnings WHERE identity = ? AND withdrawn_at IS NULL", identity)["n"]
+
+    # the watch list: staff are told whenever one of these joins
+
+    def watch(self, identity: str, name: str, reason: str, by: str):
+        self.write("INSERT INTO watchlist (identity, name, reason, added_by, added_at) VALUES (?, ?, ?, ?, ?)"
+                   " ON CONFLICT(identity) DO UPDATE SET name = excluded.name, reason = excluded.reason,"
+                   " added_by = excluded.added_by, added_at = excluded.added_at", identity, name, reason, by, now())
+
+    def unwatch(self, identity: str):
+        self.write("DELETE FROM watchlist WHERE identity = ?", identity)
+
+    def watched(self, identity: str):
+        return self.one("SELECT * FROM watchlist WHERE identity = ?", identity)
+
+    def watchlist(self):
+        return self.all("SELECT * FROM watchlist ORDER BY added_at DESC")
 
     def delete_warning(self, warning_id: int):
         self.write("DELETE FROM warnings WHERE id = ?", warning_id)

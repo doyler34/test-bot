@@ -459,7 +459,6 @@ def server_view(state):
         "memory": state.memory,
         "process_age": state.process_age,
         "fresh": state.fresh,
-        "check": state.check,
         "ping_ms": state.ping_ms,
         "fps": state.fps if now() - state.fps_at < 180 else None,
         "admins": state.admins if state.online else [],
@@ -642,7 +641,40 @@ async def game_page(request):
              for r in request.app[DB].audit_between(state.config.id, game["started"], game["ended"])]
     feed = sorted(game["feed"] + admin, key=lambda e: e["at"])
     return render(request, "game.html", s=server_view(state), folder=folder, game=game, feed=feed,
-                  archived=archived, size=info.st_size)
+                  archived=archived, size=info.st_size, has_map=mortar_map() is not None)
+
+
+# Autosaves are kept a week (prune_save_history), so an older game's replay has its kills but no players.
+REPLAY_SAVES = 400
+
+
+async def game_replay(request):
+    """One game for the replay: every kill with where it happened, and every player at each autosave."""
+    state = server_or_404(request, request.match_info["id"])
+    folder = request.match_info["folder"]
+    path, archived = game_file(request, state, folder)
+    info = path.stat() if archived else (path / "console.log").stat()
+    settings = tuple(sorted(request.app[MANAGER].config.suspicion.items()))
+    game = await asyncio.to_thread(archive.read_game, str(path), folder, info.st_size, info.st_mtime, settings)
+    names = {p["identity"]: p["name"] for p in game["players"]}
+    frames = await read_apart(request, lambda db: db.replay_positions(state.config.id, game["started"] - 60,
+                                                                      game["ended"] + 60))
+    kills = []
+    for (_, at, kind, killer, killer_name, victim, victim_name, damage, distance, zone,
+         vx, vy, kx, ky) in game["kill_rows"]:
+        if vx is None or killer == victim:
+            continue
+        kills.append({"at": at, "teamkill": kind == "teamkill", "ai": not killer, "killer": killer_name,
+                      "killer_id": killer, "victim": victim_name, "victim_id": victim,
+                      "how": DAMAGE.get(damage, (damage or "").lower()),
+                      "distance": round(distance) if distance else None, "zone": zone or None,
+                      "from": [kx, ky] if kx is not None else None, "to": [vx, vy]})
+    saves = [{"at": saved, "people": [
+        {"id": identity, "name": names.get(identity, ""), "side": p.get("faction") or "", "x": p["x"], "z": p["z"],
+         "dead": bool(p.get("dead"))}
+        for identity, p in people.items() if p.get("x") is not None and p.get("z") is not None]}
+        for saved, people in frames[-REPLAY_SAVES:]]
+    return web.json_response({"started": game["started"], "ended": game["ended"], "kills": kills, "saves": saves})
 
 
 UPLOAD_LIMIT = 200 * 1024 * 1024
@@ -1214,6 +1246,7 @@ ALERT_GROUPS = (("all", "All", ()), ("teamkills", "Teamkills", ("Mass teamkill",
                 ("exploits", "Exploits", ("XP farming", "Supply jump", "Supply transfer", "Base griefing",
                                           "Vehicle griefing", "Teleport", "Under the map")),
                 ("evasion", "Ban evasion", ("Ban evasion", "Warned player banned")),
+                ("watch", "Watch list", ("Watched player",)),
                 ("actions", "Kicks and bans", ("Auto-kicked", "Auto-banned")))
 ALERTS_SHOWN = 300
 
@@ -1262,9 +1295,10 @@ async def alerts_page(request):
         cases = [c for c in cases if show in c["kinds"]]
         loose = [a for a in loose if a["kind"] == show]
     cases.sort(key=lambda c: (bool(c["ban"]), c["staff"], not c["online"], -c["latest"]))
+    watching = [dict(w, online=online.get(w["identity"]), ban=db.active_ban(w["identity"])) for w in db.watchlist()]
     return render(request, "alerts.html", cases=cases, loose=loose[:ALERTS_SHOWN], show=show, kinds=kinds,
                   counts=counts, periods=WATCH_PERIODS, period=period, aim_days=AIM_DAYS, metrics=outliers.METRICS,
-                  open_cases=sum(1 for c in cases if not c["ban"] and not c["staff"]))
+                  open_cases=sum(1 for c in cases if not c["ban"] and not c["staff"]), watching=watching)
 
 
 async def feed_part(request):
@@ -1766,7 +1800,7 @@ async def player_page(request):
                   if allowed(request, "ips") else [],
                   incidents=incidents, kills=kill_log(request, identity),
                   kill_logs=KILL_LOGS, kill_periods=KILL_PERIODS,
-                  active=db.active_ban(identity), durations=DURATIONS,
+                  active=db.active_ban(identity), durations=DURATIONS, watched=db.watched(identity),
                   staff=identity in db.staff_ids(), config_staff=identity in request.app[MANAGER].config_admins())
 
 
@@ -1806,13 +1840,35 @@ async def add_warning(request):
     db = request.app[DB]
     name = (db.player(identity) or {"name": ""})["name"]
     reason = (await request.post()).get("reason", "").strip()[:500]
-    if db.open_warning(identity):
-        flash(request, "They already have a warning waiting.")
-    else:
-        db.add_warning(identity, name, request[USER]["username"], reason)
-        audit(request, "warned", target=name or identity, detail=clean(reason, 200))
-        flash(request, "Warning given. Their next teamkill within 100 m (not an explosion) is a 10 hour ban.")
+    db.add_warning(identity, name, request[USER]["username"], reason)
+    audit(request, "warned", target=name or identity, detail=clean(reason, 200))
+    count = db.warning_count(identity)
+    done = await request.app[MANAGER].warning_limits(identity, name or identity)
+    then = {"ban": " That reaches the ban limit, so they've been banned.",
+            "kick": " That reaches the kick limit, so they've been kicked."}.get(done, "")
+    flash(request, f"Warning given ({count} standing). Their next teamkill within 100 m (not an explosion) is a "
+                   f"10 hour ban.{then}")
     raise web.HTTPFound(f"/player/{identity}")
+
+
+async def watch_player(request):
+    require(request, "notes")
+    identity = request.match_info["identity"].lower()
+    if not valid_identity(identity):
+        raise web.HTTPNotFound(text="No such player.")
+    db = request.app[DB]
+    name = (db.player(identity) or {"name": ""})["name"]
+    form = await request.post()
+    if form.get("off") == "1":
+        db.unwatch(identity)
+        audit(request, "unwatched", target=name or identity)
+        flash(request, "Taken off the watch list.")
+    else:
+        reason = form.get("reason", "").strip()[:300]
+        db.watch(identity, name, reason, request[USER]["username"])
+        audit(request, "watched", target=name or identity, detail=clean(reason, 200))
+        flash(request, "On the watch list. Staff alerts says so whenever they join.")
+    raise web.HTTPFound(form.get("back") if form.get("back") == "/alerts#watching" else f"/player/{identity}")
 
 
 def may_manage_warning(request, warning):
@@ -2170,8 +2226,6 @@ def attention(request, states):
             out.append(("bad", f"{name} is running but can't be reached from outside", "", f"/server/{st.config.id}/monitor"))
         if st.online and len(st.players) >= 10 and not st.admins:
             out.append(("warn", f"No admin on {name} · {len(st.players)} players", "", f"/server/{st.config.id}#live"))
-        if st.check and st.check.get("status") == "leak":
-            out.append(("warn", f"{name}: memory didn't clear after the last mission restart", "", f"/server/{st.config.id}#health"))
     sus = db.all("SELECT server, at, text FROM feed WHERE kind = 'sus' AND at >= ? ORDER BY at DESC", now() - 3600)
     if sus:
         out.append(("warn", f"{len(sus)} sus flag{'s' if len(sus) != 1 else ''} in the last hour. Latest: {sus[0]['text'][:110]}",
@@ -5373,6 +5427,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/server/{id}/save.part", save_part)
     app.router.add_get("/server/{id}/game/{folder}", game_page)
     app.router.add_get("/server/{id}/game/{folder}/log", game_log)
+    app.router.add_get("/server/{id}/game/{folder}/replay.json", game_replay)
     app.router.add_post("/server/{id}/history/upload", upload_log)
     app.router.add_post("/server/{id}/upload-links", make_upload_link)
     app.router.add_post("/server/{id}/upload-links/{link_id:\\d+}/revoke", revoke_upload_link)
@@ -5394,6 +5449,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/players/search.json", player_search)
     app.router.add_get("/player/{identity}", player_page)
     app.router.add_post("/player/{identity}/warn", add_warning)
+    app.router.add_post("/player/{identity}/watch", watch_player)
     app.router.add_post("/player/{identity}/warn/{warning}/withdraw", withdraw_warning)
     app.router.add_post("/player/{identity}/warn/{warning}/edit", edit_warning)
     app.router.add_post("/player/{identity}/warn/{warning}/delete", delete_warning)

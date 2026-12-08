@@ -23,6 +23,7 @@
 <nav class="tabs watch-tabs">
   <a href="#cases" data-tab="cases">Players <em>{{ cases|length }}</em></a>
   <a href="#other" data-tab="other">Other alerts <em>{{ loose|length }}</em></a>
+  <a href="#watching" data-tab="watching">Watch list <em>{{ watching|length }}</em></a>
 </nav>
 
 <div class="watch-body">
@@ -74,6 +75,29 @@
   <p class="muted">None.</p>
   {% endfor %}
 </aside>
+
+<section class="watch-list" data-tab-panel="watching" id="watching">
+  <h2>Watch list</h2>
+  <p class="muted">Staff alerts says so whenever one of these joins. Add someone from their player page.</p>
+  {% for w in watching %}
+  <div class="watch-row">
+    <a class="case-name" href="/player/{{ w.identity }}">{{ w.name or w.identity }}</a>
+    {% if w.online %}<span class="badge on">On {{ w.online.name }}</span>{% endif %}
+    {% if w.ban %}<span class="badge down">Banned</span>{% endif %}
+    <span>{{ w.reason or "No reason given" }}</span>
+    <em>{{ w.added_by }} · <span title="{{ w.added_at|ts }}">{{ w.added_at|ago }}</span></em>
+    {% if can("notes") %}
+    <form method="post" action="/player/{{ w.identity }}/watch">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="off" value="1">
+      <input type="hidden" name="back" value="/alerts#watching">
+      <button class="small ghost">Take off</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="muted">Nobody yet.</p>
+  {% endfor %}
+</section>
 </div>
 </div>
 {% endblock %}

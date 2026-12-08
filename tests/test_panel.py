@@ -172,16 +172,6 @@ GB = 1024 ** 3
 
 
 class MemoryTests(unittest.TestCase):
-    def test_verdict_against_fresh_start(self):
-        self.assertEqual(memory.verdict(6 * GB, int(3.2 * GB), 3 * GB)[0], "ok")
-        status, message = memory.verdict(6 * GB, int(5.5 * GB), 3 * GB)
-        self.assertEqual(status, "leak")
-        self.assertIn("Still holding 2.5 GB more than a fresh start", message)
-
-    def test_verdict_without_fresh_start(self):
-        self.assertEqual(memory.verdict(int(1.2 * GB), int(1.5 * GB), 0)[0], "unknown")
-        self.assertEqual(memory.verdict(6 * GB, 3 * GB, 0)[0], "unknown")
-
     def test_reads_proc(self):
         with tempfile.TemporaryDirectory() as root:
             Path(root, "42").mkdir()
@@ -204,7 +194,7 @@ class FakeProcess:
         return dict(self.sample) if self.sample else None
 
 
-class MissionCheckTests(unittest.IsolatedAsyncioTestCase):
+class FreshMemoryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.db = PanelDB(":memory:")
         self.addCleanup(self.db.close)
@@ -224,40 +214,6 @@ class MissionCheckTests(unittest.IsolatedAsyncioTestCase):
         await self.manager.refresh_memory(self.state)
         self.assertEqual(self.state.fresh, 0)
 
-    async def test_memory_left_behind_is_flagged(self):
-        await self.manager.refresh_memory(self.state)
-        self.proc.sample["rss"] = 6 * GB
-        await self.manager.start_mission_check("server-1", "gaz")
-        self.assertEqual(self.state.check["before"], 6 * GB)
-        self.proc.sample["rss"] = int(5.5 * GB)
-        self.state.check["started"] -= 1
-        await self.manager.refresh_memory(self.state)
-        self.assertEqual(self.state.check["status"], "leak")
-        entry = self.db.audit()[0]
-        self.assertEqual((entry["username"], entry["action"], entry["ok"]), ("gaz", "mission restart check", 0))
-
-    async def test_memory_cleared(self):
-        await self.manager.refresh_memory(self.state)
-        await self.manager.start_mission_check("server-1", "gaz")
-        self.proc.sample["rss"] = int(3.1 * GB)
-        self.state.check["started"] -= 1
-        await self.manager.refresh_memory(self.state)
-        self.assertEqual(self.state.check["status"], "ok")
-
-    async def test_waits_for_the_mission_to_load(self):
-        self.manager.settle = 180
-        await self.manager.start_mission_check("server-1", "gaz")
-        await self.manager.refresh_memory(self.state)
-        self.assertEqual(self.state.check["status"], "waiting")
-
-    async def test_process_restart_counts_as_cleared(self):
-        await self.manager.start_mission_check("server-1", "gaz")
-        self.proc.sample.update(pid=555)
-        self.state.check["started"] -= 1
-        await self.manager.refresh_memory(self.state)
-        self.assertEqual(self.state.check["status"], "ok")
-        self.assertIn("restarted", self.state.check["message"])
-
     async def test_fresh_reading_survives_a_panel_restart(self):
         await self.manager.refresh_memory(self.state)
         self.proc.sample.update(rss=int(3.5 * GB))
@@ -268,29 +224,6 @@ class MissionCheckTests(unittest.IsolatedAsyncioTestCase):
         self.proc.sample.update(pid=101, age=4000)
         await again.refresh_memory(state)
         self.assertEqual(state.fresh, 0)
-
-    async def test_no_fresh_reading_is_not_a_leak(self):
-        self.proc.sample.update(rss=int(1.2 * GB), age=5000)
-        await self.manager.start_mission_check("server-1", "gaz")
-        self.proc.sample["rss"] = int(1.5 * GB)
-        self.state.check["started"] -= 1
-        await self.manager.refresh_memory(self.state)
-        self.assertEqual(self.state.check["status"], "unknown")
-
-    async def test_a_server_restart_clears_the_warning(self):
-        await self.manager.refresh_memory(self.state)
-        self.proc.sample["rss"] = 6 * GB
-        await self.manager.start_mission_check("server-1", "gaz")
-        self.state.check["started"] -= 1
-        await self.manager.refresh_memory(self.state)
-        self.assertEqual(self.state.check["status"], "leak")
-        self.proc.sample.update(pid=101, rss=3 * GB, age=10)
-        await self.manager.refresh_memory(self.state)
-        self.assertIsNone(self.state.check)
-
-    async def test_no_service_no_check(self):
-        await self.manager.start_mission_check("server-2", "gaz")
-        self.assertIsNone(self.manager.state("server-2").check)
 
 
 ENEMY = "11111111-2222-4333-8444-555555555555"
@@ -1202,6 +1135,9 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("3 players were blown up in the same second", html)
         live = await (await self.client.get("/server/server-1/game/logs_2026-09-25_11-00-00")).text()
         self.assertIn("Buford", live)
+        replay = await (await self.client.get("/server/server-1/game/logs_2026-09-25_10-16-32/replay.json")).json()
+        self.assertEqual((replay["saves"], replay["started"] < replay["ended"]), ([], True))
+        self.assertTrue(all(k["to"] for k in replay["kills"]))
         response = await self.client.get("/server/server-1/game/logs_2026-09-25_10-16-32/log")
         self.assertEqual(response.headers["Content-Type"], "application/gzip")
         with tarfile.open(fileobj=io.BytesIO(await response.read())) as tar:
@@ -1589,12 +1525,13 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         token = await self.csrf(f"/player/{identity}")
         await self.client.post(f"/player/{identity}/warn", data={"csrf": token, "reason": "friendly fire"})
         await self.client.post(f"/player/{identity}/warn", data={"csrf": token, "reason": "again"})
-        self.assertEqual(len(self.db.warnings(identity)), 1)
+        self.assertEqual(len(self.db.warnings(identity)), 2)
         self.assertEqual(self.db.audit()[0]["action"], "warned")
         page = await (await self.client.get(f"/player/{identity}")).text()
         self.assertIn("friendly fire", page)
-        warning = self.db.open_warning(identity)["id"]
-        await self.client.post(f"/player/{identity}/warn/{warning}/withdraw", data={"csrf": token})
+        for _ in range(2):
+            warning = self.db.open_warning(identity)["id"]
+            await self.client.post(f"/player/{identity}/warn/{warning}/withdraw", data={"csrf": token})
         self.assertIsNone(self.db.open_warning(identity))
         self.assertEqual(self.db.audit()[0]["action"], "withdrew warning")
 
@@ -2399,6 +2336,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(doc, {"on": True, "count": 4, "seconds": 90, "ping_role": "Admin", "mines_on": False,
                                "mines": 8, "mines_ping_role": "Ticket Manager", "tk_kick": 5, "tk_ban": 8,
                                "tk_ban_length": 0, "mines_kick": 0, "mines_ban": 10, "mines_ban_length": 604800,
+                               "warn_kick": 0, "warn_ban": 0, "warn_ban_length": 86400,
                                # Not sent by this form, so the stacked loadout and exploit parts keep their defaults.
                                "loadout_on": True, "loadout_scopes": 5, "loadout_morphine": 20,
                                "loadout_ping_role": "", "loadout_kick": False, "loadout_ban": False,

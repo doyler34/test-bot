@@ -51,6 +51,7 @@ if (form && form.dataset.kind === "staffalerts") {
   const starting = {
     tk_kick: () => 5, tk_ban: () => 8,
     mines_kick: () => Number(field("mines").value) + 1, mines_ban: () => Number(field("mines").value) + 4,
+    warn_kick: () => 2, warn_ban: () => 3,
   };
   for (const box of form.querySelectorAll("[data-auto]")) {
     const toggle = box.querySelector('input[type="checkbox"]');
@@ -71,11 +72,12 @@ if (form && form.dataset.kind === "staffalerts") {
       tk_kick: auto("tk_kick"), tk_ban: auto("tk_ban"), tk_ban_length: field("tk_ban_length").value,
       mines_kick: auto("mines_kick"), mines_ban: auto("mines_ban"),
       mines_ban_length: field("mines_ban_length").value,
+      warn_kick: auto("warn_kick"), warn_ban: auto("warn_ban"), warn_ban_length: field("warn_ban_length").value,
       loadout_on: field("loadout_on").checked, loadout_scopes: field("loadout_scopes").value,
       loadout_morphine: field("loadout_morphine").value, loadout_ping_role: field("loadout_ping_role").value,
       loadout_kick: field("loadout_kick").checked, loadout_ban: field("loadout_ban").checked,
       loadout_ban_length: field("loadout_ban_length").value,
-      ...Object.fromEntries(["xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion"].flatMap((kind) => [
+      ...Object.fromEntries(["xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion", "watch"].flatMap((kind) => [
         [`${kind}_on`, field(`${kind}_on`).checked], [`${kind}_ping_role`, field(`${kind}_ping_role`).value]])),
       ...Object.fromEntries(["xp_gain", "supply_gain", "grief_count", "vehicle_roadkills", "vehicle_wrecks",
         "vehicle_spawns", "ownmines", "teleport_km", "mines_discord_tk", "xp_discord", "teleport_discord",

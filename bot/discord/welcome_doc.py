@@ -370,6 +370,7 @@ AUTO_BAN_LENGTHS = (1800, 3600, 21600, 86400, 259200, 604800, 1209600, 2592000, 
 def default_staffalerts():
     return {"on": True, "count": 3, "seconds": 60, "ping_role": "", "mines_on": True, "mines": 5, "mines_ping_role": "",
             "tk_kick": 0, "tk_ban": 0, "tk_ban_length": 86400, "mines_kick": 0, "mines_ban": 0, "mines_ban_length": 86400,
+            "warn_kick": 0, "warn_ban": 0, "warn_ban_length": 86400,
             "loadout_on": True, "loadout_scopes": 5, "loadout_morphine": 20, "loadout_ping_role": "",
             "loadout_kick": False, "loadout_ban": False, "loadout_ban_length": 86400, **EXPLOIT_DEFAULTS}
 
@@ -383,6 +384,7 @@ EXPLOIT_DEFAULTS = {"xp_on": True, "xp_gain": 2500, "xp_ping_role": "",
                     "ownmines_on": True, "ownmines": 3, "ownmines_ping_role": "",
                     "teleport_on": True, "teleport_km": 4, "teleport_ping_role": "",
                     "evasion_on": True, "evasion_ping_role": "",
+                    "watch_on": True, "watch_ping_role": "",
                     **{f"{kind}_discord": way for kind, way in (("xp", "repeat"), ("teleport", "repeat"),
                                                                 ("ownmines", "panel"), ("spawns", "panel"))},
                     "mines_discord_tk": 2}
@@ -399,7 +401,7 @@ ALERT_ROLES = (("AP mine spam", "mines_ping_role"), ("Stacked loadout", "loadout
                ("Supply transfer", "supply_ping_role"), ("Base griefing", "grief_ping_role"),
                ("Vehicle griefing", "vehicle_ping_role"), ("Mines in own base", "ownmines_ping_role"),
                ("Teleport", "teleport_ping_role"), ("Under the map", "teleport_ping_role"),
-               ("Ban evasion", "evasion_ping_role"))
+               ("Ban evasion", "evasion_ping_role"), ("Watched player", "watch_ping_role"))
 
 
 def alert_role(settings, title):
@@ -445,7 +447,7 @@ def check_staffalerts(raw):
         except (TypeError, ValueError):
             value = 86400
         return value if value in AUTO_BAN_LENGTHS else 86400
-    for kind, low, what in (("tk", 2, "teamkills"), ("mines", 2, "teammates killed by AP mines")):
+    for kind, low, what in (("tk", 2, "teamkills"), ("mines", 2, "teammates killed by AP mines"), ("warn", 1, "warnings")):
         kick, ban = action(f"{kind}_kick", low, f"Kick at ({what})"), action(f"{kind}_ban", low, f"Ban at ({what})")
         if kick and ban and ban <= kick:
             problems.append(f"The ban for {what} has to be at more than the kick, or there'd be no kick first.")
@@ -459,7 +461,7 @@ def check_staffalerts(raw):
                loadout_kick=bool(raw.get("loadout_kick")), loadout_ban=bool(raw.get("loadout_ban")),
                loadout_ban_length=length("loadout_ban_length"))
     # Pages saved before the exploit checks existed leave them on with these limits.
-    for kind in ("xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion"):
+    for kind in ("xp", "supply", "grief", "vehicle", "ownmines", "teleport", "evasion", "watch"):
         doc[f"{kind}_on"] = bool(raw.get(f"{kind}_on", True))
         doc[f"{kind}_ping_role"] = str(raw.get(f"{kind}_ping_role", "") or "").strip()[:100]
     for key, low, high, label in EXPLOIT_LIMITS:

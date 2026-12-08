@@ -11,14 +11,3 @@
 {% else %}
 <p class="muted">The server program isn't running.</p>
 {% endif %}
-{% set c = s.check %}
-{% if c %}
-<div class="flash {{ 'error' if c.status == 'leak' else '' }}">
-  <b>Mission restart check</b> ({{ c.by }}, {{ c.started|ts }})<br>
-  {% if c.status == "waiting" %}
-  Was {{ c.before|gb }} before the restart. Checking again {{ settle_minutes }} minutes after, once the new mission has loaded.
-  {% else %}
-  {{ c.message }}
-  {% endif %}
-</div>
-{% endif %}
