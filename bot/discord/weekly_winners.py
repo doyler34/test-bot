@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import discord
 
+from bot.discord import look
 from bot.config import leaderboard_channel_id, member_role_name, weekly_winners_channel_id
 from bot.discord.onboarding import by_name
 from bot.storage.combat_store import week_start, window_standings
@@ -33,7 +34,7 @@ def announce_due(start, now=None):
     return moment >= datetime.combine(day, ANNOUNCE_AT, tzinfo=DUBLIN)
 
 
-def winners_embed(rows, guild, start):
+def winners_card(rows, guild, start, ping=None):
     lines = []
     for medal, (member_id, kills, deaths, name) in zip(MEDALS, rows):
         member = guild.get_member(member_id)
@@ -43,8 +44,8 @@ def winners_embed(rows, guild, start):
     title = (WEEKLY.get('title') or TITLE).replace('{week}', week)[:256]
     intro = (WEEKLY.get('intro') or INTRO).replace('{week}', week)
     outro = (WEEKLY.get('outro') or OUTRO).replace('{week}', week)
-    return discord.Embed(title=title, colour=0xD9A441,
-                         description='\n\n'.join([intro, '\n'.join(lines), outro])[:4096])
+    return look.card(f'## {title}', intro, '\n'.join(lines), outro[:3000], '---',
+                     look.small(f'Week of {week}', 'player kills only'), kind='good', ping=ping)
 
 
 class WeeklyWinners:
@@ -87,8 +88,7 @@ class WeeklyWinners:
             role = by_name(guild, member_role_name())
             if role is None:
                 LOG.warning('No %r role to ping with the weekly top 3', member_role_name())
-            await channel.send(content=role.mention if role else None,
-                               embed=winners_embed(rows, guild, previous),
+            await channel.send(view=winners_card(rows, guild, previous, role.mention if role else None),
                                allowed_mentions=discord.AllowedMentions(roles=[role] if role else False,
                                                                         everyone=False, users=False))
             LOG.info('Posted the weekly top 3 for %s in %s', previous.date(), channel.id)

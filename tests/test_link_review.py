@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 from bot.storage.account_links import AccountLinks
 import bot.discord.link_review as link_review
+from bot.discord import look
 from bot.discord.link_review import (AdminPanelView, ReviewButtons, TOKEN_PREFIX,
                                      HANDLED_MARKER, CONTROL_MARKER, post_request_alert, prune_handled)
 
@@ -146,11 +147,27 @@ class AlertTests(unittest.IsolatedAsyncioTestCase):
         await post_request_alert(self.bot, Guild(1, self.channel, self.role), self.token)
         self.assertEqual(len(self.channel.sent), 1)
         sent = self.channel.sent[0]
-        self.assertEqual(sent["content"], "<@&555>")
-        self.assertTrue(sent["embed"].footer.text.endswith(self.token))
-        self.assertIn("Player One", sent["embed"].description)
-        self.assertIn("CoolNickname", sent["embed"].description)  # Discord name, not just the ID
+        text = look.view_text(sent["view"])
+        self.assertEqual(look.first_line(sent["view"]), "<@&555>")
+        self.assertEqual(link_review.token_of(SimpleNamespace(embeds=[], components=look.parsed(sent["view"]))), self.token)
+        self.assertIn("Player One", text)
+        self.assertIn("CoolNickname", text)  # Discord name, not just the ID
         self.assertEqual(sent["allowed_mentions"].roles, [self.role])
+
+    async def test_approving_a_card_closes_it_without_buttons_or_token(self):
+        await post_request_alert(self.bot, Guild(1, self.channel, self.role), self.token)
+        posted = look.parsed(self.channel.sent[0]["view"])
+        i = interaction()
+        i.message = SimpleNamespace(embeds=[], components=posted, edit=AsyncMock())
+        await ReviewButtons(self.bot)._decide(i, True)
+        self.assertEqual(self.links.lookup(1, 10), IDENT)
+        closed = i.response.edit_message.await_args.kwargs["view"]
+        text = look.view_text(closed)
+        self.assertIn("**✅ Approved** · by <@99>", text)
+        self.assertNotIn(self.token, text)
+        self.assertNotIn("<@&555>", text)
+        self.assertFalse(any(isinstance(c, discord.ui.Button) for c in closed.walk_children()))
+        self.assertEqual(link_review.footnote(SimpleNamespace(embeds=[], components=look.parsed(closed))), HANDLED_MARKER)
 
     async def test_no_channel_configured_is_safe(self):
         # guild 2 has no saved review settings -> nothing is sent, no error.
@@ -220,9 +237,9 @@ class AlertTests(unittest.IsolatedAsyncioTestCase):
         denied.response.send_message.assert_awaited()
 
     async def test_panel_embed_reports_the_queue(self):
-        self.assertIn("**1** waiting", link_review.admin_panel_embed(self.links, 1).description)
+        self.assertIn("**1** waiting", "\n".join(link_review.admin_panel_blocks(self.links, 1)))
         self.links.review(1, self.token, 99, False)
-        self.assertIn("nothing waiting", link_review.admin_panel_embed(self.links, 1).description)
+        self.assertIn("nothing waiting", "\n".join(link_review.admin_panel_blocks(self.links, 1)))
 
     async def test_toggle_adds_then_removes_reviewer_role(self):
         member = SimpleNamespace(id=99, roles=[], add_roles=AsyncMock(), remove_roles=AsyncMock())

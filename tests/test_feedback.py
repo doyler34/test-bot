@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
-from bot.discord import feedback, welcome_doc
+from bot.discord import feedback, look, welcome_doc
 
 
 class Channel(discord.TextChannel):
@@ -42,10 +42,12 @@ class FeedbackTests(unittest.IsolatedAsyncioTestCase):
         said = await feedback.submit(self.guild, self.rook, "Server 2", "Spawns are too far out")
         self.assertEqual(said, welcome_doc.FEEDBACK_THANKS)
         post = self.channel.sent[0]
-        self.assertEqual(post.embed.title, "💬 Server 2")
-        self.assertIn("<@7>", post.embed.fields[0].value)
-        self.assertEqual(post.content, "<@&1>")
-        self.assertEqual([b.custom_id for b in post.view.children], ["oyb:fb:reply:7", "oyb:fb:done:7"])
+        text = look.view_text(post.view)
+        self.assertEqual(look.first_line(post.view), "<@&1>")
+        self.assertIn("## 💬 Server 2", text)
+        self.assertIn("From <@7>", text)
+        self.assertEqual([b.custom_id for b in post.view.walk_children() if isinstance(b, discord.ui.Button)],
+                         ["oyb:fb:reply:7", "oyb:fb:done:7"])
         self.assertGreater(feedback.wait_left(7), 0)
 
     async def test_no_channel_means_nothing_is_lost_silently(self):
@@ -56,24 +58,38 @@ class FeedbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_done_thanks_them_and_reply_goes_by_dm(self):
         await feedback.submit(self.guild, self.rook, "Server 2", "Spawns")
-        embed = self.channel.sent[0].embed
-        message = SimpleNamespace(embeds=[embed], edit=AsyncMock())
+        message = SimpleNamespace(embeds=[], components=look.parsed(self.channel.sent[0].view), edit=AsyncMock())
         staff = SimpleNamespace(display_name="Gaz", mention="<@2>")
         said = await feedback.reply(SimpleNamespace(guild=self.guild, user=staff), 7, message, "Moved them closer")
         self.assertEqual(said, "Sent to them by DM.")
-        self.assertEqual(self.rook.send.await_args.kwargs["embed"].description, "Moved them closer")
-        self.assertEqual(embed.fields[-1].name, "Reply from Gaz")
+        self.assertIn("\nMoved them closer\n", look.view_text(self.rook.send.await_args.kwargs["view"]))
+        noted = message.edit.await_args.kwargs["view"]
+        self.assertIn("**Reply from Gaz**\nMoved them closer", look.view_text(noted))
+        self.assertTrue(any(isinstance(b, discord.ui.Button) for b in noted.walk_children()))
+        message.components = look.parsed(noted)
         edited = {}
 
         async def edit_message(**kwargs):
             edited.update(kwargs)
-        interaction = SimpleNamespace(guild=self.guild, user=staff, message=message,
-                                      response=SimpleNamespace(edit_message=edit_message))
+        clicks = []
+        interaction = SimpleNamespace(guild=self.guild, user=staff, message=message, edit_original_response=edit_message,
+                                      response=SimpleNamespace(is_done=lambda: bool(clicks),
+                                                               defer=AsyncMock(side_effect=lambda **k: clicks.append(1))))
         await feedback.mark_done(interaction, 7)
         self.assertIn("**Server 2**", self.rook.send.await_args.kwargs["content"])
-        self.assertIsNone(edited["view"])
-        self.assertEqual(edited["embed"].colour.value, feedback.DONE)
-        self.assertIn("thanked them by DM", edited["embed"].fields[-1].value)
+        done = edited["view"]
+        self.assertEqual(look.view_colour(done), look.colour("good"))
+        self.assertFalse(any(isinstance(b, discord.ui.Button) for b in done.walk_children()))
+        self.assertIn("thanked them by DM", look.view_text(done))
+        self.assertIn("**Reply from Gaz**", look.view_text(done))
+        self.assertNotIn("<@&", look.view_text(done))
+
+    async def test_an_older_note_in_the_embed_look_still_takes_replies(self):
+        embed = discord.Embed(title="💬 Server 2")
+        message = SimpleNamespace(embeds=[embed], edit=AsyncMock())
+        await feedback.reply(SimpleNamespace(guild=self.guild, user=SimpleNamespace(display_name="Gaz")), 7, message, "hi")
+        self.assertEqual(embed.fields[-1].name, "Reply from Gaz")
+        self.assertIn("Server 2", look.view_text(self.rook.send.await_args.kwargs["view"]))
 
     async def test_closed_dms_are_noted(self):
         self.rook = member(7, dms=False)

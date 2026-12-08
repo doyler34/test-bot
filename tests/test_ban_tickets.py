@@ -56,8 +56,18 @@ class Channel(discord.TextChannel):
     def overwrites(self):
         return {target: None for target in self._shared}
 
-    async def send(self, embed=None, allowed_mentions=None):
-        self.sent.append(embed)
+    async def send(self, view=None, allowed_mentions=None):
+        self.sent.append(Card(view))
+
+
+class Card:
+    def __init__(self, view):
+        from bot.discord import look
+        self.blocks = look.blocks_of(SimpleNamespace(components=look.parsed(view)))
+        self.title = self.blocks[0].removeprefix("## 🚫 ")
+        self.description = self.blocks[1]
+        self.fields = [SimpleNamespace(name=b.split("\n", 1)[0].removeprefix("### "), value=b.split("\n", 1)[1])
+                       for b in self.blocks[2:] if b.startswith("### ")]
 
 
 class Thread:
@@ -74,8 +84,8 @@ class Thread:
     async def history(self, limit, oldest_first):
         yield SimpleNamespace(mentions=[SimpleNamespace(id=m) for m in self._mentions])
 
-    async def send(self, embed=None, allowed_mentions=None):
-        self.sent.append(embed)
+    async def send(self, view=None, allowed_mentions=None):
+        self.sent.append(Card(view))
 
 
 async def _note(into, value):
@@ -124,7 +134,7 @@ class BanTicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(card.title, "This player is banned")
         self.assertIn("<@10>", card.description)
         field = card.fields[0]
-        self.assertEqual(field.name, "Havoc_PS")
+        self.assertEqual(field.name, r"Havoc\_PS")
         self.assertIn("**Length:** 7 days", field.value)
         self.assertIn("**Reason:** Teamkilling\n", field.value)
         self.assertIn("**Banned by:** burd\n", field.value)
@@ -143,7 +153,7 @@ class BanTicketTests(unittest.IsolatedAsyncioTestCase):
         self.guild.roles = [SimpleNamespace(name="Ticket Manager", members=managers)]
         ticket = self.channel(Member(10))
         thread = SimpleNamespace(sent=[], added=[])
-        thread.send = lambda embed=None, allowed_mentions=None: _note(thread.sent, embed)
+        thread.send = lambda view=None, allowed_mentions=None: _note(thread.sent, Card(view))
         thread.add_user = lambda member: _note(thread.added, member.id)
         made = {}
 

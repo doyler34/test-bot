@@ -1,10 +1,10 @@
-"""Clean combat-only embeds using the existing approved account links."""
+"""Combat-only stat cards from the approved account links."""
 import logging
 from datetime import datetime
 import discord
 from discord import app_commands
 from bot.config import linking_channel, command_auto_clear_seconds
-from bot.discord.leaderboard_command import clean_name
+from bot.discord import look
 from bot.storage.combat_store import recent_matches, week_start, window_totals
 
 LOG = logging.getLogger('reforger.stats')
@@ -21,44 +21,52 @@ def metres(value):
     return f'{value:.0f} m' if value else '—'
 
 
-def stats_embed(name, data, start=None, lifetime=False):
-    embed = discord.Embed(title='OYB LIFETIME STATS' if lifetime else 'OYB PLAYER STATS',
-                          description=discord.utils.escape_markdown(name)[:256],colour=0xA9BC8C)
+def stats_blocks(name, data, start=None, lifetime=False):
+    """The /stats or /lifetime card: the player, the big numbers, then the small print."""
+    blocks = ['## 📊 ' + ('Lifetime stats' if lifetime else 'Player stats'),
+              '**' + discord.utils.escape_markdown(look.clean_name(name, 32)) + '**']
     if data is None:
-        embed.add_field(name='No recorded data',value='No Reforger combat has been recorded for this player '
-                        + ('yet.' if lifetime else 'this week.'),inline=False)
+        blocks.append('No Reforger combat has been recorded for this player ' + ('yet.' if lifetime else 'this week.'))
     else:
-        for label,value in [('Player Kills',data['player_kills']),('Deaths',data['deaths']),
-                            ('K/D',kd(data['player_kills'],data['deaths'])),
-                            ('Longest Kill',metres(data.get('longest_kill'))),
-                            ('AI Kills','Unavailable'),('Teamkills',data['teamkills'])]:
-            embed.add_field(name=label,value=str(value),inline=True)
-        embed.add_field(name='Coverage',value='Player-vs-player only. Deaths to AI and suicides are not counted, '
-            'and vanilla logs do not report AI kills. Longest kill counts gunfire only.',inline=False)
+        kills, deaths = data['player_kills'], data['deaths']
+        blocks.append(f'### {kills} kills · {deaths} deaths')
+        blocks.append(f"K/D **{kd(kills, deaths)}** · longest kill **{metres(data.get('longest_kill'))}** · "
+                      f"teamkills **{data['teamkills']}**")
+    blocks.append('---')
+    if data is not None:
+        blocks.append(look.small('Player vs player only: deaths to AI and suicides are not counted, and vanilla logs '
+                                 'do not report AI kills. Longest kill counts gunfire only.'))
     if lifetime:
-        embed.set_footer(text='O.Y.B • All time • Every game recorded on OYB servers')
+        blocks.append(look.small('All time', 'every game recorded on OYB servers'))
     else:
-        week = f"Week of {start:%d %b}" if start else 'This week'
-        embed.set_footer(text=f'O.Y.B • {week} • Resets Monday • /lifetime for all time')
-    return embed
+        blocks.append(look.small(f'Week of {start:%d %b}' if start else 'This week', 'resets Monday',
+                                 '/lifetime for all time'))
+    return blocks
 
 
-def matches_embed(name, matches):
-    embed = discord.Embed(title='OYB PER-GAME STATS',
-                          description=discord.utils.escape_markdown(name)[:256], colour=0xA9BC8C)
+def short_server(name):
+    """'OYB Classic' -> 'Classic': every server is OYB, and a phone table has no room for it."""
+    name = (name or 'Unknown').strip()
+    return name[4:].strip() or name if name.upper().startswith('OYB ') else name
+
+
+def matches_blocks(name, matches):
+    """The last games as a narrow table: when, kills, deaths and the server."""
+    blocks = ['## 📊 Last games', '**' + discord.utils.escape_markdown(look.clean_name(name, 32)) + '**']
     if not matches:
-        embed.add_field(name='No games yet', value='No finished matches have been recorded for this '
-            'player. Per-game stats start building from the next match played.', inline=False)
+        blocks.append('No finished matches have been recorded for this player yet. '
+                      'Per-game stats start building from the next match played.')
     else:
-        kills_width = max(5, max(len(str(m['kills'])) for m in matches))
-        deaths_width = max(6, max(len(str(m['deaths'])) for m in matches))
-        lines = [f"{'When':12}  {'Kills':>{kills_width}}  {'Deaths':>{deaths_width}}  Server"]
+        kills = max(3, 1 + max(len(str(m['kills'])) for m in matches))
+        deaths = max(3, 1 + max(len(str(m['deaths'])) for m in matches))
+        server = max(4, 28 - 12 - kills - deaths - 1)
+        lines = [f"{'When':12}{'K':>{kills}}{'D':>{deaths}} Server"]
         for match in matches:
-            lines.append(f"{match['started']:%d %b %H:%M}  {match['kills']:>{kills_width}}  "
-                         f"{match['deaths']:>{deaths_width}}  {clean_name(match['name'] or 'Unknown')}")
-        embed.description += '\n```text\n' + '\n'.join(lines) + '\n```'
-    embed.set_footer(text=f'O.Y.B • Last {PER_GAME} games played • Player kills only')
-    return embed
+            lines.append(f"{match['started']:%d %b %H:%M}{match['kills']:>{kills}}{match['deaths']:>{deaths}} "
+                         f"{look.clean_name(short_server(match['name']), server)}")
+        blocks.append('```\n' + '\n'.join(lines) + '\n```')
+    blocks += ['---', look.small(f'Last {PER_GAME} games played', 'player kills only')]
+    return blocks
 
 
 class StatsView(discord.ui.View):
@@ -106,7 +114,7 @@ class StatsCommand:
         # Ephemeral: the public card stays as it is and nobody's chat fills up.
         await interaction.response.defer(thinking=True, ephemeral=True)
         matches = recent_matches(self.bot.account_links.db, identity, PER_GAME)
-        await interaction.followup.send(embed=matches_embed(name, matches), ephemeral=True)
+        await interaction.followup.send(view=look.card(*matches_blocks(name, matches)), ephemeral=True)
 
     async def show(self, interaction: discord.Interaction, user: discord.Member | None = None):
         await self.card(interaction, user, lifetime=False)
@@ -126,16 +134,13 @@ class StatsCommand:
                     if member.id == interaction.user.id else 'That member does not have an approved Reforger account link.')
             await interaction.response.send_message(text,ephemeral=True)
             return
-        if not interaction.app_permissions.embed_links:
-            await interaction.response.send_message('The bot needs **Embed Links** permission in this channel.',ephemeral=True)
-            return
         await interaction.response.defer(thinking=True)
         try:
             start = EVER if lifetime else week_start()
             data = window_totals(self.bot.account_links.db,identity,start)
             view = StatsView(self,identity,member.display_name)
-            sent = await interaction.followup.send(embed=stats_embed(member.display_name,data,start,lifetime),
-                                                  view=view,allowed_mentions=discord.AllowedMentions.none())
+            sent = await interaction.followup.send(view=look.Card(view,*stats_blocks(member.display_name,data,start,lifetime)),
+                                                  allowed_mentions=discord.AllowedMentions.none())
             clear = command_auto_clear_seconds()
             if clear:
                 await sent.delete(delay=clear)

@@ -3,12 +3,11 @@ write goes to a staff channel, where staff can reply to them by DM or mark it
 done, which thanks them."""
 import logging
 import time
-from datetime import datetime, timezone
 
 import discord
 
-from bot.discord import welcome_doc
-from bot.discord.interactions import say
+from bot.discord import look, welcome_doc
+from bot.discord.interactions import ack, say, update
 from bot.discord.onboarding import by_name
 from bot import config as conf
 
@@ -16,6 +15,7 @@ LOG = logging.getLogger("reforger.feedback")
 PREFIX = "oyb:fb:"
 COOLDOWN = 300
 OPEN, DONE = 0xD9A441, 0x3BA55D
+MARK = 7110
 # The Feedback page as published from OYB Control.
 SETTINGS: dict = {}
 _sent = {}
@@ -96,14 +96,13 @@ async def submit(guild, member, topic, text):
     if channel is None:
         return "Feedback isn't set up yet. Give an admin a shout."
     found = settings()
-    embed = discord.Embed(title=f"💬 {topic.strip() or 'Feedback'}"[:256], description=text.strip()[:4000],
-                          colour=OPEN, timestamp=datetime.now(timezone.utc))
-    embed.set_author(name=member.display_name, icon_url=member.display_avatar.url)
-    embed.add_field(name="From", value=f"{member.mention} ({member})", inline=False)
-    embed.set_footer(text="Feedback")
     role = by_name(guild, found["ping_role"]) if found["ping_role"] else None
+    card = staff_card(member.id, [f"## 💬 {(topic.strip() or 'Feedback')[:200]}", text.strip()[:3000], "---",
+                                  f"From {member.mention} ({discord.utils.escape_markdown(str(member))})",
+                                  look.small("Feedback", look.stamp(time.time(), "f"))],
+                      ping=role.mention if role else None)
     try:
-        await channel.send(role.mention if role else None, embed=embed, view=staff_view(member.id),
+        await channel.send(view=card,
                            allowed_mentions=discord.AllowedMentions(roles=[role] if role else False,
                                                                     everyone=False, users=False))
     except discord.HTTPException as exc:
@@ -114,9 +113,24 @@ async def submit(guild, member, topic, text):
     return found["thanks"]
 
 
+def staff_card(member_id, blocks, ping=None, done=False):
+    """The note staff see. Open, it carries Reply by DM and Done; done, it turns green and loses them."""
+    if done:
+        return look.card(*blocks, kind="good", marker=MARK)
+    return look.Card(staff_view(member_id), *blocks, kind="warn", marker=MARK, ping=ping)
+
+
 def topic_of(message):
-    title = message.embeds[0].title if message.embeds else ""
-    return (title or "").removeprefix("💬 ").strip() or "your feedback"
+    if message.embeds:
+        title = message.embeds[0].title or ""
+    else:
+        title = next((b for b in look.blocks_of(message) if b.startswith("## ")), "")[3:]
+    return title.removeprefix("💬 ").strip() or "your feedback"
+
+
+def note_blocks(message):
+    """The note as it stands, minus any ping above the card."""
+    return [b for b in look.blocks_of(message) if not (b.startswith("<@") and b.endswith(">"))]
 
 
 async def dm(guild, member_id, **kwargs):
@@ -131,30 +145,41 @@ async def dm(guild, member_id, **kwargs):
 
 
 async def reply(interaction, member_id, message, text):
-    embed = discord.Embed(title=f"Reply about: {topic_of(message)}"[:256], description=text.strip(), colour=OPEN)
-    embed.set_footer(text=f"From the {interaction.guild.name} staff")
-    sent = await dm(interaction.guild, member_id, embed=embed)
-    note = message.embeds[0] if message.embeds else discord.Embed()
-    if len(note.fields) < 24:
-        name = f"Reply from {interaction.user.display_name}" + ("" if sent else " (not delivered: DMs closed)")
-        note.add_field(name=name[:256], value=text.strip()[:1024], inline=False)
-        try:
-            await message.edit(embed=note)
-        except discord.HTTPException:
-            pass
+    sent = await dm(interaction.guild, member_id,
+                    view=look.card(f"### Reply about: {topic_of(message)[:200]}", text.strip()[:3500], "---",
+                                   look.small(f"From the {interaction.guild.name} staff"), kind="info"))
+    name = f"Reply from {interaction.user.display_name}" + ("" if sent else " (not delivered: DMs closed)")
+    try:
+        if message.embeds:
+            note = message.embeds[0]
+            if len(note.fields) < 24:
+                note.add_field(name=name[:256], value=text.strip()[:1024], inline=False)
+                await message.edit(embed=note)
+        else:
+            blocks = note_blocks(message)
+            if look.text_of(blocks) < 3000:
+                await message.edit(view=staff_card(member_id, blocks + [f"**{name}**\n{text.strip()[:800]}"]))
+    except discord.HTTPException:
+        pass
     return "Sent to them by DM." if sent else "Couldn't DM them (they've left, or their DMs are closed)."
 
 
 async def mark_done(interaction, member_id):
+    # The DM can be slow, and Discord allows three seconds: take the click first.
+    await ack(interaction)
     message = interaction.message
     thanks = settings()["done_dm"].replace("{topic}", topic_of(message)).strip()
     sent = await dm(interaction.guild, member_id, content=thanks) if thanks else False
-    note = message.embeds[0] if message.embeds else discord.Embed()
-    note.colour = DONE
-    if len(note.fields) < 25:
-        how = " and thanked them by DM" if sent else ""
-        note.add_field(name="Done", value=f"By {interaction.user.mention}{how}, <t:{int(time.time())}:R>", inline=False)
-    await interaction.response.edit_message(embed=note, view=None)
+    how = " and thanked them by DM" if sent else ""
+    line = f"By {interaction.user.mention}{how}, <t:{int(time.time())}:R>"
+    if message.embeds:
+        note = message.embeds[0]
+        note.colour = DONE
+        if len(note.fields) < 25:
+            note.add_field(name="Done", value=line, inline=False)
+        await update(interaction, embed=note, view=None)
+    else:
+        await update(interaction, view=staff_card(member_id, note_blocks(message) + [f"**✅ Done** · {line}"], done=True))
 
 
 async def press(bot, interaction):

@@ -12,6 +12,7 @@ import logging
 import discord
 from discord import app_commands
 
+from bot.discord import look
 from bot.mortar import heights
 from bot.config import mortar_map_config, mortar_session_ttl, mortar_site_url, mortar_web_base_url
 from bot.mortar.plot import render
@@ -48,22 +49,19 @@ def elevation_field(weapon, best, every):
     return '\n'.join(lines)
 
 
-def solution_embed(weapon, gun, target, mils, distance, climb=0.0):
+def solution_blocks(weapon, gun, target, mils, distance, climb=0.0):
+    """(blocks, kind): the bearing and range first, big, as that's what goes on the sight."""
     best, every = solution(weapon, distance, climb)
-    embed = discord.Embed(title='MORTAR FIRING SOLUTION',
-                          colour=0xC0504D if best is None else 0xD9A441)
-    embed.add_field(name='Azimuth', value=f'**{mils:.0f}** mils\n{mils * 360 / weapon.mils:.1f}°')
-    embed.add_field(name='Range', value=f'**{distance:.0f}** m')
-    embed.add_field(name='Tube', value=f'{weapon.label}\n{weapon.shell}\n'
-                    f'{weapon.mils} mil sight')
-    embed.add_field(name='Elevation', value=elevation_field(weapon, best, every), inline=False)
-    embed.add_field(name='Gun', value=f'`{gun[0]:05d} {gun[1]:05d}`')
-    embed.add_field(name='Target', value=f'`{target[0]:05d} {target[1]:05d}`')
+    blocks = ['## 🎯 Mortar firing solution',
+              f'### {mils:.0f} mils · {distance:.0f} m',
+              f'{mils * 360 / weapon.mils:.1f}° · {weapon.label} · {weapon.shell} · {weapon.mils} mil sight',
+              '---', '**Elevation**\n' + elevation_field(weapon, best, every), '---',
+              f'Gun `{gun[0]:05d} {gun[1]:05d}` → target `{target[0]:05d} {target[1]:05d}`']
     if climb:
-        correction = f'\n{best.correction:+.0f} mils' if best else ''
-        embed.add_field(name='Height', value=f'Target {climb:+.0f} m{correction}')
-    embed.set_footer(text=f'{weapon.shell} · {reach(weapon)} · in-game range table')
-    return embed
+        correction = f' · {best.correction:+.0f} mils' if best else ''
+        blocks[-1] += f'\nHeight: Target {climb:+.0f} m{correction}'
+    blocks.append(look.small(weapon.shell, reach(weapon), 'in-game range table'))
+    return blocks, 'bad' if best is None else 'warn'
 
 
 def reach(loaded):
@@ -85,8 +83,8 @@ class TubeSelect(discord.ui.Select):
     async def callback(self, interaction):
         # Take the click before rendering; Discord allows three seconds.
         await interaction.response.defer()
-        chosen = swap(profile(self.view.tube), weapon=self.values[0])
-        await self.view.show(interaction, chosen.key, edit=True)
+        chosen = swap(profile(self.owner.tube), weapon=self.values[0])
+        await self.owner.show(interaction, chosen.key, edit=True)
 
 
 class RoundSelect(discord.ui.Select):
@@ -101,8 +99,8 @@ class RoundSelect(discord.ui.Select):
 
     async def callback(self, interaction):
         await interaction.response.defer()
-        chosen = swap(profile(self.view.tube), round_key=self.values[0])
-        await self.view.show(interaction, chosen.key, edit=True)
+        chosen = swap(profile(self.owner.tube), round_key=self.values[0])
+        await self.owner.show(interaction, chosen.key, edit=True)
 
 
 class MortarView(discord.ui.View):
@@ -119,10 +117,13 @@ class MortarView(discord.ui.View):
                 self.remove_item(item)
         if loaded is None:
             return
+        # Each picker keeps hold of this view: on the card, an item's own .view is the card.
         if len(weapons()) > 1:
             self.add_item(TubeSelect(loaded))
+            self.children[-1].owner = self
         if len(weapons().get(loaded.weapon, [])) > 1:
             self.add_item(RoundSelect(loaded))
+            self.children[-1].owner = self
 
     async def show(self, interaction, tube, edit=False):
         """Render and deliver the solution. The caller has already acknowledged
@@ -134,27 +135,27 @@ class MortarView(discord.ui.View):
             return
         self.tube = weapon.key
         mils, distance = bearing(self.gun, self.target, weapon.mils)
-        embed = solution_embed(weapon, self.gun, self.target, mils, distance, self.climb)
+        blocks, kind = solution_blocks(weapon, self.gun, self.target, mils, distance, self.climb)
         self.controls(weapon)
         picture = None
         if interaction.app_permissions.attach_files:
             picture = await asyncio.to_thread(render, self.gun, self.target, mils,
                                               distance, weapon.label, weapon.mils)
         if picture is None:
+            card = look.Card(self, *blocks, kind=kind)
             if edit:
-                await interaction.edit_original_response(embed=embed, view=self)
+                await interaction.edit_original_response(view=card, attachments=[])
             else:
-                await interaction.followup.send(embed=embed, view=self, ephemeral=True)
+                await interaction.followup.send(view=card, ephemeral=True)
             return
-        embed.set_image(url='attachment://mortar.png')
+        gallery = discord.ui.MediaGallery(discord.MediaGalleryItem('attachment://mortar.png'))
+        card = look.Card(self, *blocks[:-1], gallery, blocks[-1], kind=kind)
         with BytesIO(picture) as buffer:
             with closing(discord.File(buffer, filename='mortar.png')) as attachment:
                 if edit:
-                    await interaction.edit_original_response(
-                        embed=embed, view=self, attachments=[attachment])
+                    await interaction.edit_original_response(view=card, attachments=[attachment])
                 else:
-                    await interaction.followup.send(
-                        embed=embed, view=self, file=attachment, ephemeral=True)
+                    await interaction.followup.send(view=card, file=attachment, ephemeral=True)
 
     async def on_error(self, interaction, error, item):
         LOG.error('Mortar solution failed', exc_info=(type(error), error, error.__traceback__))

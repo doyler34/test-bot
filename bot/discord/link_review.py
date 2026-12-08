@@ -8,6 +8,7 @@ import logging
 
 import discord
 
+from bot.discord import look
 from bot.discord.interactions import ack, say, update
 
 from bot.storage.account_links import LinkConflict
@@ -22,6 +23,40 @@ HANDLED_MARKER = TOKEN_PREFIX + "handled"
 AUTO_LINK_MARKER = "OYB • Linked automatically"
 REVIEWER_ROLE_NAME = "OYB Link Reviewer"
 STAFF_PERMS = ("administrator", "manage_guild", "manage_channels", "manage_messages", "moderate_members")
+
+
+CONTROL_MARK, REQUEST_MARK, AUTO_LINK_MARK = 7115, 7116, 7117
+
+
+def footnote(message):
+    """The marker line of a request card or notice: its last small grey line, or the old embed footer."""
+    for embed in getattr(message, "embeds", None) or ():
+        if embed.footer and embed.footer.text:
+            return embed.footer.text
+    blocks = look.blocks_of(message)
+    return blocks[-1][3:] if blocks and blocks[-1].startswith("-# ") else ""
+
+
+def token_of(message):
+    text = footnote(message)
+    return text[len(TOKEN_PREFIX):].strip() if text.startswith(TOKEN_PREFIX) and text != HANDLED_MARKER else None
+
+
+async def close_card(message, label, value, good, edit=None):
+    """Mark a request handled: the outcome goes on, the buttons and the request token come off."""
+    edit = edit or message.edit
+    none = discord.AllowedMentions.none()
+    if message.embeds:
+        embed = message.embeds[0]
+        embed.colour = discord.Colour(0x2ECC71 if good else 0xE74C3C)
+        embed.add_field(name=label, value=value, inline=False)
+        embed.set_footer(text=HANDLED_MARKER)
+        await edit(embed=embed, view=None, allowed_mentions=none)
+        return
+    blocks = [b for b in look.blocks_of(message) if not b.startswith("-# " + TOKEN_PREFIX)
+              and not (b.startswith("<@&") and b.endswith(">"))]
+    await edit(view=look.card(*blocks, f"**{label}** · {value}", look.small(HANDLED_MARKER),
+                              kind="good" if good else "bad", marker=REQUEST_MARK), allowed_mentions=none)
 
 
 def can_review(interaction, guild_id):
@@ -125,11 +160,7 @@ class ReviewButtons(discord.ui.View):
         self.bot = bot
 
     def _token(self, message):
-        for embed in message.embeds:
-            text = embed.footer.text if embed.footer else None
-            if text and text.startswith(TOKEN_PREFIX):
-                return text[len(TOKEN_PREFIX):].strip()
-        return None
+        return token_of(message)
 
     async def _settle_conflict(self, interaction, token, reason):
         """A request that cannot be approved is finished, so close it here.
@@ -146,15 +177,7 @@ class ReviewButtons(discord.ui.View):
             except LinkConflict:
                 pass  # settled by someone else in the meantime; nothing to close
             await notify_member(self.bot, interaction.guild, request[0], reason)
-        embed = interaction.message.embeds[0] if interaction.message.embeds else None
-        if embed is not None:
-            embed.colour = discord.Colour(0xE74C3C)
-            embed.add_field(name="🚫 Auto-rejected", value=reason, inline=False)
-            embed.set_footer(text=HANDLED_MARKER)
-            await interaction.message.edit(embed=embed, view=None,
-                                           allowed_mentions=discord.AllowedMentions.none())
-        else:
-            await interaction.message.edit(view=None)
+        await close_card(interaction.message, "🚫 Auto-rejected", reason, False)
 
     async def _decide(self, interaction, approve):
         await ack(interaction)
@@ -176,13 +199,8 @@ class ReviewButtons(discord.ui.View):
             row = self.bot.account_links.request(interaction.guild_id, token)
             if row:
                 await grant_member(self.bot, interaction.guild, row[0])
-        embed = interaction.message.embeds[0]
-        embed.colour = discord.Colour(0x2ECC71 if approve else 0xE74C3C)
-        embed.add_field(name="✅ Approved" if approve else "🚫 Rejected",
-                        value=f"by <@{interaction.user.id}>", inline=False)
-        embed.set_footer(text="OYB • Link request • handled")
-        await update(interaction, embed=embed, view=None,
-                     allowed_mentions=discord.AllowedMentions.none())
+        await close_card(interaction.message, "✅ Approved" if approve else "🚫 Rejected",
+                         f"by <@{interaction.user.id}>", approve, edit=lambda **kw: update(interaction, **kw))
 
     @discord.ui.button(label="Approve", style=discord.ButtonStyle.success, custom_id="oyb:linkreview:approve")
     async def approve(self, interaction, button):
@@ -234,14 +252,9 @@ async def close_alert(bot, guild, token, label, value, colour):
         async for message in channel.history(limit=200):
             if message.author.id != bot.user.id:
                 continue
-            embed = next((e for e in message.embeds
-                          if e.footer and e.footer.text == TOKEN_PREFIX + token), None)
-            if embed is None:
+            if token_of(message) != token:
                 continue
-            embed.colour = discord.Colour(colour)
-            embed.add_field(name=label, value=value, inline=False)
-            embed.set_footer(text=HANDLED_MARKER)
-            await message.edit(embed=embed, view=None, allowed_mentions=discord.AllowedMentions.none())
+            await close_card(message, label, value, colour == 0x2ECC71)
             return True
     except discord.HTTPException:
         LOG.warning("Could not mark request %s handled in the review channel", token)
@@ -291,20 +304,17 @@ async def panel_decision(bot, guild, kind, target, identity, by):
     return True, "Approved and linked." if kind == "approve" else "Linked."
 
 
-def admin_panel_embed(links, guild_id):
+def admin_panel_blocks(links, guild_id):
     """The pinned staff panel. pending() caps at 25, so a full page reads 25+."""
     waiting = len(links.pending(guild_id))
     queue = "nothing waiting" if not waiting else f"**{waiting}{'+' if waiting >= 25 else ''}** waiting for review"
-    embed = discord.Embed(title="OYB admin panel", colour=0x5865F2, description=(
-        f"Link requests: {queue}.\n\n"
-        "📋 **Pending requests** — work through the queue.\n"
-        "➕ **Force-link** — link a member yourself when the name lookup can't.\n"
-        "🗑 **Remove a link** — unlink an account; tracked playtime is kept.\n"
-        "🔔 **Toggle my alerts** — start or stop being pinged on each new request.\n\n"
-        "New requests also post below with **Approve / Reject** on them. "
-        "Only staff can see this channel."))
-    embed.set_footer(text=CONTROL_MARKER)
-    return embed
+    return ["## OYB admin panel", f"Link requests: {queue}.", "---",
+            "📋 **Pending requests** · work through the queue.\n"
+            "➕ **Force-link** · link a member yourself when the name lookup can't.\n"
+            "🗑 **Remove a link** · unlink an account; tracked playtime is kept.\n"
+            "🔔 **Toggle my alerts** · start or stop being pinged on each new request.",
+            look.small("New requests also post below with Approve / Reject on them",
+                       "only staff can see this channel")]
 
 
 async def post_auto_link(bot, guild, discord_id, identity, name):
@@ -318,14 +328,13 @@ async def post_auto_link(bot, guild, discord_id, identity, name):
     channel = guild.get_channel(cfg["channel"]) if cfg["channel"] else None
     if not isinstance(channel, discord.TextChannel):
         return False
-    embed = discord.Embed(colour=0x2ECC71, description=(
-        f"<@{discord_id}> linked to **{discord.utils.escape_markdown(name)}**\n"
-        f"Game identity: `{identity}`\n\n"
-        "Matched one tracked player that nobody had claimed, so it went through "
-        "without review. Use **Remove a link** if that is wrong."))
-    embed.set_footer(text=AUTO_LINK_MARKER)
+    card = look.card(f"✅ <@{discord_id}> linked to **{discord.utils.escape_markdown(name)}**\n"
+                     f"Game identity: `{identity}`",
+                     "Matched one tracked player that nobody had claimed, so it went through "
+                     "without review. Use **Remove a link** if that is wrong.",
+                     look.small(AUTO_LINK_MARKER), kind="good", marker=AUTO_LINK_MARK)
     try:
-        await channel.send(embed=embed, silent=True,
+        await channel.send(view=card, silent=True,
                            allowed_mentions=discord.AllowedMentions.none())
         return True
     except discord.HTTPException:
@@ -378,19 +387,8 @@ async def prepare_review_channel(bot, guild):
             control = await channel.fetch_message(cfg["control"])
         except discord.NotFound:
             control = None
-    if control is None:
-        async for message in channel.history(limit=50):
-            if message.author.id == bot.user.id and any(
-                    e.footer.text == CONTROL_MARKER for e in message.embeds):
-                control = message
-                break
-    embed = admin_panel_embed(links, guild.id)
-    if control is None:
-        control = await channel.send(embed=embed, view=AdminPanelView(bot),
-                                     allowed_mentions=discord.AllowedMentions.none())
-    else:
-        await control.edit(embed=embed, view=AdminPanelView(bot),
-                           allowed_mentions=discord.AllowedMentions.none())
+    card = look.Card(AdminPanelView(bot), *admin_panel_blocks(links, guild.id), kind="staff", marker=CONTROL_MARK)
+    control = await look.keep(channel, bot.user.id, card, CONTROL_MARK, look.footer_is(CONTROL_MARKER), known=control)
     if not control.pinned:
         try:
             await control.pin(reason="OYB link-request control")
@@ -425,12 +423,13 @@ async def post_request_alert(bot, guild, token):
                   "The tracker has no single player under that name, so there is nothing to "
                   "approve. Use **Force-link** to pick their account, or **Reject** if they have "
                   "not played here.")
-    embed = discord.Embed(title="🔗 New link request", colour=0xF1C40F, description=(
-        f"**Member:** {who}<@{discord_id}> (`{discord_id}`)\n"
-        f"**Reforger name:** {discord.utils.escape_markdown(name)}\n" + detail))
-    embed.set_footer(text=TOKEN_PREFIX + token)
+    card = look.Card(ReviewButtons(bot), "## 🔗 New link request",
+                     f"**Member:** {who}<@{discord_id}> (`{discord_id}`)\n"
+                     f"**Reforger name:** {discord.utils.escape_markdown(name)}\n" + detail,
+                     look.small(TOKEN_PREFIX + token), kind="warn", marker=REQUEST_MARK,
+                     ping=role.mention if role else None)
     await channel.send(
-        content=role.mention if role else None, embed=embed, view=ReviewButtons(bot),
+        view=card,
         allowed_mentions=discord.AllowedMentions(everyone=False, users=False,
                                                  roles=[role] if role else False, replied_user=False))
 
@@ -450,7 +449,7 @@ async def prune_handled(bot, guild, older_than=3 * 3600):
         async for message in channel.history(limit=None, before=cutoff):
             if message.author.id != bot.user.id or message.id == cfg["control"] or message.pinned:
                 continue
-            if any(e.footer and e.footer.text in (HANDLED_MARKER, AUTO_LINK_MARKER) for e in message.embeds):
+            if footnote(message) in (HANDLED_MARKER, AUTO_LINK_MARKER):
                 try:
                     await message.delete()
                     removed += 1

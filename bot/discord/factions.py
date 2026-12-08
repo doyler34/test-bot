@@ -8,11 +8,13 @@ import logging
 
 import discord
 
+from bot.discord import look
 from bot.discord.interactions import ack, say
 
 LOG = logging.getLogger("reforger.factions")
 
 PICKER_MARKER = "OYB • Faction picker"
+PICKER_MARK = 7112
 
 # (key, role colour, picker emoji). Colours confirmed with the community.
 FACTIONS = (("US", 0x3B5B8C, "🇺🇸"), ("USSR", 0xB23A32, "🇷🇺"), ("FIA", 0x8A7B3F, "🏳️"))
@@ -179,28 +181,18 @@ class FactionView(discord.ui.View):
 async def prepare_faction_picker(bot, guild, channel):
     """Ensure the faction roles exist and post/refresh the picker in the channel."""
     await ensure_faction_roles(bot, guild)
-    embed = discord.Embed(title="Faction roles — optional, Discord only", colour=0x5865F2, description=(
-        "⚠️ **THIS DOES NOT LOCK YOUR FACTION IN GAME.** Play US, USSR or FIA on the "
-        "servers whenever you like. This is a Discord role and nothing more.\n\n"
-        "⚠️ **It is completely optional.** Skip it and nothing is closed off to you.\n\n"
-        "If you do want one, it colours your name here, brands your **/rank** card and "
-        "gets you into that faction's channels.\n\n"
-        "You are locked to it **on Discord** once you pick — ask an admin if you want to "
-        "switch later.\n\n"
-        "Welcome to the fight. 🫡"))
-    embed.set_footer(text=PICKER_MARKER)
-    existing = None
-    async for message in channel.history(limit=50):
-        if message.author.id == bot.user.id and any(
-                e.footer and e.footer.text == PICKER_MARKER for e in message.embeds):
-            existing = message
-            break
-    if existing is None:
-        await channel.send(embed=embed, view=FactionView(bot), silent=True,
-                           allowed_mentions=discord.AllowedMentions.none())
-    else:
-        await existing.edit(embed=embed, view=FactionView(bot),
-                            allowed_mentions=discord.AllowedMentions.none())
+    await look.keep(channel, bot.user.id, picker_card(bot), PICKER_MARK, look.footer_is(PICKER_MARKER))
+
+
+def picker_card(bot):
+    return look.Card(FactionView(bot), "## Faction roles · optional, Discord only",
+                     "⚠️ **THIS DOES NOT LOCK YOUR FACTION IN GAME.** Play US, USSR or FIA on the "
+                     "servers whenever you like. This is a Discord role and nothing more.",
+                     "⚠️ **It is completely optional.** Skip it and nothing is closed off to you.",
+                     "If you do want one, it colours your name here, brands your **/rank** card and "
+                     "gets you into that faction's channels.",
+                     "You are locked to it **on Discord** once you pick. Ask an admin if you want to "
+                     "switch later.", "Welcome to the fight. 🫡", kind="info", marker=PICKER_MARK)
 
 
 async def refresh_picker(bot, guild):
@@ -213,8 +205,9 @@ async def refresh_picker(bot, guild):
         if not isinstance(channel, discord.TextChannel):
             continue
         async for message in channel.history(limit=50):
-            if message.author.id == bot.user.id and any(
-                    e.footer and e.footer.text == PICKER_MARKER for e in message.embeds):
-                await message.edit(view=FactionView(bot), allowed_mentions=discord.AllowedMentions.none())
+            if message.author.id == bot.user.id and (look.marked(message, PICKER_MARK)
+                                                     or look.footer_is(PICKER_MARKER)(message)):
+                await look.keep(channel, bot.user.id, picker_card(bot), PICKER_MARK,
+                                look.footer_is(PICKER_MARKER), known=message)
                 return True
     return False

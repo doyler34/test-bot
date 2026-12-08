@@ -6,7 +6,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
 
-from bot.discord.mortar_command import MortarModal, MortarView, height, solution_embed
+import discord
+
+from bot.discord import look
+from bot.discord.mortar_command import MortarModal, MortarView, height, solution_blocks
 from bot.mortar.plot import render
 from bot.mortar.solution import (OUT_OF_RANGE, bearing, between, parse_grid, profile,
                                  profiles, rings, solution, swap, weapons)
@@ -199,30 +202,31 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         await modal.on_submit(sent)
         return sent
 
-    def fields(self, sent):
-        return {f.name: f.value for f in sent.followup.send.await_args.kwargs['embed'].fields}
+    def text(self, sent):
+        return look.view_text(sent.followup.send.await_args.kwargs['view'])
 
     async def test_two_grids_come_back_as_a_full_solution(self):
         sent = await self.submit('0428 1183', '0512 1096')
         # The click is taken first, so the render cannot run out the clock.
         sent.response.defer.assert_awaited()
-        fields = self.fields(sent)
-        self.assertEqual(fields['Azimuth'].splitlines()[0], '**2418** mils')
-        self.assertEqual(fields['Range'], '**1209** m')
-        self.assertIn('**1176** mils on **ring 2**', fields['Elevation'])
+        text = self.text(sent)
+        self.assertIn('### 2418 mils · 1209 m', text)
+        self.assertIn('**1176** mils on **ring 2**', text)
+        card = sent.followup.send.await_args.kwargs['view']
+        self.assertTrue(any(isinstance(i, discord.ui.MediaGallery) for i in card.walk_children()))
         self.assertTrue(sent.followup.send.await_args.kwargs['ephemeral'])
         self.assertEqual(sent.followup.send.await_args.kwargs['file'].filename, 'mortar.png')
 
     async def test_the_soviet_tube_answers_on_its_own_sight_and_table(self):
         sent = await self.submit('0428 1183', '0512 1096', tube='2b14:he')
-        fields = self.fields(sent)
-        self.assertEqual(fields['Azimuth'].splitlines()[0], '**2267** mils')   # 6000 circle
-        self.assertIn('6000 mil sight', fields['Tube'])
-        self.assertIn('**989** mils on **ring 2**', fields['Elevation'])
+        text = self.text(sent)
+        self.assertIn('### 2267 mils', text)   # 6000 circle
+        self.assertIn('6000 mil sight', text)
+        self.assertIn('**989** mils on **ring 2**', text)
 
     async def test_altitudes_move_the_elevation(self):
         sent = await self.submit('0428 1183', '0512 1096', gun_alt='100', target_alt='200')
-        self.assertIn('Target +100 m', self.fields(sent)['Height'])
+        self.assertIn('Height: Target +100 m', self.text(sent))
 
     async def test_a_typo_is_explained_not_swallowed(self):
         sent = await self.submit('not a grid', '0512 1096')
@@ -249,6 +253,12 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         await tube.callback(sent)
         sent.edit_original_response.assert_awaited()
         self.assertEqual(view.tube, '2b14:he')
+        # On the card the picker's own .view is the card; it still finds the solution's view.
+        card = look.Card(view, 'x')
+        tube = next(i for i in card.walk_children() if isinstance(i, discord.ui.Select))
+        tube._values = ['m252']
+        await tube.callback(interaction())
+        self.assertEqual(view.tube, 'm252:he')
 
     async def test_the_round_in_hand_survives_a_change_of_tube(self):
         view = MortarView('m252:smoke', (4280, 11830), (5120, 10960))
@@ -267,8 +277,9 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
     def test_out_of_range_names_the_reach_of_that_tube(self):
         weapon = profile('2b14:he')
-        embed = solution_embed(weapon, (4280, 11830), (4280, 14330), 0, 2500)
-        elevation = next(f.value for f in embed.fields if f.name == 'Elevation')
+        blocks, kind = solution_blocks(weapon, (4280, 11830), (4280, 14330), 0, 2500)
+        self.assertEqual(kind, 'bad')
+        elevation = next(b for b in blocks if b.startswith('**Elevation**'))
         self.assertIn(OUT_OF_RANGE, elevation)
         self.assertIn('50-2300 m', elevation)
         self.assertNotIn('ring 4', elevation)  # no figure is offered at all

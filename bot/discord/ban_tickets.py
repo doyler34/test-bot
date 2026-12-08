@@ -36,9 +36,10 @@ def bans_for(path, identities):
 
 
 def ban_card(member, bans, panel_url="", title=""):
-    embed = discord.Embed(title=title or "This player is banned", colour=0x6E2F29,
-                          description=f"{member.mention} opened this ticket while banned on "
-                                      f"{'these accounts' if len(bans) > 1 else 'this account'}.")
+    from bot.discord import look
+    blocks = [f"## 🚫 {(title or 'This player is banned')[:200]}",
+              f"{member.mention} opened this ticket while banned on "
+              f"{'these accounts' if len(bans) > 1 else 'this account'}."]
     for identity, name, reason, created, expires, by in bans[:10]:
         ends = f"<t:{int(expires)}:F> (<t:{int(expires)}:R>)" if expires else "Never"
         lines = [f"**Length:** {length_label(created, expires)}", f"**Ends:** {ends}",
@@ -46,9 +47,8 @@ def ban_card(member, bans, panel_url="", title=""):
                  f"**Banned by:** {(by or 'Unknown')[:100]}", f"`{identity}`"]
         if panel_url:
             lines.append(f"{panel_url.rstrip('/')}/player/{identity}")
-        embed.add_field(name=(name or "Unknown name")[:256], value="\n".join(lines),
-                        inline=False)
-    return embed
+        blocks += ["---", f"### {discord.utils.escape_markdown((name or 'Unknown name')[:100])}\n" + "\n".join(lines)]
+    return look.card(*blocks, kind="bad")
 
 
 class BanTickets:
@@ -137,7 +137,7 @@ class BanTickets:
                 await self._private(where, member, card)
                 continue
             try:
-                await where.send(embed=card, allowed_mentions=discord.AllowedMentions.none())
+                await where.send(view=card, allowed_mentions=discord.AllowedMentions.none())
                 LOG.info("Posted the ban for %s into ticket %s", member_id, where.id)
             except discord.HTTPException:
                 LOG.warning("Couldn't post into ticket %s; give the bot access to the ticket channels", where.id)
@@ -157,7 +157,7 @@ class BanTickets:
             thread = await where.create_thread(name="🔒 Ban info", type=discord.ChannelType.private_thread,
                                                invitable=False, auto_archive_duration=10080,
                                                reason="Ban card for staff only")
-            await thread.send(embed=card, allowed_mentions=discord.AllowedMentions.none())
+            await thread.send(view=card, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as exc:
             LOG.warning("Couldn't make the private ban thread in ticket %s (%s); the bot needs Create Private "
                         "Threads there. Ban card not posted", where.id, exc.text or exc.status)

@@ -61,7 +61,7 @@ class JoinTests(unittest.IsolatedAsyncioTestCase):
         channel.id = 55
         from bot.discord.join_oyb import MARKER
         channel.topic = MARKER
-        info = SimpleNamespace(id=66, author=self.bot.user, embeds=[], edit=AsyncMock())
+        info = SimpleNamespace(id=66, author=self.bot.user, embeds=[], content="", components=[], edit=AsyncMock())
         channel.send = AsyncMock(return_value=info)
         channel.fetch_message = AsyncMock(return_value=info)
         channel.edit = AsyncMock()
@@ -72,14 +72,16 @@ class JoinTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(id=1, text_channels=[], get_channel=Mock(return_value=channel),
                                 create_text_channel=AsyncMock(return_value=channel))
         await prepare_join_channel(self.bot, guild, {})
-        info.embeds = [channel.send.await_args.kwargs["embed"]]
+        from bot.discord import look
         view = channel.send.await_args.kwargs["view"]
+        info.components = look.parsed(view)
         self.assertTrue(view.is_persistent())
-        self.assertEqual(len(view.children), 2)  # members see linking only; admin buttons moved
+        self.assertEqual(len(view.inner.children), 2)  # members see linking only; admin buttons moved
+        self.assertIn("## Join OYB", look.view_text(view))
         await prepare_join_channel(self.bot, guild, {})
         guild.create_text_channel.assert_awaited_once()
         channel.send.assert_awaited_once()
-        info.edit.assert_awaited_once()
+        info.edit.assert_not_awaited()          # the same card again: left alone
         self.assertTrue(channel.send.await_args.kwargs["silent"])
 
     async def test_admin_unlink_removes_link_and_strips_rank_roles(self):

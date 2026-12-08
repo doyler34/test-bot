@@ -17,7 +17,10 @@ from bot.storage.combat_store import (BOSTON, combat_xp, migrate, totals, factio
                                       week_start, window_standings, window_totals)
 from bot.storage.rank_persistence import XPStore
 from bot.tracking.combat_ingestor import scan, ingest
-from bot.discord.stats_command import StatsCommand, matches_embed, stats_embed, kd
+from bot.discord import look
+from bot.discord.stats_command import StatsCommand, matches_blocks, stats_blocks, kd
+text_of = lambda blocks: "\n".join(b for b in blocks if b)
+sent_text = lambda call: look.view_text(call.kwargs["view"])
 from bot.discord.rank_command import RankCommand
 
 VICTIM='11111111-2222-3333-4444-555555555555'
@@ -324,31 +327,33 @@ class OutputTests(unittest.TestCase):
     def test_kd_and_no_data(self):
         for k,d,result in [(184,91,'2.02'),(5,0,'5.00'),(0,0,'0.00'),(0,3,'0.00')]:
             self.assertEqual(kd(k,d),result)
-        embed=stats_embed('Player',None)
-        self.assertIn('this week',embed.fields[0].value)
-        self.assertNotIn('Player Kills',[f.name for f in embed.fields])
+        text=text_of(stats_blocks('Player',None))
+        self.assertIn('this week',text)
+        self.assertNotIn('kills ·',text)
 
     def test_clean_output_and_unavailable_ai(self):
-        embed=stats_embed('Player',dict(player_kills=184,deaths=91,teamkills=4,longest_kill=312.4))
-        fields={f.name:f.value for f in embed.fields}
-        self.assertEqual(fields['AI Kills'],'Unavailable')
-        self.assertEqual(fields['K/D'],'2.02')
-        self.assertEqual(fields['Longest Kill'],'312 m')
-        self.assertFalse({'XP','Rank','Playtime'} & fields.keys())
+        text=text_of(stats_blocks('Player',dict(player_kills=184,deaths=91,teamkills=4,longest_kill=312.4)))
+        self.assertIn('184 kills · 91 deaths',text)
+        self.assertIn('do not report AI kills',text)
+        self.assertIn('K/D **2.02**',text)
+        self.assertIn('longest kill **312 m**',text)
+        for word in ('XP','Rank','Playtime'):
+            self.assertNotIn(word,text)
 
     def test_per_game_embed_lists_each_match(self):
         from datetime import datetime as when
-        embed=matches_embed('Player',[dict(name='OYB Classic',started=when(2026,9,14,20,0),kills=3,deaths=1)])
-        self.assertIn('OYB Classic',embed.description)
-        self.assertRegex(embed.description,r'14 Sep 20:00\s+3\s+1')
+        text=text_of(matches_blocks('Player',[dict(name='OYB Classic',started=when(2026,9,14,20,0),kills=3,deaths=1)]))
+        self.assertIn('Classic',text)
+        self.assertRegex(text,r'14 Sep 20:00\s+3\s+1')
+        table=text.split('```')[1].strip().splitlines()
+        self.assertTrue(all(len(line)<=28 for line in table),table)
 
     def test_per_game_embed_explains_an_empty_history(self):
-        embed=matches_embed('Player',[])
-        self.assertIn('No finished matches',embed.fields[0].name+embed.fields[0].value)
+        self.assertIn('No finished matches',text_of(matches_blocks('Player',[])))
 
     def test_longest_kill_absent_reads_as_a_dash(self):
-        embed=stats_embed('Player',dict(player_kills=1,deaths=0,teamkills=0,longest_kill=None))
-        self.assertEqual({f.name:f.value for f in embed.fields}['Longest Kill'],'—')
+        text=text_of(stats_blocks('Player',dict(player_kills=1,deaths=0,teamkills=0,longest_kill=None)))
+        self.assertIn('longest kill **—**',text)
 
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):
@@ -369,7 +374,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn('#join-oyb',interaction.response.send_message.await_args.args[0])
                 bot.account_links.verified_link(1,10,VICTIM,'admin:20')
                 await command.show(interaction)
-                self.assertIn('No recorded data',interaction.followup.send.await_args.kwargs['embed'].fields[0].name)
+                self.assertIn('No Reforger combat has been recorded',sent_text(interaction.followup.send.await_args))
                 await command.show(interaction,user=SimpleNamespace(id=30,display_name='Other'))
                 self.assertIn('does not have',interaction.response.send_message.await_args.args[0])
             finally:
@@ -398,12 +403,13 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                     app_permissions=SimpleNamespace(embed_links=True),
                     response=SimpleNamespace(send_message=AsyncMock(),defer=AsyncMock()),followup=SimpleNamespace(send=AsyncMock()))
                 await command.show(interaction)
-                weekly=interaction.followup.send.await_args.kwargs['embed']
+                weekly=sent_text(interaction.followup.send.await_args)
                 await command.show_lifetime(interaction)
-                lifetime=interaction.followup.send.await_args.kwargs['embed']
-                self.assertEqual((weekly.fields[0].value,lifetime.fields[0].value),('1','3'))
-                self.assertEqual(lifetime.title,'OYB LIFETIME STATS')
-                self.assertIn('All time',lifetime.footer.text)
+                lifetime=sent_text(interaction.followup.send.await_args)
+                self.assertIn('### 1 kills',weekly)
+                self.assertIn('### 3 kills',lifetime)
+                self.assertIn('## 📊 Lifetime stats',lifetime)
+                self.assertIn('All time',lifetime)
             finally:
                 await bot.close()
                 bot.account_links.close()
@@ -432,7 +438,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(interaction.response.defer.await_args.kwargs['ephemeral'])
                 sent=interaction.followup.send.await_args
                 self.assertTrue(sent.kwargs['ephemeral'])
-                self.assertIn('OYB Classic',sent.kwargs['embed'].description)
+                self.assertIn('Classic',sent_text(sent))
             finally:
                 await bot.close()
                 bot.account_links.close()

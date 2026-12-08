@@ -94,16 +94,15 @@ def ban_message(guild_name, name, reason, created, expires, appeal="", title="",
         for key, value in values.items():
             template = template.replace(key, value)
         return template
-    embed = discord.Embed(title=fill(title or DM_TITLE)[:256], colour=0x6E2F29,
-                          description=fill(text or DM_TEXT)[:4000])
+    from bot.discord import look
     # An IP ban's reason names the other account on the IP; that may be
     # someone else in their house, so it stays out of the DM.
-    embed.add_field(name="Reason", value=SAME_IP.sub("", reason or "")[:1000] or "Not given", inline=False)
-    embed.add_field(name="Ends", value=f"<t:{int(expires)}:F> (<t:{int(expires)}:R>)" if expires else "Never",
-                    inline=False)
+    lines = [f"**Reason:** {SAME_IP.sub('', reason or '')[:1000] or 'Not given'}",
+             f"**Ends:** {f'<t:{int(expires)}:F> (<t:{int(expires)}:R>)' if expires else 'Never'}"]
     if appeal:
-        embed.add_field(name="Appeal", value=appeal[:1000], inline=False)
-    return embed
+        lines.append(f"**Appeal:** {appeal[:1000]}")
+    return look.card(f"## {fill(title or DM_TITLE)[:200]}", fill(text or DM_TEXT)[:2500], "---", "\n".join(lines),
+                     kind="bad")
 
 
 def ban_settings(path):
@@ -246,7 +245,7 @@ class BanRoles:
                 self.messaged.update(b[0] for b in bans)
                 continue
             try:
-                await member.send(embed=ban_message(guild.name, name, reason, created, expires, settings["appeal"],
+                await member.send(view=ban_message(guild.name, name, reason, created, expires, settings["appeal"],
                                                     settings["dm_title"], settings["dm_text"]))
                 LOG.info("Sent ban DM to %s", member_id)
             except discord.Forbidden:

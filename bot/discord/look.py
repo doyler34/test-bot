@@ -32,7 +32,8 @@ OPPOSITE = {"US": "USSR", "USSR": "US"}
 
 
 def colour(kind):
-    return COLOURS.get(kind, COLOURS["house"])
+    """The colour for a kind of message; a number (an owner's own pick) is used as it is."""
+    return kind if isinstance(kind, int) else COLOURS.get(kind, COLOURS["house"])
 
 
 def clean_name(value, width=NAME):
@@ -145,18 +146,23 @@ def small(*parts):
     return "\n".join(f"-# {line}" for line in text.splitlines() if line.strip())
 
 
-def card(*blocks, kind="house", marker=None, buttons=()):
+def card(*blocks, kind="house", marker=None, buttons=(), ping=None):
     """One Components V2 message: a coloured container holding the text blocks in order.
-    A block is text, None (skipped), or "---" for a divider. `marker` is a number kept on the
+    A block is text, None (skipped), "---" for a divider, or a ready-made item such as a picture. `marker` is a number kept on the
     container so the bot can find its own message again after a restart. Buttons go in a row
-    under the text, inside the card."""
+    under the text, inside the card. `ping` (a role or member mention) goes on its own line above
+    the card, where Discord notifies it like a normal message would."""
     view = discord.ui.LayoutView(timeout=None)
+    if ping:
+        view.add_item(discord.ui.TextDisplay(ping))
     container = discord.ui.Container(accent_colour=colour(kind), id=marker)
     for block in blocks:
         if not block:
             continue
         if block == "---":
             container.add_item(discord.ui.Separator())
+        elif isinstance(block, discord.ui.Item):
+            container.add_item(block)
         else:
             container.add_item(discord.ui.TextDisplay(block))
     if buttons:
@@ -166,6 +172,94 @@ def card(*blocks, kind="house", marker=None, buttons=()):
         container.add_item(row)
     view.add_item(container)
     return view
+
+
+class Card(discord.ui.LayoutView):
+    """card() for a message whose buttons and menus come from a classic View.
+    The View's own items go in rows under the text, so their callbacks and the
+    View's checks run as before; the View is kept as `inner`."""
+
+    def __init__(self, view, *blocks, kind="house", marker=None, ping=None):
+        super().__init__(timeout=view.timeout)
+        self.inner = view
+        if ping:
+            self.add_item(discord.ui.TextDisplay(ping))
+        self.container = discord.ui.Container(accent_colour=colour(kind), id=marker)
+        for block in blocks:
+            if not block:
+                continue
+            if isinstance(block, discord.ui.Item):
+                self.container.add_item(block)      # a picture, say
+            else:
+                self.container.add_item(discord.ui.Separator() if block == "---" else discord.ui.TextDisplay(block))
+        for row in item_rows(view.children):
+            self.container.add_item(row)
+        self.add_item(self.container)
+
+    async def interaction_check(self, interaction):
+        return await self.inner.interaction_check(interaction)
+
+    async def on_timeout(self):
+        await self.inner.on_timeout()
+
+    async def on_error(self, interaction, error, item):
+        await self.inner.on_error(interaction, error, item)
+
+
+def item_rows(items):
+    """Classic View items as action rows: by their `row` when set, otherwise in order,
+    five buttons or one menu to a row."""
+    fixed, loose = {}, []
+    for item in items:
+        if item.row is not None:
+            fixed.setdefault(item.row, []).append(item)
+            continue
+        menu = isinstance(item, discord.ui.Select)
+        if not loose or menu or len(loose[-1]) >= 5 or isinstance(loose[-1][0], discord.ui.Select):
+            loose.append([])
+        loose[-1].append(item)
+    built = []
+    for group in loose + [fixed[n] for n in sorted(fixed)]:
+        row = discord.ui.ActionRow()
+        for item in group:
+            item.row = None
+            row.add_item(item)
+        built.append(row)
+    return built
+
+
+def footer_is(*texts):
+    """Recognises a message of ours in the old embed look by its footer text."""
+    return lambda message: any(e.footer and e.footer.text in texts for e in getattr(message, "embeds", None) or ())
+
+
+async def keep(channel, bot_id, view, marker, legacy=None, known=None, limit=50):
+    """Post a card once and edit it from then on, so a panel stays one message however often
+    the bot restarts. `known` is a message already found (from a saved id) to try first.
+    `legacy(message)` spots the same panel in the old embed look: that can't be turned into a
+    card, so it is deleted and the card posted in its place. Returns the card's message."""
+    none = discord.AllowedMentions.none()
+
+    def ours(message):
+        return message is not None and getattr(message.author, "id", None) == bot_id
+    found = known if ours(known) and (marked(known, marker) or (legacy and legacy(known))) else None
+    if found is None:
+        async for message in channel.history(limit=limit):
+            if ours(message) and (marked(message, marker) or (legacy and legacy(message))):
+                found = message
+                if marked(message, marker):
+                    break
+    if found is not None and not marked(found, marker):
+        try:
+            await found.delete()
+        except discord.HTTPException:
+            pass
+        found = None
+    if found is None:
+        return await channel.send(view=view, silent=True, allowed_mentions=none)
+    if not unchanged(found, view):
+        await found.edit(view=view, allowed_mentions=none)
+    return found
 
 
 def text_of(blocks):
@@ -185,6 +279,27 @@ def message_text(message):
     return "\n".join(found)
 
 
+def blocks_of(message):
+    """The text blocks and dividers of a card we sent, in order, to build its next version from."""
+    found = []
+
+    def walk(components):
+        for component in components or ():
+            if isinstance(component, discord.components.TextDisplay):
+                found.append(component.content)
+            elif isinstance(component, discord.components.SeparatorComponent):
+                found.append("---")
+            elif not isinstance(component, discord.components.ActionRow):
+                walk(getattr(component, "children", None))
+    walk(getattr(message, "components", None))
+    return found
+
+
+def parsed(view):
+    """A view as Discord hands it back on a message: component objects, not ui items."""
+    return [discord.components._component_factory(c, None) for c in view.to_components()]
+
+
 def marked(message, marker):
     """True for a Components V2 message whose container carries `marker`."""
     return any(isinstance(c, discord.components.Container) and c.id == marker
@@ -202,6 +317,12 @@ def view_text(view):
             walk(getattr(item, "children", ()))
     walk(view.children)
     return "\n".join(found)
+
+
+def first_line(view):
+    """The first text the view shows, such as the ping above a card."""
+    text = view_text(view)
+    return text.split("\n", 1)[0] if text else ""
 
 
 def view_colour(view):
@@ -230,7 +351,7 @@ def fingerprint(components):
 
 
 def view_fingerprint(view):
-    return fingerprint([discord.components._component_factory(c, None) for c in view.to_components()])
+    return fingerprint(parsed(view))
 
 
 def unchanged(message, view):

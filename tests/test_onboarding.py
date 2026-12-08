@@ -11,7 +11,7 @@ import discord
 
 from bot.storage.account_links import AccountLinks
 from bot.discord.onboarding import (MARKER, NO_FACTION, by_name, ensure_member_role,
-                                    grantable, panel_embed, progress, verify)
+                                    grantable, panel_blocks, progress, verify)
 
 IDENTITY = '11111111-2222-3333-4444-555555555555'
 
@@ -116,8 +116,9 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('waiting on an admin', text)
 
     def test_the_panel_leads_with_the_link_because_that_is_the_gate(self):
-        embed = panel_embed()
-        self.assertEqual(embed.footer.text, MARKER)
+        blocks = panel_blocks()
+        self.assertEqual(blocks[0], '## Start here')
+        embed = SimpleNamespace(description='\n\n'.join(b for b in blocks if b != '---'))
         for step in ('**1 — Link your Reforger account**', '**2 — Pick your side**',
                      "after 10 games you're put on the side you play most"):
             self.assertIn(step, embed.description)

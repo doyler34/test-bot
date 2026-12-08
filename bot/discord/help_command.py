@@ -1,13 +1,14 @@
 """Guild /help command: a page for every command, with Previous and Next."""
 import logging
+from dataclasses import dataclass
 
 import discord
 from discord import app_commands
 
 from bot.config import linking_channel
+from bot.discord import look
 
 LOG = logging.getLogger("reforger.help")
-COLOUR = 0xA9BC8C
 TIMEOUT = 300
 
 
@@ -29,19 +30,22 @@ def explanations():
     }
 
 
+@dataclass
+class Page:
+    title: str
+    description: str
+    footer: str
+
+
 def pages(commands):
     """The overview, then one page per command, from what is registered right now."""
     detail = explanations()
     order = [name for name in detail if name in commands] + sorted(set(commands) - set(detail))
     total = len(order) + 1
-    overview = discord.Embed(title="OYB BOT COMMANDS", colour=COLOUR, description="\n".join(
-        f"**/{name}**: {commands[name]}" for name in order))
-    overview.set_footer(text=f"O.Y.B • Page 1/{total} • Tap Next to go through each command")
-    result = [overview]
+    result = [Page("OYB bot commands", "\n".join(f"**/{name}**: {commands[name]}" for name in order),
+                   f"Page 1 of {total} · tap Next to go through each command")]
     for number, name in enumerate(order, start=2):
-        embed = discord.Embed(title=f"/{name}", colour=COLOUR, description=detail.get(name) or commands[name])
-        embed.set_footer(text=f"O.Y.B • Page {number}/{total}")
-        result.append(embed)
+        result.append(Page(f"/{name}", detail.get(name) or commands[name], f"Page {number} of {total}"))
     return result
 
 
@@ -59,7 +63,11 @@ class HelpView(discord.ui.View):
     async def turn(self, interaction, step):
         self.index = min(max(self.index + step, 0), len(self.embeds) - 1)
         self.refresh()
-        await interaction.response.edit_message(embed=self.embeds[self.index], view=self)
+        await interaction.response.edit_message(view=self.card())
+
+    def card(self):
+        page = self.embeds[self.index]
+        return look.Card(self, f"## {page.title}", page.description[:3800], look.small(page.footer), kind="info")
 
     @discord.ui.button(label="Previous", style=discord.ButtonStyle.secondary)
     async def previous(self, interaction, button):
@@ -92,5 +100,4 @@ class HelpCommand:
             await interaction.response.send_message(text, ephemeral=True)
 
     async def show(self, interaction: discord.Interaction):
-        embeds = pages(self.commands())
-        await interaction.response.send_message(embed=embeds[0], view=HelpView(embeds), ephemeral=True)
+        await interaction.response.send_message(view=HelpView(pages(self.commands())).card(), ephemeral=True)

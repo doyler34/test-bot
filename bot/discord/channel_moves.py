@@ -7,12 +7,15 @@ import discord
 LOG = logging.getLogger("reforger.channel_moves")
 
 
-async def delete_ours(bot, channel, marker):
-    """Delete the bot's own message with this footer from that channel, if it's there."""
+async def delete_ours(bot, channel, marker, mark=None):
+    """Delete the bot's own message from that channel, if it's there: the card carrying `mark`,
+    or the same message in the old embed look, with this footer."""
+    from bot.discord import look
     if not isinstance(channel, discord.TextChannel):
         return
     async for message in channel.history(limit=50):
-        if message.author.id == bot.user.id and any(e.footer and e.footer.text == marker for e in message.embeds):
+        if message.author.id == bot.user.id and ((mark is not None and look.marked(message, mark))
+                                                 or look.footer_is(marker)(message)):
             try:
                 await message.delete()
             except discord.HTTPException:
@@ -22,16 +25,16 @@ async def delete_ours(bot, channel, marker):
 
 async def move_factions(bot, guild):
     from bot.config import faction_channel_id
-    from bot.discord.factions import PICKER_MARKER, prepare_faction_picker
-    from bot.discord.notification_roles import PANEL_MARKER, prepare_notifications
+    from bot.discord.factions import PICKER_MARK, PICKER_MARKER, prepare_faction_picker
+    from bot.discord.notification_roles import PANEL_MARK, PANEL_MARKER, prepare_notifications
     target = guild.get_channel(faction_channel_id() or 0)
     if not isinstance(target, discord.TextChannel):
         LOG.warning("The faction channel %s is not a text channel I can see", faction_channel_id())
         return
     old = getattr(bot, "notification_channel", None)
     if old is not None and old.id != target.id:
-        await delete_ours(bot, old, PICKER_MARKER)
-        await delete_ours(bot, old, PANEL_MARKER)
+        await delete_ours(bot, old, PICKER_MARKER, PICKER_MARK)
+        await delete_ours(bot, old, PANEL_MARKER, PANEL_MARK)
     await prepare_faction_picker(bot, guild, target)
     await prepare_notifications(bot, guild, target)
 

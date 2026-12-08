@@ -8,7 +8,7 @@ import uuid
 
 import discord
 
-from bot.discord import weekly_winners
+from bot.discord import look, weekly_winners
 from bot.discord.weekly_winners import WeeklyWinners
 from bot.storage.account_links import AccountLinks
 from bot.storage.combat_store import migrate, stamp, week_start
@@ -90,12 +90,12 @@ class WeeklyWinnersTests(unittest.IsolatedAsyncioTestCase):
         await self.tick(self.monday + timedelta(hours=20))
         await self.tick(self.monday + timedelta(hours=21))
         self.assertEqual(len(self.channel.sent), 1)
-        text = self.channel.sent[0]['embed'].description
+        text = look.view_text(self.channel.sent[0]['view'])
         self.assertEqual([line.split(' — ')[0] for line in text.splitlines() if line and line[0] in '🥇🥈🥉'],
                          ['🥇 Roastbeeff', '🥈 Hubcaps', '🥉 Duxillec'])
         self.assertNotIn('Fourth', text)
         self.assertNotIn('ThisWeek', text)
-        self.assertEqual(self.channel.sent[0]['embed'].title, weekly_winners.TITLE)
+        self.assertIn('## ' + weekly_winners.TITLE, text)
 
     async def test_waits_for_six_in_the_evening_irish_time(self):
         self.player(10, 'Hubcaps', 30)
@@ -114,7 +114,7 @@ class WeeklyWinnersTests(unittest.IsolatedAsyncioTestCase):
         self.store.save_weekly_announced(1, self.last_week.date().isoformat())
         await self.tick(self.monday + timedelta(hours=20))
         sent = self.channel.sent[0]
-        self.assertEqual(sent['content'], '<@&42>')
+        self.assertEqual(look.first_line(sent['view']), '<@&42>')
         self.assertEqual(sent['allowed_mentions'].roles, [role])
         self.assertFalse(sent['allowed_mentions'].everyone)
 
@@ -122,7 +122,7 @@ class WeeklyWinnersTests(unittest.IsolatedAsyncioTestCase):
         self.player(10, 'Hubcaps', 30)
         self.store.save_weekly_announced(1, self.last_week.date().isoformat())
         await self.tick(self.monday + timedelta(hours=20))
-        self.assertIsNone(self.channel.sent[0]['content'])
+        self.assertTrue(look.first_line(self.channel.sent[0]['view']).startswith('## '))
 
     async def test_a_quiet_week_posts_nothing(self):
         self.store.save_weekly_announced(1, self.last_week.date().isoformat())
@@ -135,10 +135,9 @@ class WeeklyWinnersTests(unittest.IsolatedAsyncioTestCase):
         self.player(10, 'Hubcaps', 30)
         self.store.save_weekly_announced(1, self.last_week.date().isoformat())
         await self.tick(self.monday + timedelta(hours=20))
-        embed = self.channel.sent[0]['embed']
-        self.assertEqual(embed.title, f'Kings of {self.last_week:%d %b}')
-        self.assertTrue(embed.description.startswith(weekly_winners.INTRO))
-        self.assertTrue(embed.description.endswith('GG all'))
+        text = look.view_text(self.channel.sent[0]['view'])
+        self.assertTrue(text.startswith(f'## Kings of {self.last_week:%d %b}\n' + weekly_winners.INTRO))
+        self.assertIn('\nGG all\n', text)
 
     async def test_turned_off(self):
         weekly_winners.WEEKLY.update({"on": False})

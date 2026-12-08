@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 import discord
+from bot.discord import look
 from bot.discord.notification_roles import (PANEL_MARKER, NotificationView,
                                             prepare_notifications, prepare_role)
 from bot.storage.notification_store import NotificationStore
@@ -107,16 +108,25 @@ class PanelTests(Fixture, unittest.IsolatedAsyncioTestCase):
     async def test_posts_once_then_edits_on_restart(self):
         await prepare_notifications(self.bot, self.guild, self.channel)
         self.channel.send.assert_awaited_once()
-        embed = self.channel.send.await_args.kwargs["embed"]
-        self.assertEqual(embed.footer.text, PANEL_MARKER)
         view = self.channel.send.await_args.kwargs["view"]
-        self.assertEqual(len(view.children), 1)
+        self.assertIn("## 🔔 Match notifications", look.view_text(view))
+        self.assertEqual(len(view.inner.children), 1)
         self.assertFalse(self.channel.send.await_args.kwargs["allowed_mentions"].everyone)
-        posted = SimpleNamespace(author=SimpleNamespace(id=5), embeds=[embed], edit=AsyncMock())
+        posted = SimpleNamespace(author=SimpleNamespace(id=5), embeds=[], content="",
+                                 components=look.parsed(view), edit=AsyncMock())
         self.history = [posted]
         await prepare_notifications(self.bot, self.guild, self.channel)
         self.channel.send.assert_awaited_once()
-        posted.edit.assert_awaited_once()
+        posted.edit.assert_not_awaited()            # nothing changed, so nothing is edited
+
+    async def test_the_old_embed_panel_is_replaced_by_the_card(self):
+        old = discord.Embed(title="Match notifications")
+        old.set_footer(text=PANEL_MARKER)
+        posted = SimpleNamespace(author=SimpleNamespace(id=5), embeds=[old], delete=AsyncMock())
+        self.history = [posted]
+        await prepare_notifications(self.bot, self.guild, self.channel)
+        posted.delete.assert_awaited_once()
+        self.channel.send.assert_awaited_once()
 
     async def test_only_enabled_servers_get_a_role(self):
         await prepare_notifications(self.bot, self.guild, self.channel)

@@ -11,6 +11,7 @@ import discord
 from bot.config import member_role_name, unverified_role_name
 from bot.discord.factions import (GAMES_TO_MATCH, STAYED_RENEGADE, apply_faction, current_faction,
                                   ensure_faction_roles, factions, label)
+from bot.discord import look
 from bot.discord.interactions import ack, say
 from bot.discord.join_oyb import LinkModal
 
@@ -206,8 +207,21 @@ class OnboardingView(discord.ui.View):
         await say(interaction, progress(self.bot, interaction.guild, interaction.user))
 
 
-def panel_embed():
-    return discord.Embed(title='Start here', colour=0xA9BC8C, description=(
+PANEL_MARK = 7113
+
+
+def panel_blocks():
+    """The Start here text: a heading, then one block per step."""
+    return ['## Start here', *panel_text().split('\n\n**2')[:1], '---',
+            '**2' + panel_text().split('\n\n**2', 1)[1]]
+
+
+def panel_card(bot):
+    return look.Card(OnboardingView(bot), *panel_blocks(), marker=PANEL_MARK)
+
+
+def panel_text():
+    return (
         '**1 — Link your Reforger account**\n'
         'Play a round on any OYB server, then hit **Link Reforger account** and type your '
         'in-game name or player ID.\n\n'
@@ -221,7 +235,6 @@ def panel_embed():
         'cannot swap it yourself on Discord after, so go with your mates. Don\'t pick one and '
         'after 10 games you\'re put on the side you play most.\n\n'
         'Stuck? **My progress** shows what you are missing.')
-    ).set_footer(text=MARKER)
 
 
 async def prepare_onboarding(bot, guild, channel):
@@ -237,12 +250,4 @@ async def prepare_onboarding(bot, guild, channel):
     # they hand out exist. They used to be created only by the separate faction
     # picker, which a server without one configured never sets up.
     await ensure_faction_roles(bot, guild)
-    embed, view = panel_embed(), OnboardingView(bot)
-    async for message in channel.history(limit=50):
-        if message.author.id == bot.user.id and any(
-                e.footer and e.footer.text == MARKER for e in message.embeds):
-            await message.edit(embed=embed, view=view,
-                               allowed_mentions=discord.AllowedMentions.none())
-            return message
-    return await channel.send(embed=embed, view=view, silent=True,
-                              allowed_mentions=discord.AllowedMentions.none())
+    return await look.keep(channel, bot.user.id, panel_card(bot), PANEL_MARK, look.footer_is(MARKER))

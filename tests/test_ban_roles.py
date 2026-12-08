@@ -15,6 +15,15 @@ HAVOC = "5f1c2a90-8b1e-4a57-9a3e-2d4b6c8e0f11"
 ROOK = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
 
 
+class Dm:
+    """A ban DM card read back as title, text and the reason / ends / appeal lines."""
+    def __init__(self, view):
+        from bot.discord import look
+        self.blocks = look.blocks_of(SimpleNamespace(components=look.parsed(view)))
+        self.title = self.blocks[0].removeprefix("## ")
+        self.description = self.blocks[1]
+
+
 class Role:
     def __init__(self, name):
         self.name = name
@@ -28,10 +37,10 @@ class Member:
         self.dms = []
         self.closed = False
 
-    async def send(self, embed=None):
+    async def send(self, view=None):
         if self.closed:
             raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Cannot send messages to this user")
-        self.dms.append(embed)
+        self.dms.append(Dm(view))
 
     async def add_roles(self, role, reason=None):
         self.roles.append(role)
@@ -167,8 +176,8 @@ class BanRoleTests(BanSetup):
 
 
 class BanDmTests(BanSetup):
-    def fields(self, embed):
-        return {f.name: f.value for f in embed.fields}
+    def fields(self, dm):
+        return dict(line[2:].split(":** ", 1) for line in dm.blocks[-1].splitlines())
 
     async def test_told_once_why_and_for_how_long(self):
         expires = int(time.time()) + 604800

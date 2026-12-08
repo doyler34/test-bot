@@ -104,6 +104,9 @@ class ServersNotificationView(discord.ui.View):
         return handler
 
 
+PANEL_MARK = 7111
+
+
 async def prepare_notifications(bot, guild, channel):
     """Make sure the roles exist and the opt-in panel is in that channel.
 
@@ -119,23 +122,10 @@ async def prepare_notifications(bot, guild, channel):
             ready.append(label_for(server))
     if not ready:
         return
-    embed = discord.Embed(title="Match notifications", colour=0x5865F2, description=(
-        "Get a ping when a match starts on the servers you actually play.\n\n"
-        "Press a button to turn that server's alerts on, press it again to turn "
-        "them off. No ping unless you ask for one, and nobody is pinged who "
-        "did not.\n\n"
-        + "\n".join(f"🔔 **{name}**" for name in ready)))
-    embed.set_footer(text=PANEL_MARKER)
-    view = ServersNotificationView(bot)
-    existing = None
-    async for message in channel.history(limit=50):
-        if message.author.id == bot.user.id and any(
-                e.footer and e.footer.text == PANEL_MARKER for e in message.embeds):
-            existing = message
-            break
-    if existing is None:
-        await channel.send(embed=embed, view=view, silent=True,
-                           allowed_mentions=discord.AllowedMentions.none())
-    else:
-        await existing.edit(embed=embed, view=view,
-                            allowed_mentions=discord.AllowedMentions.none())
+    from bot.discord import look
+    card = look.Card(ServersNotificationView(bot), "## 🔔 Match notifications",
+                     "Get a ping when a match starts on the servers you actually play.",
+                     "Press a button to turn that server's alerts on, press it again to turn them off. "
+                     "No ping unless you ask for one, and nobody is pinged who did not.",
+                     "\n".join(f"🔔 **{name}**" for name in ready), kind="info", marker=PANEL_MARK)
+    await look.keep(channel, bot.user.id, card, PANEL_MARK, look.footer_is(PANEL_MARKER))

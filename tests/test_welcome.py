@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 import discord
 
 from bot.discord import welcome_doc
+from bot.discord import look
 from bot.discord.welcome import PREFIX, Welcome, build_view
 from panel.db import PanelDB
 
@@ -50,12 +51,21 @@ class Member:
 
 
 class Message:
-    def __init__(self, message_id, embed, view):
-        self.id, self.embeds, self.view = message_id, [embed], view
-        self.author = SimpleNamespace(id=99)
+    """A card as Discord hands it back. `view` is the classic View its buttons came from,
+    `title` its first line without the ## and `ping` the mention above it, if any."""
+    def __init__(self, message_id, card):
+        self.id, self.author, self.embeds, self.content = message_id, SimpleNamespace(id=99), [], ""
+        self.show(card)
 
-    async def edit(self, embed=None, view=None, allowed_mentions=None):
-        self.embeds, self.view = [embed], view
+    def show(self, card):
+        self.components = look.parsed(card)
+        self.view = getattr(card, "inner", None)
+        blocks = look.blocks_of(self)
+        self.ping = blocks.pop(0) if blocks and blocks[0].startswith("<@") else None
+        self.title = blocks[0].removeprefix("## ") if blocks else None
+
+    async def edit(self, view=None, allowed_mentions=None):
+        self.show(view)
 
 
 class Channel(discord.TextChannel):
@@ -64,11 +74,11 @@ class Channel(discord.TextChannel):
     def __init__(self, channel_id, name):
         self.id, self.name, self.messages, self.said = channel_id, name, [], []
 
-    async def send(self, text=None, embed=None, view=None, silent=False, allowed_mentions=None):
+    async def send(self, text=None, view=None, silent=False, allowed_mentions=None):
         if text is not None:
             self.said.append(text)
             return None
-        message = Message(1000 + len(self.messages), embed, view)
+        message = Message(1000 + len(self.messages), view)
         self.messages.append(message)
         return message
 
@@ -204,7 +214,7 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
             await self.welcome.staff_alerts(self.guild)
             await self.welcome.staff_alerts(self.guild)
         self.assertEqual(len(staff.messages), 1)
-        self.assertEqual(staff.messages[0].embeds[0].title, "🚨 Mass teamkill on Server 1")
+        self.assertEqual(staff.messages[0].title, "🚨 Mass teamkill on Server 1")
 
     async def test_quiet_staff_alerts_stay_on_the_panel(self):
         staff = Channel(400, "staff")
@@ -213,7 +223,7 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.panel.add_staff_alert("eu1", int(time.time()), "Supply jump on Server 1", "A depot gained 2000")
         with patch.dict(os.environ, {"STAFF_ALERT_CHANNEL_ID": "400"}):
             await self.welcome.staff_alerts(self.guild)
-        self.assertEqual([m.embeds[0].title for m in staff.messages], ["🚨 Supply jump on Server 1"])
+        self.assertEqual([m.title for m in staff.messages], ["🚨 Supply jump on Server 1"])
 
     async def test_staff_alerts_ping_the_chosen_role(self):
         staff = Channel(400, "staff")
@@ -222,8 +232,8 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.panel.add_staff_alert("eu1", int(time.time()), "Mass teamkill on Server 1", "x")
         with patch.dict(os.environ, {"STAFF_ALERT_CHANNEL_ID": "400"}):
             await self.welcome.staff_alerts(self.guild)
-        self.assertEqual(len(staff.said), 1)
-        self.assertIn("11", staff.said[0])
+        self.assertEqual(len(staff.messages), 1)
+        self.assertIn("11", staff.messages[0].ping)
 
     async def test_a_new_channel_is_used_without_a_restart(self):
         os.environ["SERVERS_CHANNEL_ID"] = "500"
@@ -257,9 +267,10 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.panel.add_staff_alert("eu1", int(time.time()), "AP mine spam on Server 1", "y")
         with patch.dict(os.environ, {"STAFF_ALERT_CHANNEL_ID": "400"}):
             await self.welcome.staff_alerts(self.guild)
-        self.assertEqual(len(staff.messages), 1)
-        self.assertEqual(len(staff.said), 1)
-        self.assertIn("11", staff.said[0])
+        self.assertEqual(len(staff.messages), 2)
+        pinged = [m for m in staff.messages if m.ping]
+        self.assertEqual([m.title for m in pinged], ["🚨 AP mine spam on Server 1"])
+        self.assertIn("11", pinged[0].ping)
 
     async def test_staff_alerts_wait_for_a_channel(self):
         self.panel.add_staff_alert("eu1", int(time.time()), "Mass teamkill", "x")
@@ -308,7 +319,7 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         await self.welcome.tick()
         self.assertEqual(len(self.guild.start.messages), 1)
         message = self.guild.start.messages[0]
-        self.assertEqual(message.embeds[0].title, "Welcome")
+        self.assertEqual(message.title, "Welcome")
         items = message.view.children
         self.assertEqual([i.custom_id for i in items[:3]], [PREFIX + "events", PREFIX + "a", PREFIX + "b"])
         self.assertEqual(items[4].url, "https://example.com/rules")
@@ -316,7 +327,7 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.publish(title="Welcome to OYB")
         await self.welcome.tick()
         self.assertEqual(len(self.guild.start.messages), 1)
-        self.assertEqual(message.embeds[0].title, "Welcome to OYB")
+        self.assertEqual(message.title, "Welcome to OYB")
         bridge = json.loads(Path(self.tmp.name, "bridge.json").read_text())
         self.assertEqual((bridge["welcome"]["version"], bridge["welcome"]["problems"]), (2, []))
         self.assertEqual([r["name"] for r in bridge["roles"] if r["problem"]], ["Admin"])
@@ -430,11 +441,11 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         await self.welcome.tick()
         self.assertEqual(redrawn, [True])
         with patch.object(server_notifications, "server_status_line", lambda bot, server: "🟢 up"):
-            card = server_notifications.servers_embed(self.bot)
-        self.assertEqual((card.title, card.description), (server_notifications.SERVERS_TITLE, "Hello"))
-        self.assertEqual(card.fields[0].value, "🟢 up\n**Settings:** Everon, 128 players")
-        rules = server_notifications.rules_embed(self.bot)
-        self.assertEqual((rules.title, rules.description), (server_notifications.RULES_TITLE, "• Be nice"))
+            card = server_notifications.servers_blocks(self.bot)
+        self.assertEqual(card[:2], ["## " + server_notifications.SERVERS_TITLE, "Hello"])
+        self.assertTrue(card[3].endswith("\n🟢 up\n**Settings:** Everon, 128 players"))
+        rules = server_notifications.rules_blocks(self.bot)
+        self.assertEqual(rules, ["## " + server_notifications.RULES_TITLE, "• Be nice"])
 
     async def test_factions_are_applied_once_per_publish(self):
         from bot.discord import factions
@@ -518,8 +529,8 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         await self.welcome.tick()
         self.assertEqual(len(self.guild.start.messages), 1)
         message = self.guild.start.messages[0]
-        self.assertEqual(message.embeds[0].title, "Event night")
-        self.assertIsNone(message.embeds[0].footer.text)
+        self.assertEqual(message.title, "Event night")
+        self.assertIn("**Friday 8pm**\nBring a squad.", look.blocks_of(message))
         self.assertEqual(message.view.children[0].custom_id, "oyb:p:ev1:going")
         member = Member(7)
         interaction = Interaction(self.guild, member, "x")
@@ -529,7 +540,7 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         self.post("ev1", title="Event night (moved to Saturday)")
         await self.welcome.tick()
         self.assertEqual(len(self.guild.start.messages), 1)
-        self.assertEqual(message.embeds[0].title, "Event night (moved to Saturday)")
+        self.assertEqual(message.title, "Event night (moved to Saturday)")
         deleted = []
 
         async def delete():
@@ -544,13 +555,13 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
         sent = self.guild.start.send
         tries = []
 
-        async def picky(text=None, embed=None, view=None, **kwargs):
-            emojis = [str(item.emoji) for item in (view.children if view else []) if item.emoji]
+        async def picky(text=None, view=None, **kwargs):
+            emojis = [str(item.emoji) for item in (view.inner.children if view else []) if item.emoji]
             tries.append(emojis)
             if any("\ufe0f" in e for e in emojis):
                 raise discord.HTTPException(SimpleNamespace(status=400, reason="Bad Request"),
-                    "Invalid Form Body\nIn components.0.components.0.emoji.name: Invalid emoji")
-            return await sent(text, embed=embed, view=view, **kwargs)
+                    "Invalid Form Body\nIn components.0.components.2.components.0.emoji.name: Invalid emoji")
+            return await sent(text, view=view, **kwargs)
         self.guild.start.send = picky
         self.post("cafe", buttons=[{"id": "tea", "type": "role", "label": "Server role", "emoji": "☕\ufe0f",
                                     "role_id": 10}])
@@ -562,7 +573,7 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_emoji_discord_refuses_is_named(self):
         async def refuse(*args, **kwargs):
             raise discord.HTTPException(SimpleNamespace(status=400, reason="Bad Request"),
-                "Invalid Form Body\nIn components.1.components.0.emoji.name: Invalid emoji")
+                "Invalid Form Body\nIn components.0.components.3.components.0.emoji.name: Invalid emoji")
         self.guild.start.send = refuse
         self.post("bad", buttons=[{"id": "a", "type": "role", "label": "First", "role_id": 10, "line": 1},
                                   {"id": "b", "type": "role", "label": "Odd one", "emoji": "x", "role_id": 20, "line": 3}])

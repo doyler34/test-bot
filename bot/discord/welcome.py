@@ -7,7 +7,6 @@ goes in a small file next to the bot's other data, which the panel reads.
 """
 import asyncio
 from contextlib import closing
-from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -20,7 +19,7 @@ import discord
 
 from bot.config import member_role_name, onboarding_channel_id
 from bot.discord import channel_moves, feedback, server_stats, welcome_doc
-from bot.discord import factions
+from bot.discord import factions, look
 from bot.discord.factions import ensure_faction_roles
 from bot.discord.interactions import ack, say
 from bot.discord.onboarding import MARKER, by_name, pick_faction, progress, skip_faction
@@ -139,13 +138,14 @@ def plain_emojis(doc):
 
 
 def emoji_culprit(doc, text):
-    """Which button Discord named in "components.R.components.I.emoji", by label."""
+    """Which button Discord named in "components.0.components.R.components.I.emoji", by label.
+    R counts the card's text blocks before the button rows."""
     match = re.search(r"components\.(\d+)\.components\.(\d+)\.emoji", text or "")
     if not match:
         return None
     rows = [[b for b in doc["buttons"] if b["line"] == line] for line in range(1, 6)]
     rows = [row for row in rows if row]
-    row, index = int(match[1]), int(match[2])
+    row, index = int(match[1]) - len(post_blocks(doc)), int(match[2])
     if row < len(rows) and index < len(rows[row]):
         button = rows[row][index]
         return button["label"] or button["emoji"]
@@ -155,13 +155,21 @@ def emoji_culprit(doc, text):
 async def put_message(channel, message, doc, footer, prefix):
     """Send or edit, retrying once without variation selectors if Discord
     rejects an emoji. Returns the message; raises HTTPException otherwise."""
+    if message is not None and message.embeds:
+        # A post in the old embed look can't become a card; it is posted again.
+        try:
+            await message.delete()
+        except discord.HTTPException:
+            pass
+        message = None
     for attempt in (doc, plain_emojis(doc)):
-        embed, view = build_embed(attempt, footer=footer), build_view(attempt, prefix=prefix)
+        card = build_card(attempt, WELCOME_MARK if footer == MARKER else POST_MARK, prefix)
         try:
             if message is None:
-                return await channel.send(embed=embed, view=view, silent=True,
+                return await channel.send(view=card, silent=True,
                                           allowed_mentions=discord.AllowedMentions.none())
-            await message.edit(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+            if not look.unchanged(message, card):
+                await message.edit(view=card, allowed_mentions=discord.AllowedMentions.none())
             return message
         except discord.HTTPException as exc:
             if "emoji" not in (exc.text or "").lower() or attempt is not doc:
@@ -177,10 +185,21 @@ def refused(doc, exc):
             "Check the emojis and that the bot can post in that channel.")
 
 
-def build_embed(doc, footer=MARKER):
-    embed = discord.Embed(title=doc["title"] or None, description=welcome_doc.description(doc) or None,
-                          colour=int(doc["colour"][1:], 16))
-    return embed.set_footer(text=footer) if footer else embed
+WELCOME_MARK, POST_MARK = 7121, 7122
+
+
+def post_blocks(doc):
+    """The card's text: the title as a heading, then each section (bold heading, then its text)."""
+    blocks = [f"## {doc['title']}"] if doc.get("title") else []
+    for section in doc.get("sections", []):
+        heading, text = section.get("heading", "").strip(), section.get("text", "").strip()
+        if heading or text:
+            blocks.append("\n".join(p for p in (f"**{heading}**" if heading else "", text) if p))
+    return blocks
+
+
+def build_card(doc, marker=POST_MARK, prefix=PREFIX):
+    return look.Card(build_view(doc, prefix=prefix), *post_blocks(doc), kind=int(doc["colour"][1:], 16), marker=marker)
 
 
 class Welcome:
@@ -367,11 +386,10 @@ class Welcome:
             # Each part of the Staff alerts page can ping its own role.
             wanted = welcome_doc.alert_role(settings, title)
             role = by_name(guild, wanted) if wanted else None
-            embed = discord.Embed(title=f"🚨 {title}", description=text, colour=0xD0574C)
-            embed.set_footer(text="OYB Control · staff alert")
-            embed.timestamp = datetime.fromtimestamp(at, timezone.utc)
+            card = look.card(f"## 🚨 {title[:200]}", text[:3500], look.small(look.stamp(at, "f"), "OYB Control · staff alert"),
+                             kind="bad", ping=role.mention if role else None)
             try:
-                await channel.send(role.mention if role else None, embed=embed,
+                await channel.send(view=card,
                                    allowed_mentions=discord.AllowedMentions(roles=[role] if role else False,
                                                                             everyone=False, users=False))
             except discord.HTTPException as exc:
@@ -529,8 +547,8 @@ class Welcome:
             except discord.HTTPException:
                 pass
         async for message in channel.history(limit=50):
-            if message.author.id == self.bot.user.id and any(
-                    e.footer and e.footer.text == MARKER for e in message.embeds):
+            if message.author.id == self.bot.user.id and (look.marked(message, WELCOME_MARK) or any(
+                    e.footer and e.footer.text == MARKER for e in message.embeds)):
                 return message
         return None
 

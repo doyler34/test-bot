@@ -12,7 +12,7 @@ import time
 import discord
 
 from bot.config import heli_board_channel_id
-from bot.discord.leaderboard_command import NAME, PLACE, SCORE, clean_name
+from bot.discord import look
 from bot.discord.leaderboard_display import retry_delay
 from bot.mortar import heights
 from bot.storage.combat_store import killer_spots, linked_names, week_start
@@ -24,7 +24,7 @@ LOG = logging.getLogger('reforger.heliboard')
 POLL = 60
 MARKER = 'OYB-HELI'
 SHOWN = 25
-COLOUR = 0x5B8DB8
+MARK = 7104
 
 
 def standings(db, guild, ground, start, end=None):
@@ -50,24 +50,33 @@ def week_tag(start):
     return f'{MARKER} {start:%Y-%m-%d}'
 
 
-def board_embed(rows, start, final=False):
-    embed = discord.Embed(title='🚁 HELI KILLS' + (' — FINAL' if final else ' — THIS WEEK'), colour=COLOUR)
+def week_line(start):
+    return f'Week of {start:%d %b %Y}'
+
+
+def board_card(rows, start, final=False):
     if rows:
-        lines = [f"{'#':>{PLACE}}  {'Name':{NAME}} {'Kills':>{SCORE + 1}}"]
+        place = max(3, len(str(min(len(rows), SHOWN))))
+        lines = [f"{'#':>{place}} {'Name':{look.NAME}}{'Kills':>6}"]
         for position, (name, kills) in enumerate(rows[:SHOWN], 1):
-            lines.append(f'{position:>{PLACE}}  {clean_name(name):{NAME}} {kills:>{SCORE + 1}}')
-        embed.description = '```text\n' + '\n'.join(lines) + '\n```'
+            lines.append(f'{position:>{place}} {look.clean_name(name):{look.NAME}}{kills:>6}')
+        body = '```\n' + '\n'.join(lines) + '\n```'
     else:
-        embed.description = 'No heli kills yet this week.'
-    status = 'Final result' if final else 'Updates every minute • Resets Monday'
-    embed.set_footer(text=f'{week_tag(start)}\nWeek of {start:%d %b} • {len(rows)} pilots & gunners\n'
-                          f'Kills from a helicopter only • {status}')
-    return embed
+        body = 'No heli kills yet this week.'
+    status = 'final result' if final else 'updates every minute · resets Monday'
+    return look.card('## 🚁 Heli kills' + (' · final' if final else ' · this week'), body, '---',
+                     look.small(week_line(start), f'{len(rows)} pilots & gunners'),
+                     look.small('Kills from a helicopter only', status),
+                     kind='house' if final else 'info', marker=MARK)
 
 
 def ours(message, bot_id, start):
-    return message.author.id == bot_id and any(
-        str(e.footer.text).startswith(week_tag(start)) for e in message.embeds)
+    """This week's board: a card of ours, or one in the old embed look (which gets posted again)."""
+    if message.author.id != bot_id:
+        return False
+    if look.marked(message, MARK):
+        return week_line(start) in look.message_text(message)
+    return any(str(e.footer.text).startswith(week_tag(start)) for e in message.embeds)
 
 
 class HeliBoard:
@@ -120,21 +129,25 @@ class HeliBoard:
             if self.week is not None and self.week != start and self.message is not None:
                 # The week is over: leave the old board as its final result.
                 last = standings(db, guild, ground, self.week, start)
-                await self.message.edit(embed=board_embed(last, self.week, final=True),
-                                        allowed_mentions=discord.AllowedMentions.none())
+                await self.show(board_card(last, self.week, final=True))
                 LOG.info('Heli board for the week of %s finalised', self.week.date())
                 self.message, self.shown = None, None
             if self.week != start:
                 self.week = start
                 self.message = await self.adopt(channel, start)
-            embed = board_embed(standings(db, guild, ground, start), start)
+                if self.message is not None and self.message.embeds:
+                    # A board in the old embed look can't become a card; post it again.
+                    await self.message.delete()
+                    self.message = None
+            card = board_card(standings(db, guild, ground, start), start)
+            shown = look.view_fingerprint(card)
             if self.message is None:
-                self.message = await channel.send(embed=embed, silent=True,
+                self.message = await channel.send(view=card, silent=True,
                                                   allowed_mentions=discord.AllowedMentions.none())
                 LOG.info('Heli board posted for the week of %s: %s', start.date(), self.message.id)
-            elif embed.to_dict() != self.shown:
-                await self.message.edit(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-            self.shown = embed.to_dict()
+            elif shown != self.shown:
+                await self.show(card)
+            self.shown = shown
             self.failures, self.retry_at = 0, 0
         except discord.NotFound:
             # Someone deleted the board; post a fresh one next time.
@@ -144,6 +157,14 @@ class HeliBoard:
             self.retry_at = time.time() + retry_delay(error, self.failures)
             LOG.warning('Heli board update failed; retrying later',
                         exc_info=(type(error), error, error.__traceback__))
+
+    async def show(self, card):
+        if self.message.embeds:
+            await self.message.delete()
+            self.message = await self.message.channel.send(view=card, silent=True,
+                                                           allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await self.message.edit(view=card, allowed_mentions=discord.AllowedMentions.none())
 
     async def run(self):
         if heli_board_channel_id() is None:

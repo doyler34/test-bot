@@ -13,8 +13,9 @@ import discord
 
 from bot.config import ConfigError
 from bot.notification_config import NotificationConfig, Server, read_servers
-from bot.discord.server_notifications import (NotificationBot, readonly_overwrites, servers_embed,
-                                  rules_embed, SERVERS_CARD_MARKER, ANNOUNCE_MARKER)
+from bot.discord import look
+from bot.discord.server_notifications import (NotificationBot, readonly_overwrites, servers_card,
+                                  rules_blocks, servers_blocks, SERVERS_CARD_MARKER, ANNOUNCE_MARKER)
 
 
 async def history(messages):
@@ -22,9 +23,10 @@ async def history(messages):
         yield message
 
 
-def message(mid, embeds=None, created=1000):
+def message(mid, embeds=None, created=1000, view=None):
     return SimpleNamespace(
-        id=mid, author=SimpleNamespace(id=99), embeds=embeds or [],
+        id=mid, author=SimpleNamespace(id=99), embeds=embeds or [], content="",
+        components=look.parsed(view) if view is not None else [],
         created_at=datetime.fromtimestamp(created, timezone.utc),
         edit=AsyncMock(), delete=AsyncMock(),
     )
@@ -41,8 +43,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn("6 supply", servers[0].rules)
         # The combined status + universal rules card fits the 6000-char budget.
         bot = SimpleNamespace(config=SimpleNamespace(servers=servers), match_times={}, monitors=[])
-        self.assertLess(len(servers_embed(bot)) + len(rules_embed(bot)), 6000)
-        self.assertIn("400", rules_embed(bot).description)  # rules are shown
+        self.assertLessEqual(len(look.view_text(servers_card(bot))), look.TEXT_LIMIT)
+        self.assertIn("400", look.view_text(servers_card(bot)))  # rules are shown
 
     def test_rejects_duplicate_ids_and_missing_active_paths(self):
         data = json.loads((Path(__file__).parents[1] / "servers.example.json").read_text(encoding="utf-8"))
@@ -136,21 +138,30 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(everyone.view_channel)
         self.assertTrue(kwargs["overwrites"][self.guild.me].send_messages)
         self.assertTrue(self.channel.send.await_args.kwargs["silent"])
-        # Status embed + universal rules embed, no notification buttons.
-        embeds = self.channel.send.await_args.kwargs["embeds"]
-        self.assertEqual(len(embeds), 2)
-        self.assertNotIn("view", self.channel.send.await_args.kwargs)
+        # Status card + universal rules card in one message, no notification buttons.
+        view = self.channel.send.await_args.kwargs["view"]
+        self.assertEqual(len(view.children), 2)
+        self.assertFalse(any(isinstance(c, discord.ui.Button) for c in view.walk_children()))
         self.assertEqual(self.bot.store.channel("servers")["info"], 100)
-        # Restart: the saved card is edited in place, not recreated.
-        card = message(100, [servers_embed(self.bot)])
+        # Restart: the saved card is reused in place, not recreated.
+        card = message(100, view=servers_card(self.bot))
         self.channel.fetch_message.return_value = card
         await self.bot.prepare_servers(self.guild)
         self.channel.send.assert_awaited_once()
-        card.edit.assert_awaited_once()
+        card.delete.assert_not_awaited()
+
+    async def test_the_card_in_the_old_embed_look_is_posted_again(self):
+        old = discord.Embed(title="OYB Servers").set_footer(text=SERVERS_CARD_MARKER)
+        await self.bot.prepare_servers(self.guild)
+        card = message(100, [old])
+        self.channel.fetch_message.return_value = card
+        await self.bot.prepare_servers(self.guild)
+        card.delete.assert_awaited_once()
+        self.assertEqual(self.channel.send.await_count, 2)
 
     async def test_recovers_card_from_history_without_database_record(self):
         self.guild.text_channels = [self.channel]
-        card = message(101, [servers_embed(self.bot)])
+        card = message(101, view=servers_card(self.bot))
         self.channel.history.side_effect = lambda **kwargs: history([card])
         await self.bot.prepare_servers(self.guild)
         self.guild.create_text_channel.assert_not_awaited()
@@ -164,15 +175,16 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.prepare_servers(self.guild)
         self.channel.send.assert_awaited_once()
         kwargs = self.channel.send.await_args.kwargs
-        self.assertNotIn("view", kwargs)  # roles scrapped -> no buttons
-        status, rules = kwargs["embeds"]
-        self.assertEqual(len(status.fields), 3)  # one status row per server
-        self.assertIn("In-game rules", rules.title)
+        view = kwargs["view"]
+        self.assertFalse(any(isinstance(c, discord.ui.Button) for c in view.walk_children()))  # no buttons
+        text = look.view_text(view)
+        self.assertEqual(text.count("\n### "), 3)  # one status row per server
+        self.assertIn("In-game rules", text)
 
     async def test_removes_retired_per_server_cards(self):
         rules = discord.Embed().set_footer(text="OYB • Server 1 • In-game rules")
         old = message(90, [rules])
-        card = message(100, [servers_embed(self.bot)])
+        card = message(100, view=servers_card(self.bot))
         self.channel.send.return_value = card
         self.channel.history.side_effect = lambda **kwargs: history([old])
         await self.bot.prepare_servers(self.guild)
@@ -217,7 +229,7 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_servers_card_moves_to_a_picked_channel_as_it_is(self):
         await self.bot.prepare_servers(self.guild)
-        card = message(100, [servers_embed(self.bot)])
+        card = message(100, view=servers_card(self.bot))
         self.channel.fetch_message.return_value = card
         picked = Mock(spec=discord.TextChannel)
         picked.id = 77
@@ -238,9 +250,9 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
             await self.bot.deliver_or_delete(row)
         kwargs = self.channel.send.await_args.kwargs
         self.assertFalse(kwargs["allowed_mentions"].everyone)
-        self.assertIsNone(kwargs["content"])
+        self.assertTrue(look.first_line(kwargs["view"]).startswith("## "))  # no ping line
         self.assertFalse(kwargs["allowed_mentions"].users)
-        self.assertIn("<t:970:R>", kwargs["embed"].description)
+        self.assertIn("<t:970:R>", look.view_text(kwargs["view"]))
         sent = self.bot.store.pending()[0]
         self.assertEqual(sent["expires"], 2770)
         deletion = AsyncMock()
@@ -263,7 +275,7 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         with patch("bot.discord.server_notifications.time.time", return_value=1000):
             await self.bot.deliver_or_delete(row)
         kwargs = self.channel.send.await_args.kwargs
-        self.assertEqual(kwargs["content"], "<@&777>")
+        self.assertEqual(look.first_line(kwargs["view"]), "<@&777>")
         self.assertEqual(kwargs["allowed_mentions"].roles, [role])
         self.assertFalse(kwargs["allowed_mentions"].everyone)
 
@@ -304,6 +316,21 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.channel.send.assert_not_awaited()
         self.assertEqual(self.bot.store.pending()[0]["message"], 222)
         self.assertEqual(self.bot.store.pending()[0]["expires"], 2770)
+
+    async def test_an_interrupted_card_send_is_recovered_too(self):
+        row = self.enqueue()
+        with patch("bot.discord.server_notifications.time.time", return_value=1000):
+            await self.bot.deliver_or_delete(row)
+        sent = message(333, view=self.channel.send.await_args.kwargs["view"])
+        self.channel.send.reset_mock()
+        self.channel.history.side_effect = lambda **kwargs: history([sent])
+        # The same match queued again with its message id lost, as after a crash mid-send.
+        self.bot.store.finish(self.bot.store.pending()[0])
+        self.bot.store.enqueue("server-1", "session-2", 50, "Server 1", 970, 1000)
+        with patch("bot.discord.server_notifications.time.time", return_value=1010):
+            await self.bot.deliver_or_delete(self.bot.store.pending()[0])
+        self.channel.send.assert_not_awaited()
+        self.assertEqual(self.bot.store.pending()[0]["message"], 333)
 
     async def test_failed_delete_is_kept_for_retry(self):
         row = self.enqueue()
@@ -379,16 +406,16 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.bot.match_times["server-1"] = (1000, time.monotonic() - 4 * 60)
         self.bot._dirty_cards.add("server-1")
         await self.bot.refresh_servers()
-        embeds = card.edit.await_args.kwargs["embeds"]
-        self.assertIn("Match live", embeds[0].fields[0].value)
-        self.assertIn("4 min", embeds[0].fields[0].value)  # same value the tile shows
-        self.assertIn("In-game rules", embeds[1].title)  # rules stay on the card
-        self.assertNotIn("view", card.edit.await_args.kwargs)
+        view = card.edit.await_args.kwargs["view"]
+        status, rules = view.children
+        self.assertIn("Match live", look.view_text(view))
+        self.assertIn("4 min", look.view_text(view))  # same value the tile shows
+        self.assertIn("In-game rules", rules.children[0].content)  # rules stay on the card
+        self.assertFalse(any(isinstance(c, discord.ui.Button) for c in view.walk_children()))
         self.assertEqual(self.bot._dirty_cards, set())
         self.bot.match_times.clear()
         await self.bot.refresh_servers()
-        embeds = card.edit.await_args.kwargs["embeds"]
-        self.assertIn("Offline", embeds[0].fields[0].value)
+        self.assertIn("Offline", look.view_text(card.edit.await_args.kwargs["view"]))
 
     async def test_delayed_queue_does_not_send_expired_match(self):
         self.bot.store.enqueue("server-1", "old", 50, "Server 1", 100, 1890)

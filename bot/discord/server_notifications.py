@@ -12,6 +12,7 @@ import discord
 from bot.config import (mortar_command_enabled, mortar_map_config, mortar_session_ttl, mortar_web_base_url,
                         mortar_web_host, mortar_web_port, staging_enabled)
 from bot.storage.notification_store import NotificationStore
+from bot.discord import look
 from bot.discord.server_stats import label_for, format_elapsed
 from bot.tracking.reforger_monitor import ReforgerMonitor
 from bot.core import OybBot
@@ -81,25 +82,35 @@ def default_rules(bot):
     return next((s.rules for s in bot.config.servers if s.enabled), bot.config.servers[0].rules)
 
 
-def servers_embed(bot):
-    """One combined card: every server's live status and settings."""
-    embed = discord.Embed(title=SERVER_INFO.get("title") or SERVERS_TITLE,
-                          description=SERVER_INFO.get("intro") or SERVERS_INTRO, colour=0x2ECC71)
+SERVERS_MARK, RULES_MARK, PING_MARK = 7118, 7119, 7120
+
+
+def servers_blocks(bot):
+    """Every server's live status and settings."""
+    blocks = [f"## {SERVER_INFO.get('title') or SERVERS_TITLE}", SERVER_INFO.get("intro") or SERVERS_INTRO]
     settings = SERVER_INFO.get("settings", {})
     for server in bot.config.servers:
-        value = f"{server_status_line(bot, server)}\n**Settings:** {settings.get(server.id) or server.settings}"
-        embed.add_field(name=label_for(server), value=value[:1024], inline=False)
-    embed.set_footer(text=SERVERS_CARD_MARKER)
-    return embed
+        blocks += ["---", f"### {label_for(server)}\n{server_status_line(bot, server)}\n"
+                          f"**Settings:** {(settings.get(server.id) or server.settings)[:900]}"]
+    return blocks
 
 
-def rules_embed(bot):
-    """Universal in-game rules (identical across all servers), like the old cards."""
+def rules_blocks(bot, room=look.TEXT_LIMIT):
+    """The universal in-game rules (identical across all servers), cut to the room left in the message."""
+    title = f"## {SERVER_INFO.get('rules_title') or RULES_TITLE}"
     rules = SERVER_INFO.get("rules") or default_rules(bot)
-    embed = discord.Embed(title=SERVER_INFO.get("rules_title") or RULES_TITLE, description=rules[:4096],
-                          colour=0x5865F2)
-    embed.set_footer(text=RULES_MARKER)
-    return embed
+    room = max(200, room - len(title) - 10)
+    return [title, rules if len(rules) <= room else rules[:room - 1].rstrip() + "…"]
+
+
+def servers_card(bot):
+    """One message: the status card, then the rules card under it. Discord allows 4000
+    characters of text per message, so the rules get whatever the status leaves."""
+    status = servers_blocks(bot)
+    rules = rules_blocks(bot, look.TEXT_LIMIT - look.text_of(status))
+    view = look.card(*status, kind="good", marker=SERVERS_MARK)
+    view.add_item(look.card(*rules, kind="info", marker=RULES_MARK).children[0])
+    return view
 
 
 def readonly_overwrites(guild, hidden=False):
@@ -118,9 +129,11 @@ def readonly_overwrites(guild, hidden=False):
 
 
 def owns_message(message, user_id, marker):
-    return message.author.id == user_id and any(
-        embed.footer.text == marker for embed in message.embeds
-    )
+    if message.author.id != user_id:
+        return False
+    if marker == SERVERS_CARD_MARKER and look.marked(message, SERVERS_MARK):
+        return True
+    return any(embed.footer.text == marker for embed in message.embeds)
 
 
 class NotificationBot(OybBot):
@@ -463,12 +476,19 @@ class NotificationBot(OybBot):
                 if owns_message(candidate, self.user.id, SERVERS_CARD_MARKER):
                     card = candidate
                     break
-        embeds = [servers_embed(self), rules_embed(self)]
+        if card is not None and card.embeds:
+            # The card in the old embed look can't become the new one; post it again.
+            try:
+                await card.delete()
+            except discord.HTTPException:
+                pass
+            card = None
+        view = servers_card(self)
         if card is None:
-            card = await channel.send(embeds=embeds, silent=True,
+            card = await channel.send(view=view, silent=True,
                                       allowed_mentions=discord.AllowedMentions.none())
-        else:
-            await card.edit(embeds=embeds, allowed_mentions=discord.AllowedMentions.none())
+        elif not look.unchanged(card, view):
+            await card.edit(view=view, allowed_mentions=discord.AllowedMentions.none())
         self._servers_card_id = card.id
         self.store.save_channel("servers", channel.id, card.id)
         # Remove the retired per-server cards (each carried an 'In-game rules' embed).
@@ -523,8 +543,7 @@ class NotificationBot(OybBot):
             return
         try:
             message = self._server_channel.get_partial_message(record["info"])
-            await message.edit(embeds=[servers_embed(self), rules_embed(self)],
-                               allowed_mentions=discord.AllowedMentions.none())
+            await message.edit(view=servers_card(self), allowed_mentions=discord.AllowedMentions.none())
             self._dirty_cards.clear()
         except discord.HTTPException:
             logger.exception("Could not refresh the servers card; retry pending")
@@ -582,12 +601,14 @@ class NotificationBot(OybBot):
         after = datetime.fromtimestamp(row["queued"] - 5, timezone.utc)
         message = None
         async for candidate in channel.history(limit=None, after=after):
-            if candidate.author.id == self.user.id and any(
+            if candidate.author.id == self.user.id and (any(
                 e.timestamp is not None
                 and int(e.timestamp.timestamp()) == int(row["started"])
                 and e.title in (ping_title(row["name"]), f"🟢 {row['name']} — match started")
                 for e in candidate.embeds
-            ):
+            ) or (look.marked(candidate, PING_MARK)
+                  and f"Started <t:{int(row['started'])}:R>" in look.message_text(candidate)
+                  and f"## {ping_title(row['name'])}" in look.message_text(candidate))):
                 message = candidate
                 break
         if message is None:
@@ -595,22 +616,16 @@ class NotificationBot(OybBot):
                 self.store.finish(row)
                 return
             text = (MATCH_PING.get("text") or PING_TEXT).replace("{server}", row["name"])
-            embed = discord.Embed(
-                title=ping_title(row["name"]),
-                description=f"{text}\n"
-                            f"Started <t:{int(row['started'])}:R>.\n\n"
-                            f"Expires <t:{int(row['started'] + ANNOUNCEMENT_TTL)}:R> "
-                            "(30 minutes after match start).",
-                colour=0x2ECC71,
-            )
-            embed.timestamp = datetime.fromtimestamp(int(row["started"]), timezone.utc)
-            embed.set_footer(text="OYB • Match notifications")
             # Only the people who asked for this server's alerts. With no role
             # to mention the card still goes up, quietly, rather than falling
             # back to pinging the whole guild.
             role = self.roles_by_server.get(row["server"]) if MATCH_PING.get("ping", True) else None
+            card = look.card(f"## {ping_title(row['name'])}", f"{text}\nStarted <t:{int(row['started'])}:R>.",
+                             look.small(f"Expires <t:{int(row['started'] + ANNOUNCEMENT_TTL)}:R> "
+                                        "(30 minutes after match start)", "match notifications"),
+                             kind="live", marker=PING_MARK, ping=role.mention if role is not None else None)
             message = await channel.send(
-                content=role.mention if role is not None else None, embed=embed,
+                view=card,
                 allowed_mentions=discord.AllowedMentions(
                     everyone=False, users=False, roles=[role] if role else False,
                     replied_user=False))

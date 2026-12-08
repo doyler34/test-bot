@@ -10,7 +10,21 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 from bot.discord import heli_board
-from bot.discord.heli_board import HeliBoard, board_embed, ours, standings, week_tag
+from bot.discord import look
+from bot.discord.heli_board import HeliBoard, board_card, ours, standings, week_tag
+
+
+def posted(view, author=5):
+    """A message as Discord hands it back after the bot sent `view`."""
+    return SimpleNamespace(author=SimpleNamespace(id=author), embeds=[], content="",
+                           components=[discord.components._component_factory(c, None) for c in view.to_components()],
+                           edit=AsyncMock(), delete=AsyncMock())
+
+
+def old_board(start):
+    embed = discord.Embed(title="HELI KILLS")
+    embed.set_footer(text=week_tag(start) + "\nWeek of")
+    return embed
 from bot.storage.account_links import AccountLinks
 from bot.storage.combat_store import BOSTON, killer_spots, migrate, record, window_standings
 from bot.tracking.combat_ingestor import backfill_spots, scan
@@ -153,23 +167,26 @@ class StoreTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_the_board_lists_heli_kills(self):
-        embed = board_embed([('Pilot', 12), ('Gunner', 3)], WEEK)
-        self.assertIn('HELI KILLS', embed.title)
-        self.assertRegex(embed.description, r'1\s+Pilot\s+12')
-        self.assertTrue(embed.footer.text.startswith(week_tag(WEEK)))
-        self.assertIn('Resets Monday', embed.footer.text)
+        text = look.view_text(board_card([('Pilot', 12), ('Gunner', 3)], WEEK))
+        self.assertIn('Heli kills', text)
+        self.assertRegex(text, r'1\s+Pilot\s+12')
+        self.assertIn(f'Week of {WEEK:%d %b %Y}', text)
+        self.assertIn('resets Monday', text)
+        table = text.split('```')[1].strip().splitlines()
+        self.assertTrue(all(len(line) <= 28 for line in table), table)
 
     def test_an_empty_week_says_so(self):
-        self.assertIn('No heli kills yet', board_embed([], WEEK).description)
+        self.assertIn('No heli kills yet', look.view_text(board_card([], WEEK)))
 
     def test_a_finished_week_reads_as_final(self):
-        embed = board_embed([('Pilot', 12)], WEEK, final=True)
-        self.assertIn('FINAL', embed.title)
-        self.assertIn('Final result', embed.footer.text)
+        text = look.view_text(board_card([('Pilot', 12)], WEEK, final=True))
+        self.assertIn('· final', text)
+        self.assertIn('final result', text)
 
     def test_only_this_weeks_board_is_taken_back_over(self):
-        message = SimpleNamespace(author=SimpleNamespace(id=5), embeds=[board_embed([], WEEK)])
+        message = posted(board_card([], WEEK))
         self.assertTrue(ours(message, 5, WEEK))
+        self.assertTrue(ours(SimpleNamespace(author=SimpleNamespace(id=5), embeds=[old_board(WEEK)]), 5, WEEK))
         self.assertFalse(ours(message, 5, WEEK + timedelta(days=7)))
         self.assertFalse(ours(message, 6, WEEK))
 
@@ -197,6 +214,7 @@ class BoardTests(unittest.TestCase):
         self.sent = MagicMock()
         self.sent.edit = AsyncMock()
         self.sent.id = 77
+        self.sent.embeds = []
         self.channel = MagicMock(spec=discord.TextChannel)
         self.channel.send = AsyncMock(return_value=self.sent)
         self.channel.history = History([])
@@ -229,21 +247,28 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(self.channel.send.await_count, 1)
 
     def test_after_a_restart_this_weeks_board_is_taken_back_over(self):
-        existing = MagicMock()
-        existing.author = SimpleNamespace(id=5)
-        existing.embeds = [board_embed([], WEEK)]
-        existing.edit = AsyncMock()
+        existing = posted(board_card([], WEEK))
         self.channel.history = History([existing])
         self.tick(HeliBoard(self.bot), WEEK + timedelta(days=1))
         self.channel.send.assert_not_awaited()
         existing.edit.assert_awaited_once()
 
+    def test_a_board_in_the_old_embed_look_is_posted_again_as_a_card(self):
+        existing = MagicMock()
+        existing.author = SimpleNamespace(id=5)
+        existing.embeds = [old_board(WEEK)]
+        existing.delete = AsyncMock()
+        self.channel.history = History([existing])
+        self.tick(HeliBoard(self.bot), WEEK + timedelta(days=1))
+        existing.delete.assert_awaited_once()
+        self.assertIn('view', self.channel.send.await_args.kwargs)
+
     def test_a_new_week_finalises_the_old_board_and_starts_a_new_one(self):
         board = HeliBoard(self.bot)
         self.tick(board, WEEK + timedelta(days=6))
         self.tick(board, WEEK + timedelta(days=7, hours=1))
-        final = self.sent.edit.await_args_list[0].kwargs['embed']
-        self.assertIn('FINAL', final.title)
+        final = self.sent.edit.await_args_list[0].kwargs['view']
+        self.assertIn('· final', look.view_text(final))
         self.assertEqual(self.channel.send.await_count, 2)
 
     def test_no_height_map_means_no_board_yet(self):
