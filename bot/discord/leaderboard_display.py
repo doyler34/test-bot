@@ -7,7 +7,8 @@ import time
 
 import discord
 from bot.config import staging_enabled, leaderboard_channel_id
-from bot.discord.leaderboard_command import PAGE_SIZE, leaderboard_embed, side_of, standings
+from bot.discord import look
+from bot.discord.leaderboard_command import MARK, PAGE_SIZE, leaderboard_blocks, side_of, standings
 from bot.storage.combat_store import week_start, window_sides
 from bot.discord.server_layout import guild_channels
 
@@ -43,7 +44,10 @@ def overwrites(guild, existing=None):
 
 
 def owned(message, bot_id):
-    return message.author.id == bot_id and any(
+    """Our weekly board: the Components V2 card, or one left from the old embed look."""
+    if message.author.id != bot_id:
+        return False
+    return look.marked(message, MARK) or any(
         e.title == 'OYB LEADERBOARD' and
         (str(e.footer.text).startswith(MARKER) or
          ('Player kills' in str(e.footer.text) and 'All servers' in str(e.footer.text)))
@@ -69,24 +73,32 @@ def retry_delay(error, failures):
     return max([min(900, 30 * 2 ** min(failures - 1, 5))] + delays)
 
 
-def signature(embed, components):
-    buttons = [(b.get('custom_id'), b.get('label'), b.get('style'), bool(b.get('disabled')))
-               for row in components for b in row.get('components', [])]
-    return (embed.title, embed.description, embed.colour.value if embed.colour else None,
-            embed.footer.text, buttons)
+class LeaderboardView(discord.ui.LayoutView):
+    """The board and its page buttons as one persistent Components V2 card."""
 
-
-class LeaderboardView(discord.ui.View):
     def __init__(self, display):
         super().__init__(timeout=None)
         self.display = display
-        self.configure(0, 0)
+        self.previous = discord.ui.Button(label='◀ Previous', custom_id='oyb:leaderboard:previous:v1')
+        self.indicator = discord.ui.Button(label='Page 1 / 1', custom_id='oyb:leaderboard:page:v1', disabled=True)
+        self.next = discord.ui.Button(label='Next ▶', custom_id='oyb:leaderboard:next:v1',
+                                      style=discord.ButtonStyle.primary)
+        self.previous.callback = lambda interaction: self.display.turn_page(interaction, -1)
+        self.next.callback = lambda interaction: self.display.turn_page(interaction, 1)
+        self.indicator.callback = lambda interaction: interaction.response.defer()
+        self.show(leaderboard_blocks([], 0), 0, 0)
 
-    def configure(self, page, count):
+    def show(self, blocks, page, count):
         pages = max(1, (count + PAGE_SIZE - 1) // PAGE_SIZE)
         self.previous.disabled = page == 0
         self.next.disabled = page >= pages - 1
         self.indicator.label = f'Page {page + 1} / {pages}'
+        self.clear_items()
+        container = discord.ui.Container(accent_colour=look.colour('house'), id=MARK)
+        for block in blocks:
+            container.add_item(discord.ui.Separator() if block == '---' else discord.ui.TextDisplay(block))
+        container.add_item(discord.ui.ActionRow(self.previous, self.indicator, self.next))
+        self.add_item(container)
 
     async def interaction_check(self, interaction):
         if (interaction.guild_id == self.display.bot.config.guild_id and
@@ -94,18 +106,6 @@ class LeaderboardView(discord.ui.View):
             return True
         await interaction.response.send_message('This leaderboard has been replaced or is still starting. Please use the pinned message.', ephemeral=True)
         return False
-
-    @discord.ui.button(label='◀ Previous', custom_id='oyb:leaderboard:previous:v1')
-    async def previous(self, interaction, button):
-        await self.display.turn_page(interaction, -1)
-
-    @discord.ui.button(label='Page 1 / 1', custom_id='oyb:leaderboard:page:v1', disabled=True)
-    async def indicator(self, interaction, button):
-        await interaction.response.defer()
-
-    @discord.ui.button(label='Next ▶', custom_id='oyb:leaderboard:next:v1', style=discord.ButtonStyle.primary)
-    async def next(self, interaction, button):
-        await self.display.turn_page(interaction, 1)
 
     async def on_error(self, interaction, error, item):
         LOG.error('Leaderboard control failed', exc_info=(type(error), error, error.__traceback__))
@@ -244,18 +244,22 @@ class LeaderboardDisplay:
             LOG.info('Leaderboard message found: %s', message.id)
         page = max(0, min(state['page'], max(0, (len(rows) - 1) // PAGE_SIZE)))
         state['page'] = page
-        self.view.configure(page, len(rows))
-        embed = leaderboard_embed(rows, page, week_start())
-        embed.set_footer(text=MARKER + '\n' + embed.footer.text)
-        desired = signature(embed, self.view.to_components())
+        self.view.show(leaderboard_blocks(rows, page, week_start()), page, len(rows))
+        replaced = set()
+        if message is not None and (message.embeds or message.content):
+            # A board from the old embed look can't become a Components V2 message; post it anew.
+            replaced.add(message.id)
+            try:
+                await message.delete()
+            except discord.NotFound:
+                pass
+            message = None
         if message is None:
-            message = await channel.send(embed=embed, view=self.view, silent=True,
+            message = await channel.send(view=self.view, silent=True,
                                          allowed_mentions=discord.AllowedMentions.none())
             LOG.info('Leaderboard message created: %s', message.id)
-        elif (len(message.embeds) != 1 or message.content or
-              signature(message.embeds[0], [c.to_dict() for c in message.components]) != desired):
-            message = await message.edit(content=None, embed=embed, view=self.view,
-                                         allowed_mentions=discord.AllowedMentions.none())
+        elif not look.unchanged(message, self.view):
+            message = await message.edit(view=self.view, allowed_mentions=discord.AllowedMentions.none())
             LOG.info('Leaderboard refreshed: message %s, page %s', message.id, page + 1)
         else:
             LOG.debug('Leaderboard unchanged; edit skipped')
@@ -269,7 +273,7 @@ class LeaderboardDisplay:
             # Includes the pin system notice; remove only notices this bot generated.
             history = [m async for m in channel.history(limit=None)]
             old_boards = [m for m in history if owned(m, self.bot.user.id)]
-        board_ids = {m.id for m in old_boards} | {message.id}
+        board_ids = {m.id for m in old_boards} | {message.id} | replaced
         cleanup = [m for m in history if
             (m.id != message.id and owned(m, self.bot.user.id)) or
             (m.author.id == self.bot.user.id and m.type == discord.MessageType.pins_add and

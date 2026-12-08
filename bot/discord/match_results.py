@@ -5,16 +5,19 @@ import logging
 import discord
 
 from bot.config import game_leaderboard_channel_id, live_board_channel_id
-from bot.discord.leaderboard_command import bases_line, match_bases, match_outcome, match_rows, outcome_lines, table
+from bot.discord import look
+from bot.discord.leaderboard_command import match_bases, match_outcome, match_rows
 from bot.storage.combat_store import match_number, record_match
+from bot.storage.server_files import points_to_win
 
 LOG = logging.getLogger('reforger.match')
 # The log ingestor polls every 15s, so wait a few cycles for the closing kills
 # to land before counting the match.
 SETTLE = 45
-# A Discord embed description tops out at 4096 characters; a full 128-slot
-# match is past that, so the board runs on across as many embeds as it needs.
-CHUNK = 3800
+# A Components V2 message holds 4000 characters of text; a full 128-slot match
+# is past that, so the board runs on across as many messages as it needs.
+CHUNK = 3600
+MARK = 7102
 
 
 def duration(start, end):
@@ -39,40 +42,26 @@ def titled(heading, tag, server_name):
     return (f'{heading} {tag} — {server_name}' if tag else f'{heading} — {server_name}')[:256]
 
 
-def pages(rows):
-    """Split the board so each block fits one embed. Everyone who fought is
-    listed - an end-of-game board that stops at the top 25 is half a board."""
-    result, start = [], 0
-    while start < len(rows):
-        size = len(rows) - start
-        while size > 1 and len(table(rows[start:start + size], start)) > CHUNK:
-            size -= 1
-        result.append(table(rows[start:start + size], start))
-        start += size
-    return result
-
-
-def heading(war, bases):
-    """The lines above the table: who won and the control points, then the bases held."""
-    return '\n'.join(line for line in (war, bases_line(bases)) if line)
-
-
-def match_embeds(server_name, rows, start, end, tag=None, bases=None, war=''):
-    blocks = pages(rows)
-    closed = f'{end:%H:%M}' if start.date() == end.date() else f'{end:%d %b %H:%M}'
-    embeds = []
-    for index, block in enumerate(blocks):
-        embed = discord.Embed(colour=0xA9BC8C, description=block)
-        if index == 0:
-            embed.title = titled('🏁 Match results', tag, server_name)
-            if heading(war, bases):
-                embed.description = heading(war, bases) + '\n' + block
-        if index == len(blocks) - 1:
-            embed.set_footer(text=f'{len(rows)} players • {duration(start, end)} • '
-                                  f'{start:%d %b %H:%M}–{closed}\n'
-                                  'Player kills only • * switched sides • Counts toward the weekly board')
-        embeds.append(embed)
-    return embeds
+def match_cards(server_name, rows, start, end, tag=None, bases=None, war=('', '')):
+    """The finished match as one or more messages: who won and the table, running on
+    across messages for a full server. Everyone who fought is listed."""
+    headline, detail = war or ('', '')
+    top = [f"## {titled('🏁 Match results', tag, server_name)}",
+           f'### {headline}' if headline else None, detail or None, look.bases_line(bases)]
+    foot = look.small(f'{len(rows)} players', duration(start, end),
+                      f"{look.stamp(start, 'f')} – {look.stamp(end, 't')}")
+    foot += '\n' + look.small('Player kills only · * switched sides', 'counts toward the weekly board')
+    blocks = look.tables(rows, CHUNK - look.text_of(top)) if rows else []
+    if len(blocks) > 1:
+        # Only the first message carries the heading, so the rest can hold more rows.
+        held = blocks[0].count('\n') - 2
+        blocks = [blocks[0]] + look.tables_from(rows, held, CHUNK - len(foot))
+    cards = []
+    for index, block in enumerate(blocks or ['No linked players.']):
+        last = index == len(blocks) - 1 or not blocks
+        parts = (top + ['---'] if index == 0 else [f'-# {tag or server_name} · continued']) + [block]
+        cards.append(look.card(*parts, foot if last else None, kind='house', marker=MARK))
+    return cards
 
 
 class MatchResults:
@@ -100,6 +89,13 @@ class MatchResults:
             LOG.exception('Could not number the %s match', server_id)
             return None
 
+    def cap(self, server_id):
+        server = next((s for s in getattr(self.bot.config, 'servers', ()) if s.id == server_id), None)
+        try:
+            return points_to_win(server.log_dir) if server else None
+        except Exception:
+            return None
+
     def rows(self, guild, start, end, server_id):
         return match_rows(self.bot.account_links, guild, start=start, end=end, server_id=server_id)
 
@@ -121,10 +117,11 @@ class MatchResults:
     async def publish(self, server_id, server_name, start, end):
         try:
             await asyncio.sleep(SETTLE)
-            bases, war = {}, ''
+            bases, war = {}, ('', '')
             try:
                 bases, _ = match_bases(self.bot.account_links, server_id, start, end)
-                war = outcome_lines(match_outcome(self.bot.account_links, server_id, start, end))
+                war = look.score(match_outcome(self.bot.account_links, server_id, start, end),
+                                 self.cap(server_id), ended=True)
             except Exception:
                 LOG.exception('Could not read the autosaves for the %s match', server_name)
             guild = self.bot.get_guild(self.bot.config.guild_id)
@@ -143,10 +140,8 @@ class MatchResults:
                 # An empty board after every quiet match would just be noise.
                 LOG.info('No linked-player kills in the %s match; nothing to post', server_name)
                 return
-            # One message per block: several embeds in a single message share a
-            # 6000-character budget that a full server would blow through.
-            for embed in match_embeds(server_name, rows, start, end, self.tag(server_id, start), bases, war):
-                await channel.send(embed=embed, silent=True,
+            for card in match_cards(server_name, rows, start, end, self.tag(server_id, start), bases, war):
+                await channel.send(view=card, silent=True,
                                    allowed_mentions=discord.AllowedMentions.none())
             LOG.info('Posted match results for %s (%s players)', server_name, len(rows))
         except asyncio.CancelledError:

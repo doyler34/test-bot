@@ -12,57 +12,62 @@ import time
 import discord
 
 from bot.config import game_leaderboard_channel_id, live_board_channel_id
-from bot.discord.leaderboard_command import match_bases, match_outcome, match_rows, outcome_lines, table
+from bot.discord import look
+from bot.discord.leaderboard_command import match_bases, match_outcome, match_rows
 from bot.discord.leaderboard_display import retry_delay
-from bot.discord.match_results import CHUNK, duration, heading, match_tag, server_letter, titled
+from bot.discord.match_results import duration, match_tag, server_letter, titled
 from bot.storage.combat_store import match_number
+from bot.storage.server_files import points_to_win
 
 LOG = logging.getLogger('reforger.liveboard')
 POLL = 30
 # A running match is green so it reads as on air at a glance; a finished one
 # goes back to the house colour every other OYB board uses.
-LIVE = 0x3BA55D
-HOUSE = 0xA9BC8C
+LIVE = look.colour('live')
+HOUSE = look.colour('house')
 # Wait for the ingestor's closing pass before the board is called final.
 SETTLE = 45
-MARKER = 'OYB-LIVE'
-# A Discord message allows 6000 characters across its embeds. A board row is 38
-# characters and a Reforger server tops out at 128 slots, so even a full server
-# fits inside two embeds in a single message with room to spare.
+# Kept on the board's container so a restart can find it again.
+MARK = 7101
+FOOTNOTE = 'Player kills only · * switched sides'
 
 
-def board_embeds(server_name, rows, start, end=None, tag=None, bases=None, war=''):
-    """The board as embeds for one message: live while `end` is None."""
-    blocks, position = [], 0
-    while position < len(rows):
-        size = len(rows) - position
-        while size > 1 and len(table(rows[position:position + size], position)) > CHUNK:
-            size -= 1
-        blocks.append(table(rows[position:position + size], position))
-        position += size
-    embeds = []
-    for index, block in enumerate(blocks or ['```text\nNo linked players yet\n```']):
-        embed = discord.Embed(colour=HOUSE if end else LIVE, description=block)
-        if index == 0:
-            embed.title = titled('🏁 Match results' if end else '🔴 LIVE',
-                                 tag, server_name)
-            head = heading(war, bases if end else None)
-            if head:
-                embed.description = head + '\n' + block
-        embeds.append(embed)
-    closed = end or start
-    span = duration(start, end or datetime.now())
-    embeds[-1].set_footer(text=(
-        f'{MARKER}\n{len(rows)} players • {span} • '
-        f'{start:%d %b %H:%M}' + (f'–{closed:%H:%M}' if end else ' • updates every 30s') + '\n'
-        'Player kills only • * switched sides • Counts toward the weekly board'))
-    return embeds
+def board_card(server_name, rows, start, end=None, tag=None, bases=None, war=('', '')):
+    """The board as one message: live while `end` is None. Everyone is listed while
+    they fit one message; past that the bottom of the table is cut with a count."""
+    headline, detail = war or ('', '')
+    top = [f"## {titled('🏁 Match results' if end else '🔴 LIVE', tag, server_name)}",
+           f'### {headline}' if headline else None,
+           detail or None,
+           look.bases_line(bases) if end else None]
+    if end:
+        foot = look.small(f'{len(rows)} players', duration(start, end),
+                          f"{look.stamp(start, 'f')} – {look.stamp(end, 't')}") + '\n' + \
+            look.small(FOOTNOTE, 'counts toward the weekly board')
+    else:
+        foot = look.small(f'{len(rows)} players', f"started {look.stamp(start, 'R')}",
+                          'updates every 30s') + '\n' + look.small(FOOTNOTE)
+    budget = look.TEXT_LIMIT - look.text_of(top) - len(foot) - 40
+    shown, cut = list(rows), 0
+    while shown and len(look.table(shown)) > budget:
+        shown.pop()
+        cut += 1
+    body = look.table(shown) if shown else 'No linked players on the field yet.'
+    if cut:
+        body += f'\n…and {cut} more on the results board'
+    return look.card(*top, '---', body, foot, kind='house' if end else 'live', marker=MARK)
 
 
 def ours(message, bot_id, server_name):
-    return message.author.id == bot_id and any(
-        str(e.footer.text).startswith(MARKER) and server_name in str(e.title)
-        for e in message.embeds)
+    """Our running board for this server, left behind by a restart. A board from before the
+    Components V2 look (embeds with the OYB-LIVE footer) counts too, so it gets replaced."""
+    if message.author.id != bot_id:
+        return False
+    if look.marked(message, MARK):
+        text = look.message_text(message)
+        return 'LIVE' in text.split('\n', 1)[0] and server_name in text
+    return any(str(e.footer.text).startswith('OYB-LIVE') and 'LIVE' in str(e.title) and server_name in str(e.title)
+               for e in message.embeds)
 
 
 class LiveBoard:
@@ -73,15 +78,19 @@ class LiveBoard:
         self.retry_at = 0
         self.failures = 0
         self._tasks = set()
+        self.seen = set()
 
     def start(self, server_id, server_name, started):
         """A match opened. The board itself is posted on the next tick, once a
         linked player has actually taken the field."""
         if live_board_channel_id() is None:
             return
+        # Only the first game per server since the bot started can have a board left behind by a
+        # restart; a later one would find the game before it, still finishing, and take it over.
         self.matches[server_id] = dict(name=server_name, started=started, message=None,
-                                       rows=None, searched=False,
+                                       rows=None, searched=server_id in self.seen,
                                        tag=self.tag(server_id, started))
+        self.seen.add(server_id)
 
     def tag(self, server_id, started):
         """This match's own name, #0001A upwards per server. A match that cannot
@@ -94,17 +103,19 @@ class LiveBoard:
             return None
 
     def finish(self, server_id):
-        if server_id not in self.matches:
+        # Taken off the list now, not after the settle wait: the next game can start inside it,
+        # and that game needs its own board rather than having this one's cleared away.
+        match = self.matches.pop(server_id, None)
+        if match is None:
             return
-        task = asyncio.create_task(self._finalise(server_id, time.time()))
+        task = asyncio.create_task(self._finalise(match, time.time(), server_id))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _finalise(self, server_id, ended):
+    async def _finalise(self, match, ended, server_id):
         try:
             await asyncio.sleep(SETTLE)
-            match = self.matches.pop(server_id, None)
-            if match is None or match['message'] is None:
+            if match['message'] is None:
                 return
             async with self.lock:
                 results = game_leaderboard_channel_id()
@@ -125,10 +136,8 @@ class LiveBoard:
                 bases, _ = match_bases(self.bot.account_links, server_id, match['started'],
                                        datetime.fromtimestamp(ended))
                 war = self.war(server_id, match['started'], datetime.fromtimestamp(ended))
-                await match['message'].edit(
-                    embeds=board_embeds(match['name'], rows, match['started'],
-                                        datetime.fromtimestamp(ended), match['tag'], bases, war),
-                    allowed_mentions=discord.AllowedMentions.none())
+                await self.show(match, board_card(match['name'], rows, match['started'],
+                                                  datetime.fromtimestamp(ended), match['tag'], bases, war))
             LOG.info('Live board finalised for %s (%s players)', match['name'], len(rows))
         except asyncio.CancelledError:
             raise
@@ -136,12 +145,37 @@ class LiveBoard:
             LOG.exception('Could not finalise the live board for %s', server_id)
 
     def war(self, server_id, started, ended=None):
-        """The control points and countdown (or winner) lines; blank when the autosaves can't say."""
+        """The control point score and who is winning; blank when the autosaves can't say."""
         try:
-            return outcome_lines(match_outcome(self.bot.account_links, server_id, started, ended))
+            return look.score(match_outcome(self.bot.account_links, server_id, started, ended),
+                              self.cap(server_id), ended is not None)
         except Exception:
             LOG.exception('Could not read the control points for %s', server_id)
-            return ''
+            return ('', '')
+
+    def cap(self, server_id):
+        """The control points a side needs to win on this server, from its own serverconfig.json."""
+        server = next((s for s in getattr(self.bot.config, 'servers', ()) if s.id == server_id), None)
+        try:
+            return points_to_win(server.log_dir) if server else None
+        except Exception:
+            LOG.exception('Could not read the points to win for %s', server_id)
+            return None
+
+    async def show(self, match, card, channel=None):
+        """Edit the board in place. A board posted in the old embed look can't be turned into a
+        Components V2 message, so it is replaced with a new one."""
+        message = match['message']
+        if message.embeds:
+            channel = channel or message.channel
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+            match['message'] = await channel.send(view=card, silent=True,
+                                                  allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await message.edit(view=card, allowed_mentions=discord.AllowedMentions.none())
 
     def rows(self, guild, server_id, started, ended=None):
         return match_rows(self.bot.account_links, guild, server_id, started, ended)
@@ -183,7 +217,8 @@ class LiveBoard:
             except discord.HTTPException:
                 pass
             other['message'] = await channel.send(
-                embeds=board_embeds(other['name'], rows, other['started'], tag=other['tag'], war=other.get('war', '')),
+                view=board_card(other['name'], rows, other['started'], tag=other['tag'],
+                                war=other.get('war') or ('', '')),
                 silent=True, allowed_mentions=discord.AllowedMentions.none())
             other['rows'] = rows
 
@@ -204,19 +239,18 @@ class LiveBoard:
                     war = self.war(server_id, match['started'])
                     if not rows or (rows, war) == (match['rows'], match.get('war')):
                         continue
-                    embeds = board_embeds(match['name'], rows, match['started'],
-                                          tag=match['tag'], war=war)
+                    card = board_card(match['name'], rows, match['started'],
+                                      tag=match['tag'], war=war)
                     if match['message'] is None and not match['searched']:
                         match['message'] = await self.adopt(channel, match)
                     if match['message'] is None:
                         match['message'] = await channel.send(
-                            embeds=embeds, silent=True,
+                            view=card, silent=True,
                             allowed_mentions=discord.AllowedMentions.none())
                         LOG.info('Live board opened for %s: %s', match['name'], match['message'].id)
                         await self.reorder(channel, guild, server_id)
                     else:
-                        await match['message'].edit(
-                            embeds=embeds, allowed_mentions=discord.AllowedMentions.none())
+                        await self.show(match, card, channel)
                     match['rows'], match['war'] = rows, war
                 self.failures = 0
                 self.retry_at = 0

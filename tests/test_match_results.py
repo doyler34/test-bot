@@ -1,6 +1,7 @@
 """Per-match results board: window, rendering and posting rules."""
 from datetime import datetime, timedelta
 import os
+import re
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -11,11 +12,16 @@ import discord
 
 from bot.storage.account_links import AccountLinks
 from bot.storage.combat_store import migrate, stamp
-from bot.discord.match_results import CHUNK, MatchResults, duration, match_embeds
+from bot.discord import look
+from bot.discord.match_results import MatchResults, duration, match_cards
 
 OTHER = '99999999-9999-9999-9999-999999999999'
 START = datetime(2026, 9, 14, 20, 0)
 END = START + timedelta(minutes=95)
+
+
+def text(view):
+    return look.view_text(view)
 
 
 def rows(count):
@@ -29,36 +35,41 @@ class RenderTests(unittest.TestCase):
         # A clock that goes backwards must not print a negative match length.
         self.assertEqual(duration(END, START), '0m')
 
-    def test_embed_lists_players_and_the_match_window(self):
-        embed, = match_embeds('OYB Classic', rows(3), START, END)
-        self.assertIn('OYB Classic', embed.title)
-        self.assertRegex(embed.description, r'Player 0\s+3\s+0')
-        self.assertIn('3 players', embed.footer.text)
-        self.assertIn('1h 35m', embed.footer.text)
-        self.assertIn('20:00', embed.footer.text)
+    def test_the_card_lists_players_and_the_match_window(self):
+        card, = match_cards('OYB Classic', rows(3), START, END)
+        self.assertIn('OYB Classic', text(card).splitlines()[0])
+        self.assertRegex(text(card), r'Player 0\s+3\s+0')
+        self.assertIn('3 players', text(card))
+        self.assertIn('1h 35m', text(card))
+        self.assertIn(f'<t:{int(START.timestamp())}:f>', text(card))
 
-    def test_a_full_server_is_listed_in_full_across_embeds(self):
+    def test_a_full_server_fits_one_message(self):
+        card, = match_cards('OYB Classic', rows(128), START, END, war=('US 7 – 0 RU', '🏆 **US won**'))
+        self.assertLessEqual(len(text(card)), look.TEXT_LIMIT)
+        self.assertIn('128 players', text(card))
+
+    def test_a_longer_list_runs_on_across_messages(self):
         # An end-of-game board names everyone who fought, not a top 25.
-        embeds = match_embeds('OYB Classic', rows(128), START, END)
-        listed = sum(len(e.description.splitlines()) - 3 for e in embeds)
-        self.assertEqual(listed, 128)
-        self.assertGreater(len(embeds), 1)  # 128 does not fit one embed
-        for embed in embeds:
-            self.assertLessEqual(len(embed.description), CHUNK)
-        self.assertIn('OYB Classic', embeds[0].title)
-        self.assertIsNone(embeds[0].footer.text)      # footer closes the board
-        self.assertIn('128 players', embeds[-1].footer.text)
+        cards = match_cards('OYB Classic', rows(300), START, END, war=('US 7 – 0 RU', '🏆 **US won**'))
+        listed = sum(len(re.findall(r'^\s*\d+ Player', text(c), re.M)) for c in cards)
+        self.assertEqual(listed, 300)
+        self.assertGreater(len(cards), 1)
+        for card in cards:
+            self.assertLessEqual(len(text(card)), look.TEXT_LIMIT)
+        self.assertIn('US won', text(cards[0]))
+        self.assertNotIn('300 players', text(cards[0]))   # the footer closes the board
+        self.assertIn('300 players', text(cards[-1]))
         # Numbering runs on across the break rather than restarting.
-        self.assertIn('128', embeds[-1].description)
+        self.assertRegex(text(cards[-1]), r'(?m)^300 Player 299')
 
     def test_the_match_number_heads_the_board(self):
-        embed, = match_embeds('OYB Classic', rows(3), START, END, '#0012A')
-        self.assertIn('#0012A', embed.title)
-        self.assertIn('OYB Classic', embed.title)
+        card, = match_cards('OYB Classic', rows(3), START, END, '#0012A')
+        self.assertIn('#0012A', text(card).splitlines()[0])
+        self.assertIn('OYB Classic', text(card).splitlines()[0])
 
     def test_names_cannot_escape_the_table(self):
-        embed, = match_embeds('OYB', [('```\n@everyone\r\n' + 'X' * 90, 1, 0)], START, END)
-        self.assertEqual(embed.description.count('```'), 2)
+        card, = match_cards('OYB', [('```\n@everyone\r\n' + 'X' * 90, 1, 0)], START, END)
+        self.assertEqual(text(card).count('```'), 2)
 
 
 class PublishTests(unittest.IsolatedAsyncioTestCase):
@@ -97,15 +108,14 @@ class PublishTests(unittest.IsolatedAsyncioTestCase):
         self.kill('during', START + timedelta(minutes=10), OTHER, self.identity)
         self.kill('after', END + timedelta(minutes=5), OTHER, self.identity)
         await self.publish()
-        embed = self.channel.send.await_args.kwargs['embed']
         # One kill, not three: the earlier and later ones belong to other matches.
-        self.assertRegex(embed.description, r'Test Player\s+1\s+0')
+        self.assertRegex(text(self.channel.send.await_args.kwargs['view']), r'Test Player\s+1\s+0')
 
     async def test_the_post_carries_the_matchs_number(self):
         # Past games name the same match the live board did, so the two line up.
         self.kill('during', START + timedelta(minutes=10), OTHER, self.identity)
         await self.publish()
-        self.assertIn('#0001S', self.channel.send.await_args.kwargs['embed'].title)
+        self.assertIn('#0001S', text(self.channel.send.await_args.kwargs['view']).splitlines()[0])
 
     async def test_another_servers_kills_stay_off_this_board(self):
         # OYB runs several servers at once, so the same minutes exist on each.
@@ -117,8 +127,7 @@ class PublishTests(unittest.IsolatedAsyncioTestCase):
                 " VALUES ('arland','elsewhere',?,?,?,'ENEMY')",
                 (stamp(START + timedelta(minutes=11)), OTHER, self.identity))
         await self.publish()
-        embed = self.channel.send.await_args.kwargs['embed']
-        self.assertRegex(embed.description, r'Test Player\s+1\s+0')
+        self.assertRegex(text(self.channel.send.await_args.kwargs['view']), r'Test Player\s+1\s+0')
 
     async def test_quiet_match_posts_nothing(self):
         await self.publish()

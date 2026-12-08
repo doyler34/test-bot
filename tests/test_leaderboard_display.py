@@ -8,18 +8,18 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 import discord
-from bot.discord.leaderboard_command import PAGE_SIZE, leaderboard_embed as _embed
+from bot.discord import look
+from bot.discord.leaderboard_command import PAGE_SIZE
 from bot.storage.combat_store import stamp, week_start
-
-
-def leaderboard_embed(rows, page):
-    # Match how the display builds it, marker footer included, so fixture
-    # messages compare equal and are recognised as boards this bot owns.
-    embed = _embed(rows, page, week_start())
-    embed.set_footer(text=MARKER + '\n' + embed.footer.text)
-    return embed
 from bot.discord.leaderboard_display import (LeaderboardDisplay, CHANNEL_NAME, MARKER, overwrites,
-                                 retry_delay, signature)
+                                 retry_delay)
+
+
+def old_embed_board(page):
+    """A board as the bot posted it before the Components V2 look."""
+    embed = discord.Embed(title='OYB LEADERBOARD', description=f'page {page}')
+    embed.set_footer(text=MARKER + '\nPage 1/3')
+    return embed
 from bot.storage.notification_store import NotificationStore
 
 
@@ -34,9 +34,9 @@ class Target:
 
 
 class Message:
-    def __init__(self, channel, id, embed, author=99, pinned=False, content=''):
+    def __init__(self, channel, id, embed=None, author=99, pinned=False, content=''):
         self.channel, self.id = channel, id
-        self.embeds, self.components = [embed], []
+        self.embeds, self.components = ([embed] if embed is not None else []), []
         self.author = SimpleNamespace(id=author)
         self.pinned, self.content = pinned, content
         self.type = discord.MessageType.default
@@ -46,8 +46,10 @@ class Message:
         self.fail_edit = None
 
     def controls(self, view):
-        self.components = [SimpleNamespace(to_dict=lambda data=copy.deepcopy(c): data)
+        # As Discord hands the message back: real component objects, parsed from what was sent.
+        self.components = [discord.components._component_factory(copy.deepcopy(c), None)
                            for c in view.to_components()]
+        self.text = look.view_text(view)
 
     async def edit(self, **kwargs):
         if self.fail_edit:
@@ -86,7 +88,7 @@ class Channel:
 
     async def send(self, **kwargs):
         self.sends += 1
-        m = Message(self, self.guild.next_id(), kwargs['embed'])
+        m = Message(self, self.guild.next_id())
         m.controls(kwargs['view'])
         self.messages.append(m)
         return m
@@ -252,7 +254,7 @@ class DisplayTests(unittest.IsolatedAsyncioTestCase):
         self.now = 1045
         await self.display.tick()
         self.assertEqual(message.edits,1)
-        self.assertIn('203',message.embeds[0].description)
+        self.assertIn('203',message.text)
         self.now = 1300
         await self.display.tick()
         self.assertEqual(message.edits,1)
@@ -286,9 +288,9 @@ class DisplayTests(unittest.IsolatedAsyncioTestCase):
     async def test_existing_normalized_channel_and_pinned_adoption_cleanup_safe(self):
         c = Channel(self.guild,500,name=CHANNEL_NAME.lower(),topic=None)
         self.guild.channels.append(c)
-        old = Message(c,600,leaderboard_embed(self.rows,0))
-        pinned = Message(c,601,leaderboard_embed(self.rows,1),pinned=True)
-        human = Message(c,602,leaderboard_embed(self.rows,0),author=5)
+        old = Message(c,600,old_embed_board(0))
+        pinned = Message(c,601,old_embed_board(1),pinned=True)
+        human = Message(c,602,old_embed_board(0),author=5)
         unrelated = Message(c,603,discord.Embed(title='Other bot information'))
         notice = Message(c,604,discord.Embed())
         notice.type = discord.MessageType.pins_add
@@ -296,13 +298,20 @@ class DisplayTests(unittest.IsolatedAsyncioTestCase):
         c.messages = [old,pinned,human,unrelated,notice]
         await self.display.tick()
         self.assertEqual(self.guild.creates,0)
-        self.assertEqual(self.display.message_id,601)
-        self.assertEqual([m.id for m in c.messages],[601,602,603])
+        # The pinned board is the one kept; being in the old embed look, it is posted
+        # again as a card, and only the bot's own boards and pin notices are cleared.
+        new = self.display.message_id
+        self.assertNotIn(new, (600, 601))
+        self.assertEqual([m.id for m in c.messages],[602,603,new])
+        self.assertEqual(c.sends,1)
 
     async def test_unpinned_orphan_after_failed_save_does_not_duplicate(self):
         c = Channel(self.guild,500)
         self.guild.channels.append(c)
-        c.messages.append(Message(c,600,leaderboard_embed(self.rows,0)))
+        orphan = Message(c,600)
+        self.display.view.show(['x'], 0, 1)
+        orphan.controls(self.display.view)
+        c.messages.append(orphan)
         await self.display.tick()
         self.assertEqual(c.sends,0)
         self.assertTrue(c.messages[0].pinned)
@@ -391,8 +400,8 @@ class DisplayTests(unittest.IsolatedAsyncioTestCase):
             self.now+=30
             await self.display.tick()
             self.assertEqual(message.edits,1)
-            self.assertIn('Test Player',message.embeds[0].description)
-            self.assertRegex(message.embeds[0].description,r'Test Player\s+7\s+2')
+            self.assertIn('Test Player',message.text)
+            self.assertRegex(message.text,r'Test Player\s+7\s+2')
             self.assertEqual(links.db.execute('SELECT * FROM rank_wallet_v2').fetchone(),(123,456))
         finally:
             links.close()

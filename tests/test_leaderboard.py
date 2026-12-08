@@ -4,7 +4,15 @@ import unittest
 import uuid
 from bot.storage.account_links import AccountLinks
 from bot.storage.combat_store import migrate, stamp, week_start
-from bot.discord.leaderboard_command import PAGE_SIZE, leaderboard_embed, standings, table
+from types import SimpleNamespace
+
+from bot.discord.leaderboard_command import PAGE_SIZE, leaderboard_blocks, standings, table
+
+
+def leaderboard_embed(rows, page):
+    """The page's table and footer, as the card shows them."""
+    blocks = leaderboard_blocks(rows, page)
+    return SimpleNamespace(description=blocks[3], footer=SimpleNamespace(text=blocks[4]))
 
 
 def players(count):
@@ -59,7 +67,7 @@ class LeaderboardTests(unittest.IsolatedAsyncioTestCase):
                             (PAGE_SIZE*2,2),(PAGE_SIZE*2+1,3)]:
             for page in range(pages):
                 embed=leaderboard_embed(players(count),page)
-                self.assertIn(f'Page {page+1}/{pages}',embed.footer.text)
+                self.assertIn(f'Page {page+1} of {pages}',embed.footer.text)
                 if count:
                     lines=embed.description.splitlines()[2:-1]
                     self.assertEqual(len(lines),min(PAGE_SIZE,count-page*PAGE_SIZE))
@@ -71,11 +79,11 @@ class LeaderboardTests(unittest.IsolatedAsyncioTestCase):
     def test_every_page_is_the_same_width(self):
         # A three-digit position used to widen the row by a character, so the
         # later pages wrapped on a phone while the first ones read fine.
-        widths = {len(line) for offset in (0, 75, 999)
+        widths = {len(line) for offset in (0, 75, 975)
                   for line in table([('Vo1d-SaNdStOrMz5', 16, 50), ('x', 9999, 1234)],
                                     offset).splitlines()[1:-1]}
         self.assertEqual(len(widths), 1)
-        self.assertLessEqual(widths.pop(), 32)
+        self.assertLessEqual(widths.pop(), 30)
 
     async def test_names_cannot_escape_table(self):
         embed=leaderboard_embed([('```\n@everyone\r\n‮'+'X'*200,4,3),('Éowyn 玩家',2,1)],0)

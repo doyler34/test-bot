@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import patch
 
 from bot.discord.leaderboard_command import bases_line, match_rows, table
-from bot.discord.live_board import board_embeds
+from bot.discord import look
+from bot.discord.live_board import board_card
 from bot.storage import panel_saves
 from bot.storage.account_links import AccountLinks
 from bot.storage.combat_store import combat_xp, migrate, record_match, stamp
@@ -50,7 +51,7 @@ class PanelSaves(unittest.TestCase):
         # The game began with the match, so the first save's XP counts too.
         self.assertEqual(dict(gains), {MEDIC: 800, GUNNER: 90})
         self.assertEqual(dict(bases), {"US": 3})
-        self.assertEqual(bases_line(bases), '🏳️ Bases at the end: US 3')
+        self.assertEqual(bases_line(bases), 'Bases at the end · US 3')
 
     def test_no_panel_database_or_no_save_gives_nothing(self):
         self.assertEqual(panel_saves.match_summary({MEDIC}, START, END, Path(self.tmp.name) / 'missing'), ({}, {}))
@@ -82,10 +83,10 @@ class Boards(unittest.TestCase):
         self.assertNotIn('Score', table(rows))
 
     def test_the_finished_board_says_who_held_the_bases(self):
-        embeds = board_embeds('Server 1', [('Rook', 3, 1, 'US')], START, END, '#0001A', {'US': 24, 'USSR': 16})
-        self.assertTrue(embeds[0].description.startswith('🏳️ Bases at the end: US 24 · RU 16\n'))
-        live = board_embeds('Server 1', [('Rook', 3, 1, 'US')], START, None, '#0001A', {'US': 24})
-        self.assertNotIn('Bases at the end', live[0].description)
+        done = look.view_text(board_card('Server 1', [('Rook', 3, 1, 'US')], START, END, '#0001A', {'US': 24, 'USSR': 16}))
+        self.assertIn('Bases at the end · US 24 · RU 16', done)
+        live = look.view_text(board_card('Server 1', [('Rook', 3, 1, 'US')], START, None, '#0001A', {'US': 24}))
+        self.assertNotIn('Bases at the end', live)
 
     def test_no_kill_and_no_death_means_no_match_xp(self):
         record_match(self.links.db, 'one', 'Server 1', START, END)

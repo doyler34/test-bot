@@ -5,7 +5,11 @@ import unittest
 import uuid
 from pathlib import Path
 
-from bot.discord.leaderboard_command import outcome_lines
+from bot.discord.look import score
+
+
+def outcome_lines(found, ended=None):
+    return "\n".join(score(found, 6, ended if ended is not None else "winner" in (found or {}))).strip()
 from bot.storage import panel_saves
 from panel import conflict, save_history
 from panel.db import PanelDB

@@ -95,13 +95,15 @@ class BoardRules(unittest.TestCase):
 class Table(unittest.TestCase):
     def test_a_row_with_a_side_still_fits_a_phone(self):
         lines = table([('A very long player name', 120, 45, 'FIA*'), ('Short', 3, 1, '-')]).splitlines()[1:-1]
-        self.assertEqual(lines[0].split(), ['#', 'Name', 'K', 'D', 'Side'])
-        self.assertTrue(all(len(line) <= 37 for line in lines), lines)
+        self.assertEqual(lines[0].split(), ['#', 'Name', 'K', 'D'])
+        # Discord wraps a code block on a phone at about 30 characters.
+        self.assertTrue(all(len(line) <= 30 for line in lines), lines)
+        self.assertTrue(lines[1].endswith(' FIA*'))
 
-    def test_the_weekly_table_without_score(self):
+    def test_the_side_goes_last(self):
         lines = table([('Rook', 9, 2, 'US')]).splitlines()[1:-1]
-        self.assertEqual(lines[0].split(), ['#', 'Name', 'K', 'D', 'Side'])
-        self.assertTrue(lines[1].endswith('US'))
+        self.assertEqual(lines[0].split(), ['#', 'Name', 'K', 'D'])
+        self.assertEqual(lines[1].split(), ['1', 'Rook', '9', '2', 'US'])
 
 
 if __name__ == '__main__':
