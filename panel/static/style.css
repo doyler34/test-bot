@@ -367,9 +367,19 @@ tr.add-row td { border-top: 0; padding-top: 0; }
 .dc-closed .row, .dc-editing > .row { margin: 0; }
 .dc-editing { border-color: var(--gold); }
 .dc-editing > .row { margin-bottom: 8px; }
-button.dc-open { background: none; color: var(--ink); padding: 4px 0; clip-path: none; text-transform: none; font-family: var(--body);
-  letter-spacing: 0; font-size: .95rem; text-align: left; flex: 1; min-width: 0; }
-.dc-summary { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* A folded section or button is one tap target: its label on the first line (cut with … when long),
+   what it is in small grey text under it, and the move buttons beside it, never wrapping under. */
+.dc-closed > .row, .dc-editing > .row { flex-wrap: nowrap; gap: 8px; }
+button.dc-open { display: flex; align-items: center; gap: 6px; background: none; color: var(--ink); padding: 4px 0; clip-path: none;
+  text-transform: none; font-family: var(--body); letter-spacing: 0; font-size: .95rem; text-align: left;
+  flex: 1 1 auto; min-width: 0; min-height: 44px; border: 0; }
+.dc-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 2px;
+  min-width: 0; width: 100%; }
+.dc-summary b { grid-column: -2 / -1; font-family: var(--body); text-transform: none; letter-spacing: 0; color: var(--ink);
+  font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-summary b:first-child { grid-column: 1 / -1; }
+.dc-summary .muted { grid-column: 1 / -1; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-move { flex: none; }
 .dc-swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
 .chip.dc-token { text-transform: none; font-family: var(--mono, monospace); }
 /* Discord's own colours, so the preview reads like the real thing. */
@@ -2077,7 +2087,7 @@ body.app .tabs a.on { border-bottom-color: var(--gold); }
 .live-map .ctl-map-panel { background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .live-map .ctl-panel-head h2, .live-map .ctl-legend, .live-map .map-readout, .live-map .map-range { background: rgba(10, 16, 15, .85); border: 1px solid #1e302b; }
 @media (max-width: 760px) {
-  .dock { background: rgba(10, 16, 15, .95); border-top-color: #1e302b; }
+  .dock { background: rgb(10, 16, 15); border-top-color: #1e302b; }
   .live-side { background: rgba(14, 22, 20, .97); }
   body.app { background-size: 1100px auto; background-attachment: scroll; }
 }

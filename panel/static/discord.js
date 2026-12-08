@@ -409,11 +409,35 @@ function welcomeEditor(isPost) {
     return input;
   }
 
+  // Sections fold like buttons: one line each, tap to open, so a long message
+  // doesn't push everything else off a phone screen.
+  let openSection = null;
+  const sectionKeys = new WeakMap();
+  const sectionKey = (section) => sectionKeys.get(section) || (sectionKeys.set(section, newId()), sectionKeys.get(section));
+
+  function sectionSummary(section, i) {
+    const words = (section.text || "").replace(/\*\*|__|\*|_|`/g, "").replace(/\s+/g, " ").trim();
+    return h("span", { class: "dc-summary" }, h("b", {}, section.heading || `Section ${i + 1}`),
+      h("span", { class: "muted" }, words || "No text yet"));
+  }
+
   function drawSections() {
-    sectionsBox.replaceChildren(...doc.sections.map((section, i) => h("div", { class: "dc-item" },
-      h("div", { class: "row" }, h("b", {}, `Section ${i + 1}`), mover(doc.sections, i, drawSections)),
-      field("Heading (optional)", bound(section, "heading", { maxlength: 256 })),
-      field("Text", bound(section, "text", { rows: 5 }, "textarea")))));
+    sectionsBox.replaceChildren(...doc.sections.map((section, i) => {
+      const key = sectionKey(section);
+      if (openSection !== key) {
+        return h("div", { class: "dc-item dc-closed" },
+          h("div", { class: "row" },
+            h("button", { type: "button", class: "dc-open", title: "Edit this section",
+                          on: { click: () => { openSection = key; drawSections(); } } }, sectionSummary(section, i)),
+            mover(doc.sections, i, drawSections)));
+      }
+      const head = h("button", { type: "button", class: "dc-open", title: "Close",
+                                 on: { click: () => { openSection = null; drawSections(); } } }, sectionSummary(section, i), " ▴");
+      return h("div", { class: "dc-item dc-editing", on: { input: () => head.replaceChildren(sectionSummary(section, i), " ▴") } },
+        h("div", { class: "row" }, head, mover(doc.sections, i, drawSections)),
+        field("Heading (optional)", bound(section, "heading", { maxlength: 256 })),
+        field("Text", bound(section, "text", { rows: 5 }, "textarea")));
+    }));
     draw();
   }
 
@@ -448,8 +472,9 @@ function welcomeEditor(isPost) {
   function summary(button) {
     const what = types[button.type] || button.type;
     const swatch = h("span", { class: `dc-swatch s-${button.type === "url" ? "grey" : button.style}` });
-    return h("span", { class: "dc-summary" }, h("span", { class: "muted" }, `Line ${button.line}`), swatch,
-      h("b", {}, [button.emoji, button.label].filter(Boolean).join(" ") || "(no label)"), h("span", { class: "muted" }, what));
+    return h("span", { class: "dc-summary" }, swatch,
+      h("b", {}, [button.emoji, button.label].filter(Boolean).join(" ") || "(no label)"),
+      h("span", { class: "muted" }, `Line ${button.line} · ${what}`));
   }
 
   function drawButtons() {
@@ -509,7 +534,9 @@ function welcomeEditor(isPost) {
   }
 
   document.getElementById("dc-add-section").addEventListener("click", () => {
-    doc.sections.push({ heading: "", text: "" });
+    const added = { heading: "", text: "" };
+    doc.sections.push(added);
+    openSection = sectionKey(added);
     drawSections();
   });
   document.getElementById("dc-add-button").addEventListener("click", () => {
