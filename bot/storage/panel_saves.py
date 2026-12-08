@@ -8,17 +8,17 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime
 import json
-import os
 from pathlib import Path
 import sqlite3
 import time
+from bot import config as conf
 
 # Saves land a little either side of a match's start and end.
 SLACK = 120
 
 
 def panel_path():
-    return os.getenv("PANEL_DB", "data/panel.sqlite3")
+    return conf.panel_db()
 
 
 def connect(path=None):

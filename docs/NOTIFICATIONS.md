@@ -105,6 +105,14 @@ a message accepted before its ID could be saved. Pending deletions resume after 
 restart, including announcements whose deadlines passed while the bot was offline.
 It never purges the channel or schedules deletion of the information message.
 
+## Settings
+
+Everything the bot reads from .env goes through `bot/config.py`, and it is read
+live, so a channel or role picked in OYB Control is used without a restart. At
+start-up the bot checks .env and logs `Setting ignored: ...` for any value it
+can't use (an ID with letters in it, a number like `80a`, a switch that isn't on
+or off). It still starts, and that setting behaves as if it weren't set.
+
 ## Features
 
 Each part of the bot runs as its own cog (`bot/core.py`). If one crashes, it is

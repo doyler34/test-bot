@@ -4,7 +4,6 @@ don't have to ask. Only reads the panel's database, like the ban roles."""
 import asyncio
 from contextlib import closing
 import logging
-import os
 from pathlib import Path
 import sqlite3
 import time
@@ -12,6 +11,7 @@ import time
 import discord
 
 from bot.discord.ban_roles import SAME_IP, ban_settings, length_label
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.ban_tickets")
 # The ticket bot sets up the channel and greets the opener a moment after
@@ -54,7 +54,7 @@ def ban_card(member, bans, panel_url="", title=""):
 class BanTickets:
     def __init__(self, bot):
         self.bot = bot
-        self.path = os.getenv("PANEL_DB", "data/panel.sqlite3")
+        self.path = conf.panel_db()
         self._load()
 
     def _load(self):

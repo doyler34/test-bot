@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 import logging
-import os
 import time
 from pathlib import Path
 
@@ -39,6 +38,7 @@ from bot.ranks.message_xp import award_message
 from bot.storage.maintenance import Maintenance
 from bot.discord.server_stats import ServerStats
 from bot.discord import server_stats
+from bot import config as conf
 
 logger = logging.getLogger("reforger.notifications")
 ANNOUNCEMENT_TTL = 30 * 60
@@ -129,7 +129,7 @@ class NotificationBot(OybBot):
         self.allowed_mentions = discord.AllowedMentions.none()
         self.config = config
         self.store = NotificationStore(config.state_path)
-        self.account_links = AccountLinks(os.getenv("ACCOUNT_LINKS_DB", str(Path(config.state_path).with_name("account_links.sqlite3"))))
+        self.account_links = AccountLinks(conf.account_links_db(str(Path(config.state_path).with_name("account_links.sqlite3"))))
         self.channels_by_server = {}
         self._server_channel = None
         self._servers_card_id = None
@@ -376,10 +376,10 @@ class NotificationBot(OybBot):
         )
         self.monitors.append((server.id, monitor))
         jobs = [asyncio.create_task(monitor.run())]
-        if os.getenv("PLAYTIME_ENABLED", "").strip().lower() in ("1", "true", "yes", "on"):
+        if conf.playtime_enabled():
             from bot.tracking.playtime_tracker import Tracker
             tracker = Tracker(server.log_dir,
-                              os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"),
+                              conf.playtime_db(),
                               server.id)
             self._trackers.append(tracker)
             jobs.append(asyncio.create_task(tracker.run()))
@@ -405,10 +405,10 @@ class NotificationBot(OybBot):
             self._dirty_cards.add(server.id)
 
     async def _servers_channel(self, guild):
-        picked = os.getenv("SERVERS_CHANNEL_ID", "").strip()
-        if picked.isdigit():
+        picked = conf.servers_channel_id()
+        if picked:
             # A channel picked in OYB Control is used as it is: not renamed or locked.
-            channel = guild.get_channel(int(picked))
+            channel = guild.get_channel(picked)
             if isinstance(channel, discord.TextChannel):
                 return channel
             logger.warning("SERVERS_CHANNEL_ID %s is not a text channel I can see; using #servers", picked)
@@ -481,9 +481,9 @@ class NotificationBot(OybBot):
         """Resolve where match-start alerts post: MATCH_ALERT_CHANNEL_ID, else the one
         used last time, else the announcements channel, else a created #announcements."""
         channel = None
-        configured = os.getenv("MATCH_ALERT_CHANNEL_ID", "").strip()
-        if configured.isdigit():
-            candidate = guild.get_channel(int(configured))
+        configured = conf.match_alert_channel_id()
+        if configured:
+            candidate = guild.get_channel(configured)
             if isinstance(candidate, discord.TextChannel):
                 channel = candidate
         record = self.store.channel("__announce__")

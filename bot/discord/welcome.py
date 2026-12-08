@@ -24,6 +24,7 @@ from bot.discord import factions
 from bot.discord.factions import ensure_faction_roles
 from bot.discord.interactions import ack, say
 from bot.discord.onboarding import MARKER, by_name, pick_faction, progress, skip_faction
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.welcome")
 INTERVAL = 30
@@ -185,8 +186,8 @@ def build_embed(doc, footer=MARKER):
 class Welcome:
     def __init__(self, bot):
         self.bot = bot
-        self.path = os.getenv("PANEL_DB", "data/panel.sqlite3")
-        self.bridge = Path(os.getenv("PANEL_BRIDGE", "data/panel_bridge.json"))
+        self.path = conf.panel_db()
+        self.bridge = Path(conf.panel_bridge())
         self.docs = {}
         self.posts = {}
         self.applied = {}
@@ -356,8 +357,8 @@ class Welcome:
         rows = await asyncio.to_thread(read_staff_alerts, self.path, done["last"])
         if not rows:
             return
-        channel_id = os.getenv("STAFF_ALERT_CHANNEL_ID", "").strip()
-        channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+        channel_id = conf.staff_alert_channel_id()
+        channel = guild.get_channel(channel_id) if channel_id else None
         if channel is None:
             LOG.warning("A staff alert is waiting but no channel is picked (Discord → Staff alerts)")
             return

@@ -6,13 +6,13 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 from pathlib import Path
 import re
 import sqlite3
 from datetime import datetime, timezone
 from bot.config import configure_connection
 from bot.storage.rank_persistence import migrate_time, record_interval
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.playtime")
 STAMP = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{3})")
@@ -206,9 +206,9 @@ def main():
     load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["watch", "report"])
-    parser.add_argument("--database", default=os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"))
-    parser.add_argument("--server", default=os.getenv("PLAYTIME_SERVER_ID", "server-1"))
-    parser.add_argument("--log-dir", default=os.getenv("REFORGER_LOG_DIR"))
+    parser.add_argument("--database", default=conf.playtime_db())
+    parser.add_argument("--server", default=conf.playtime_server_id())
+    parser.add_argument("--log-dir", default=conf.reforger_log_dir())
     args = parser.parse_args()
     if args.command == "report":
         if not Path(args.database).is_file():

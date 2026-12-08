@@ -1,6 +1,5 @@
 """Read-only account-linking channel with private submissions and admin review."""
 import logging
-import os
 from pathlib import Path
 import sqlite3
 import uuid
@@ -9,6 +8,7 @@ import discord
 
 from bot.discord.interactions import ack, say, update
 from bot.storage.account_links import LinkConflict
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.join_oyb")
 MARKER = "OYB • Verified Reforger account linking"
@@ -154,8 +154,8 @@ class LinkModal(discord.ui.Modal, title="Link your Reforger account"):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             typed = str(self.name_input).strip()
-            identity = resolve_identity(os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"), typed)
-            name = known_name(os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"), identity) or typed
+            identity = resolve_identity(conf.playtime_db(), typed)
+            name = known_name(conf.playtime_db(), identity) or typed
             # The tracker matched one player and nobody has claimed them, so
             # there is nothing for an admin to weigh up.
             text = await self._link_now(interaction, identity, name)
@@ -353,7 +353,7 @@ class ForceLinkModal(discord.ui.Modal, title="Force-link a Reforger account"):
         name = str(self.name_input).strip()
         # Searching the playtime database comes next; take the submit first.
         await ack(interaction, thinking=True)
-        candidates = find_candidates(os.getenv("PLAYTIME_DB", "data/playtime.sqlite3"), name)
+        candidates = find_candidates(conf.playtime_db(), name)
         if not candidates:
             await say(interaction,
                       f"No game account found under **{discord.utils.escape_markdown(name)}**. "

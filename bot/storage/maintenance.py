@@ -11,6 +11,7 @@ import time
 
 from bot.config import configure_connection
 import bot.storage.retention as retention
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.retention")
 
@@ -20,7 +21,7 @@ class Maintenance:
         self.bot = bot
         self.links_path = bot.account_links.db.execute("PRAGMA database_list").fetchone()[2]
         self.notif_path = bot.store.db.execute("PRAGMA database_list").fetchone()[2]
-        self.playtime_path = os.getenv("PLAYTIME_DB", "data/playtime.sqlite3")
+        self.playtime_path = conf.playtime_db()
         try:
             self.interval = max(60, int(os.getenv("MAINTENANCE_INTERVAL_SECONDS",
                                 retention.DEFAULTS["MAINTENANCE_INTERVAL_SECONDS"])))

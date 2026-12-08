@@ -1,7 +1,6 @@
 """Discord roles from durable combined OYB XP; no gameplay privileges."""
 import asyncio
 import logging
-import os
 import time
 
 import discord
@@ -10,6 +9,7 @@ LOG = logging.getLogger("reforger.ranks")
 from bot.discord.factions import apply_faction, label, ranked_faction
 from bot.ranks.rank_rules import RANKS as DEFINITIONS, XP_PER_TEAMKILL, rank_for_xp
 from bot.storage.rank_persistence import XPStore
+from bot import config as conf
 RANKS = tuple(rank.role_name for rank in DEFINITIONS)
 _NO_SNAPSHOT = object()
 
@@ -67,7 +67,7 @@ class RankSync:
         """Combined XP for the member. `identity` may be one or several, since
         Reforger issues a separate game account per platform."""
         # snapshot: per-tick batched playtime read; omitted means total() opens its own.
-        path = os.getenv("PLAYTIME_DB", "data/playtime.sqlite3")
+        path = conf.playtime_db()
         held = [identity] if isinstance(identity, str) else list(identity)
         if snapshot is _NO_SNAPSHOT:
             return self.wallet.total(self.bot.config.guild_id, member, held, path, self._ready())
@@ -112,7 +112,7 @@ class RankSync:
                 self.announcements.forget_unsent(guild.id)
                 self.applied.clear()
             failed = False
-            snapshot = self.wallet.snapshot(os.getenv("PLAYTIME_DB", "data/playtime.sqlite3")) if self._ready() else None
+            snapshot = self.wallet.snapshot(conf.playtime_db()) if self._ready() else None
             for member_id, identity in rows:
                 # Hand the loop back between members. The XP read is synchronous,
                 # so a long roster would otherwise hold Discord off for the whole

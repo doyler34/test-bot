@@ -1,11 +1,11 @@
 """Durable promotion announcements for the existing Discord log channel."""
 from datetime import datetime, timezone
 import logging
-import os
 import time
 
 import discord
 from bot.ranks.rank_rules import RANKS
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.ranks")
 
@@ -50,14 +50,14 @@ class RankAnnouncements:
         """Promotion posts are opt-in. RANK_ANNOUNCEMENTS=off turns them off
         outright, and no channel to post in means the same thing: a server that
         never asked for them should not be told it is missing one."""
-        if os.getenv("RANK_ANNOUNCEMENTS", "").strip().lower() in ("0", "off", "false", "no"):
+        if not conf.rank_announcements_enabled():
             return False
         return True
 
     def channel(self, guild, saved):
-        configured = os.getenv("RANK_LOG_CHANNEL_ID", "").strip()
+        configured = conf.rank_log_channel_id()
         if saved or configured:
-            channel = guild.get_channel(saved or int(configured))
+            channel = guild.get_channel(saved or configured)
         else:
             matches = [c for c in guild.text_channels if c.name == "log"]
             if len(matches) != 1:

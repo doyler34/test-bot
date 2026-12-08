@@ -15,6 +15,8 @@ logger = logging.getLogger("reforger.main")
 async def run() -> None:
     from dotenv import load_dotenv
     load_dotenv()
+    from bot.config import check_settings
+    check_settings(logger)
     from bot.notification_config import load_notification_config
     from bot.discord.server_notifications import run_notifications
     await run_notifications(load_notification_config())

@@ -6,13 +6,13 @@ import asyncio
 from contextlib import closing
 import json
 import logging
-import os
 import re
 from pathlib import Path
 import sqlite3
 import time
 
 import discord
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.ban_roles")
 PREFIX = "Banned · "
@@ -113,11 +113,10 @@ def ban_settings(path):
     found = read_doc(path, "bans")
     if found:
         return found[0]
-    ids = [c.strip() for c in os.getenv("BAN_TICKET_CATEGORY", "").split(",") if c.strip().isdigit()]
-    channel = os.getenv("BAN_TICKET_CHANNEL", "").strip()
-    return {**welcome_doc.default_bans(), "appeal": os.getenv("BAN_APPEAL", "").strip(),
-            "ticket_channel": int(channel) if channel.isdigit() else None,
-            "ticket_categories": [int(i) for i in ids], "panel_url": os.getenv("PANEL_URL", "").strip(),
+    ids = conf.ban_ticket_categories()
+    channel = conf.ban_ticket_channel()
+    return {**welcome_doc.default_bans(), "appeal": conf.ban_appeal(),
+            "ticket_channel": channel, "ticket_categories": ids, "panel_url": conf.panel_url(),
             "tickets_enabled": bool(channel or ids)}
 
 
@@ -138,7 +137,7 @@ def rank(label):
 class BanRoles:
     def __init__(self, bot):
         self.bot = bot
-        self.path = os.getenv("PANEL_DB", "data/panel.sqlite3")
+        self.path = conf.panel_db()
         self.announced = False
         self.noted = set()
         # Members already set right, so each minute doesn't ask Discord again.
@@ -146,7 +145,7 @@ class BanRoles:
         self.applied: dict[int, str] = {}
         self.cleared: set[int] = set()
         self.checked = 0
-        self.dm_state = Path(os.getenv("BAN_DM_STATE", "data/ban_dms.json"))
+        self.dm_state = Path(conf.ban_dm_state())
         self.messaged = self._load_messaged()
 
     async def run(self):

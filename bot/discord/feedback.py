@@ -2,7 +2,6 @@
 write goes to a staff channel, where staff can reply to them by DM or mark it
 done, which thanks them."""
 import logging
-import os
 import time
 from datetime import datetime, timezone
 
@@ -11,6 +10,7 @@ import discord
 from bot.discord import welcome_doc
 from bot.discord.interactions import say
 from bot.discord.onboarding import by_name
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.feedback")
 PREFIX = "oyb:fb:"
@@ -26,8 +26,8 @@ def settings():
 
 
 def staff_channel(guild):
-    channel_id = os.getenv("FEEDBACK_CHANNEL_ID", "").strip()
-    channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    channel_id = conf.feedback_channel_id()
+    channel = guild.get_channel(channel_id) if channel_id else None
     return channel if isinstance(channel, discord.TextChannel) else None
 
 

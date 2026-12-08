@@ -160,6 +160,160 @@ def command_auto_clear_seconds() -> int:
         return 300
 
 
+# --- Everything else the bot reads from .env --------------------------------
+# Read live on every call: channels and roles picked in OYB Control are put
+# into the environment while the bot runs, so nothing here may be cached.
+
+ON = ("1", "true", "yes", "on")
+OFF = ("0", "false", "no", "off")
+
+
+def _text(name: str, default: str = "") -> str:
+    return os.getenv(name, "").strip() or default
+
+
+def _id(name: str) -> int | None:
+    raw = _text(name)
+    return int(raw) if raw.isdigit() else None
+
+
+def _on(name: str) -> bool:
+    return _text(name).lower() in ON
+
+
+def playtime_db() -> str:
+    return _text("PLAYTIME_DB", "data/playtime.sqlite3")
+
+
+def playtime_enabled() -> bool:
+    return _on("PLAYTIME_ENABLED")
+
+
+def playtime_server_id() -> str:
+    return _text("PLAYTIME_SERVER_ID", "server-1")
+
+
+def reforger_log_dir() -> str | None:
+    return _text("REFORGER_LOG_DIR") or None
+
+
+def panel_db() -> str:
+    """The panel's database, read for bans, alerts and saves."""
+    return _text("PANEL_DB", "data/panel.sqlite3")
+
+
+def panel_bridge() -> str:
+    """The file the bot writes its channel and role lists to for the panel."""
+    return _text("PANEL_BRIDGE", "data/panel_bridge.json")
+
+
+def panel_url() -> str:
+    return _text("PANEL_URL")
+
+
+def account_links_db(default: str) -> str:
+    return _text("ACCOUNT_LINKS_DB", default)
+
+
+def ban_dm_state() -> str:
+    return _text("BAN_DM_STATE", "data/ban_dms.json")
+
+
+def ban_appeal() -> str:
+    return _text("BAN_APPEAL")
+
+
+def ban_ticket_channel() -> int | None:
+    return _id("BAN_TICKET_CHANNEL")
+
+
+def ban_ticket_categories() -> list[int]:
+    return [int(c.strip()) for c in _text("BAN_TICKET_CATEGORY").split(",") if c.strip().isdigit()]
+
+
+def servers_channel_id() -> int | None:
+    """A #servers channel picked in OYB Control, used as it is."""
+    return _id("SERVERS_CHANNEL_ID")
+
+
+def match_alert_channel_id() -> int | None:
+    return _id("MATCH_ALERT_CHANNEL_ID")
+
+
+def link_review_channel_id() -> int | None:
+    return _id("LINK_REVIEW_CHANNEL_ID")
+
+
+def feedback_channel_id() -> int | None:
+    return _id("FEEDBACK_CHANNEL_ID")
+
+
+def staff_alert_channel_id() -> int | None:
+    return _id("STAFF_ALERT_CHANNEL_ID")
+
+
+def rank_log_channel_id() -> int | None:
+    return _id("RANK_LOG_CHANNEL_ID")
+
+
+def rank_announcements_enabled() -> bool:
+    return _text("RANK_ANNOUNCEMENTS").lower() not in OFF
+
+
+def admin_role_id() -> int | None:
+    """The role counted for the live Admins stat."""
+    return _id("ADMIN_ROLE_ID")
+
+
+def admin_stats_online_only() -> bool:
+    return _on("ADMIN_STATS_ONLINE_ONLY")
+
+
+def stat_label(server_id: str) -> str:
+    return _text(f"STAT_LABEL_{server_id.replace('-', '_').upper()}")
+
+
+# Settings that must be a Discord ID, a number or on/off when they are set.
+IDS = ("GUILD_ID", "LEADERBOARD_CHANNEL_ID", "WEEKLY_WINNERS_CHANNEL_ID", "FACTION_CHANNEL_ID",
+       "GAME_LEADERBOARD_CHANNEL_ID", "ONBOARDING_CHANNEL_ID", "LIVE_BOARD_CHANNEL_ID", "HELI_BOARD_CHANNEL_ID",
+       "SERVERS_CHANNEL_ID", "MATCH_ALERT_CHANNEL_ID", "LINK_REVIEW_CHANNEL_ID", "FEEDBACK_CHANNEL_ID",
+       "STAFF_ALERT_CHANNEL_ID", "RANK_LOG_CHANNEL_ID", "ADMIN_ROLE_ID", "BAN_TICKET_CHANNEL")
+NUMBERS = ("SESSION_STALE_SECONDS", "COMMAND_AUTO_CLEAR_SECONDS", "MORTAR_WEB_PORT", "MORTAR_SESSION_TTL",
+           "MAINTENANCE_INTERVAL_SECONDS", "POST_EVENT_RETENTION_DAYS", "COMBAT_EVENT_RETENTION_DAYS",
+           "ANNOUNCEMENT_RETENTION_DAYS", "PLAYTIME_INTERVAL_RETENTION_DAYS")
+SWITCHES = ("PLAYTIME_ENABLED", "OYB_STAGING", "ENABLE_MEMBERS_INTENT", "ENABLE_PRESENCE_INTENT",
+            "MORTAR_WEB_ENABLED", "MORTAR_COMMAND_ENABLED", "RANK_ANNOUNCEMENTS", "ADMIN_STATS_ONLINE_ONLY")
+
+
+def settings_problems() -> list[str]:
+    """Settings in .env that are set but can't be used. The bot still starts:
+    each falls back to what it does when the setting is missing."""
+    problems = []
+    for name in IDS:
+        raw = _text(name)
+        if raw and not raw.isdigit():
+            problems.append(f"{name}={raw!r} is not a Discord ID")
+    for name in NUMBERS:
+        raw = _text(name)
+        if raw and not raw.isdigit():
+            problems.append(f"{name}={raw!r} is not a whole number")
+    for name in SWITCHES:
+        raw = _text(name).lower()
+        if raw and raw not in ON + OFF:
+            problems.append(f"{name}={raw!r} is not on or off")
+    categories = [c.strip() for c in _text("BAN_TICKET_CATEGORY").split(",") if c.strip()]
+    problems += [f"BAN_TICKET_CATEGORY has {c!r}, which is not a Discord ID" for c in categories if not c.isdigit()]
+    return problems
+
+
+def check_settings(log=None) -> list[str]:
+    log = log or logging.getLogger("reforger.config")
+    problems = settings_problems()
+    for problem in problems:
+        log.warning("Setting ignored: %s", problem)
+    return problems
+
+
 def configure_connection(db, *, busy_timeout_ms: int = 10000, wal: bool = True) -> None:
     """Apply shared SQLite pragmas so the many subsystems contend less.
 

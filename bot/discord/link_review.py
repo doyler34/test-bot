@@ -5,13 +5,13 @@ footer), so they keep working across restarts.
 """
 from datetime import timedelta
 import logging
-import os
 
 import discord
 
 from bot.discord.interactions import ack, say, update
 
 from bot.storage.account_links import LinkConflict
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.link_review")
 
@@ -347,8 +347,8 @@ async def prepare_review_channel(bot, guild):
                                        mentionable=True, reason="OYB link-request reviewers (opt-in pings)")
 
     # A channel picked in OYB Control keeps its own permissions.
-    picked = os.getenv("LINK_REVIEW_CHANNEL_ID", "").strip()
-    channel = guild.get_channel(int(picked)) if picked.isdigit() else None
+    picked = conf.link_review_channel_id()
+    channel = guild.get_channel(picked) if picked else None
     if picked and not isinstance(channel, discord.TextChannel):
         LOG.warning("LINK_REVIEW_CHANNEL_ID %s is not a text channel I can see; using the bot's own", picked)
         channel = None

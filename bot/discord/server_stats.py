@@ -1,19 +1,18 @@
 """Locked voice "stat" channels that display live server, player and VC counts."""
 import asyncio
 import logging
-import os
 import time
 
 import discord
 
 from bot.config import staging_enabled
+from bot import config as conf
 
 LOG = logging.getLogger("reforger.stats")
 
 CATEGORY_NAME = "📊 SERVER STATS 📊"
 RENAME_INTERVAL = 300  # Discord allows ~2 channel renames per 10 minutes each.
 POLL = 30
-TRUTHY = ("1", "true", "yes", "on")
 
 LABELS = {"server-1": "Classic", "server-2": "3x Everon", "server-3": "Classic #2"}
 
@@ -38,8 +37,7 @@ def apply_links(bot):
 
 
 def default_label(server):
-    return os.getenv(f"STAT_LABEL_{server.id.replace('-', '_').upper()}", "").strip() \
-        or LABELS.get(server.id, server.name)
+    return conf.stat_label(server.id) or LABELS.get(server.id, server.name)
 
 
 def label_for(server):
@@ -77,8 +75,7 @@ class ServerStats:
         self.db.execute("CREATE TABLE IF NOT EXISTS stat_channels ("
                         "key TEXT PRIMARY KEY, channel INTEGER NOT NULL, updated REAL NOT NULL DEFAULT 0)")
         self.db.commit()
-        raw = os.getenv("ADMIN_ROLE_ID", "").strip()
-        self.admin_role_id = int(raw) if raw.isdigit() else None
+        self.admin_role_id = conf.admin_role_id()
         self._applied_state = {}
 
     def stat_keys(self):
@@ -237,7 +234,7 @@ class ServerStats:
             if role is None:
                 return None
             members = role.members
-            if os.getenv("ADMIN_STATS_ONLINE_ONLY", "").strip().lower() in TRUTHY:
+            if conf.admin_stats_online_only():
                 online = [m for m in members if str(getattr(m, "status", "offline")) != "offline"]
                 return self._cap(f"🛡️ Admins Online: {len(online)}")
             return self._cap(f"🛡️ Admins: {len(members)}")
