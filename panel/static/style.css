@@ -3302,3 +3302,11 @@ header.bar { overflow: visible; border-radius: 0; }
 }
 /* The live map's score and kill count each stay on one line. */
 .map-score, .map-kills { white-space: nowrap; }
+/* Settings on a phone: fifteen section buttons in the sticky bar covered half the screen,
+   so the bar holds the search and a section drop-down instead. */
+@media (max-width: 760px) {
+  body.app .set-top .manage-cats { display: none; }
+  body.app .set-top .cat-pick { margin: 0 0 4px; }
+  body.app .set-search { margin-bottom: 6px; max-width: none; }
+  body.app .set-section { scroll-margin-top: 190px; }
+}

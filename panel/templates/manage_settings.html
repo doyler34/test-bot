@@ -11,6 +11,10 @@
 <div class="set-top">
   <input type="search" class="set-search" placeholder="Search settings…" aria-label="Search settings" data-set-search>
   <nav class="manage-cats">{% for title, items in groups %}<a href="#{{ slug(title) }}">{{ title }}</a>{% endfor %}</nav>
+  <select class="switch-pick cat-pick" data-jump aria-label="Go to section">
+    <option value="#" selected disabled>Go to section…</option>
+    {% for title, items in groups %}<option value="#{{ slug(title) }}">{{ title }}</option>{% endfor %}
+  </select>
 </div>
 
 <form method="post" action="/manage/{{ inst }}/settings" class="set-form" data-set-form>
