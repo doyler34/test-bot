@@ -21,7 +21,7 @@
 
 {% if can("ban") %}
 <details class="ban-new"{% if prefill.identity or prefill.name %} open{% endif %}>
-<summary><span class="ban-plus" aria-hidden="true">+</span>New ban<small class="muted">Goes to every server, IP included</small></summary>
+<summary><span class="ban-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span>New ban<small class="muted">Goes to every server, IP included</small><svg class="ban-chev" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>
 <form method="post" action="/bans">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grid">
