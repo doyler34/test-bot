@@ -13,12 +13,22 @@
 <div id="tour" hidden data-chapters="{{ names|join(',') }}" data-done="/tour/manage/done" data-count-sections>
 {% if here == 0 %}
   <section data-step data-splash data-chapter="0">
-    <img class="tour-logo" src="/static/oyb-mark.svg" alt="">
-    <p class="tour-kicker">Server manager</p>
-    <h3>Welcome, {{ user.username }}</h3>
-    <p>As a <b>manager</b> you run the servers from here instead of AMP. This short walk-through shows you round. It only appears once, and you can take it again any time from <b>Guide</b>.</p>
+    <div class="tw">
+      <div class="tw-badge"><img src="/static/oyb-badge.webp?v={{ asset_version }}" alt="OYB Gaming" width="120" height="120"></div>
+      <p class="tw-kicker">Server manager</p>
+      <h3>Welcome, {{ user.username }}</h3>
+      <p class="tw-role">{{ user.role|rolename }}</p>
+      <p class="tw-lede">You run the servers from here instead of AMP.</p>
+      <ul class="tw-can">
+        <li>Start, restart, stop and update each server</li>
+        <li>Its live console, settings, mods and files</li>
+        <li>New servers, copied from one you already have</li>
+      </ul>
+      <ol class="tw-route">{% for c in names %}<li><b>{{ loop.index }}</b>{{ c }}</li>{% endfor %}</ol>
+      <p class="tw-time">A few minutes. It only appears once, and you can take it again any time from the guide.</p>
+    </div>
   </section>
-  <section data-step data-chapter="0" data-target=".mgr-totals">
+  <section data-step data-chapter="0" data-target=".home-totals">
     <h3>The summary</h3>
     <p>The top row counts the servers running, the players on, and the memory in use across the whole box.</p>
   </section>
@@ -92,7 +102,7 @@
     <h3>Find, upload and tidy</h3>
     <p>Filter the folder by name, upload (or drop files on the list), or make a new folder or file. Tick files to delete or move several at once; the ⋯ on a row downloads, renames or deletes it.</p>
   </section>
-  <section data-step data-chapter="5" data-target=".files-edit" {{ onward() }}>
+  <section data-step data-chapter="5" data-target=".files-list" {{ onward() }}>
     <h3>Careful with serverconfig.json</h3>
     <p>AMP writes that file from its settings every time the server starts, so change those values in <b>Settings</b> instead.</p>
     {{ hint() }}

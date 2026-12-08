@@ -63,12 +63,27 @@ function startTour(box) {
     card.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
   }
 
+  // Where Next goes from step i: its own next page, or, when every step after it on this
+  // page has nothing to point at and gets passed over, the next page those steps lead to.
+  function onward(i) {
+    if (steps[i].dataset.next) return steps[i];
+    for (let j = i + 1; j < steps.length; j++) {
+      if (target(steps[j]) !== undefined) return null;
+      if (steps[j].dataset.next) return steps[j];
+    }
+    return null;
+  }
+
   function show(n, back = false) {
     // Steps whose part isn't on screen (no server picked, a button this person
     // doesn't have) are passed over.
     while (n >= 0 && n < steps.length && target(steps[n]) === undefined) n += back ? -1 : 1;
     if (n < 0) n = 0;
-    if (n >= steps.length) { finish(); return; }
+    if (n >= steps.length) {
+      const last = [...steps].reverse().find((s) => s.dataset.next);
+      if (last && !back) { location.href = last.dataset.next; return; }
+      finish(); return;
+    }
     at = n;
     const step = steps[at];
     const chapter = Number(step.dataset.chapter ?? -1);
@@ -94,7 +109,7 @@ function startTour(box) {
     card.querySelector(".tour-skip").hidden = "final" in step.dataset;
     next.textContent = "splash" in step.dataset ? "Show me round"
       : "final" in step.dataset ? "Finish"
-      : step.dataset.next ? `Next: ${step.dataset.nextLabel || chapters[chapter + 1] || "next page"} →`
+      : onward(at) ? `Next: ${onward(at).dataset.nextLabel || chapters[chapter + 1] || "next page"} →`
       : at === steps.length - 1 ? "Done" : "Next";
     const el = target(step);
     if (el) el.scrollIntoView({ block: "center", behavior: "instant" });
@@ -118,7 +133,8 @@ function startTour(box) {
 
   function forward() {
     const step = steps[at];
-    if (step.dataset.next) { location.href = step.dataset.next; return; }
+    const page = onward(at);
+    if (page) { location.href = page.dataset.next; return; }
     if ("final" in step.dataset || at === steps.length - 1) { finish(); return; }
     show(at + 1);
   }
