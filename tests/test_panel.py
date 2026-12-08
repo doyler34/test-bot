@@ -1444,6 +1444,25 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 403)
         run.assert_not_awaited()
 
+    async def test_restart_bot_can_be_ticked_for_one_person_without_server_power(self):
+        self.db.add_user("adm", auth.hash_password("adm-password"), "admin")
+        adm = self.db.user_by_name("adm")["id"]
+        self.db.set_grants(adm, {"discord"})
+        await self.login("adm", "adm-password")
+        self.assertNotIn("Restart the bot", await (await self.client.get("/discord")).text())
+        token = await self.csrf("/discord")
+        with unittest.mock.patch("panel.web.systemctl", new=unittest.mock.AsyncMock()) as run:
+            response = await self.client.post("/bot/restart", data={"csrf": token}, allow_redirects=False)
+        self.assertEqual(response.status, 403)
+        run.assert_not_awaited()
+        self.db.set_grants(adm, {"discord", "restart_bot"})
+        self.assertIn("Restart the bot", await (await self.client.get("/discord")).text())
+        with unittest.mock.patch("panel.web.systemctl", new=unittest.mock.AsyncMock(return_value="")) as run:
+            response = await self.client.post("/bot/restart", data={"csrf": token}, allow_redirects=False)
+        self.assertEqual(response.status, 302)
+        run.assert_awaited_once_with("restart", "reforger-timer.service")
+        self.assertIn(("restart_bot", "Restart the Discord bot"), auth.GRANTS)
+
     async def test_notes_are_edited_and_deleted_by_their_author_and_the_right_roles_and_logged(self):
         self.db.add_user("mod2", auth.hash_password("mod2-password"), "moderator")
         self.db.add_user("chief", auth.hash_password("chief-password"), "manager")
@@ -2689,33 +2708,27 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.db.add_connections("server-1", [{"identity": identity, "name": name, "ip": ip, "guid": "",
                                               "at": at or now()}], {})
 
-    async def test_ip_ban_kicks_alts(self):
+    async def test_a_new_account_on_a_banned_ip_is_only_flagged(self):
         self.connect(HAVOC, "Sgt Havoc", "203.0.113.7")
         await self.login("boss", "boss-password")
         token = await self.csrf("/bans")
         html = await (await self.client.post("/bans", data={"csrf": token, "identity": HAVOC, "name": "Sgt Havoc",
                                                              "reason": "cheating", "duration": "0", "ip": "1"})).text()
         self.assertIn("IP banned 1 address", html)
-        self.assertIn("Banned 1 account", html)
         rook = SAMPLE_PLAYERS[1]
         self.connect(rook[2], rook[1], "203.0.113.7")
         state = self.manager.state("server-1")
         await self.manager.refresh_players(state)
         await self.manager.enforce_ip_bans(state)
-        for _ in range(100):
-            if f"#kick {rook[0]}" in self.fake.commands and self.db.audit()[0]["action"] == "IP ban":
-                break
-            await asyncio.sleep(0.02)
-        self.assertIn(f"#kick {rook[0]}", self.fake.commands)
-        self.assertIn(rook[2], self.fake.bans)
-        self.assertIn("same IP as Sgt Havoc", self.db.active_ban(rook[2])["reason"])
+        self.assertNotIn(f"#kick {rook[0]}", self.fake.commands)
+        self.assertIsNone(self.db.active_ban(rook[2]))
         entry = self.db.audit()[0]
-        self.assertEqual((entry["username"], entry["action"], entry["target"]), ("panel", "IP ban", "Pte Rook"))
-        kicks = self.fake.commands.count(f"#kick {rook[0]}")
+        self.assertEqual((entry["username"], entry["action"], entry["target"]), ("panel", "same IP as banned", "Pte Rook"))
+        alerts = len(self.db.audit())
         await self.manager.enforce_ip_bans(state)
-        self.assertEqual(self.fake.commands.count(f"#kick {rook[0]}"), kicks)
+        self.assertEqual(len(self.db.audit()), alerts)
 
-    async def test_a_join_from_a_banned_ip_is_banned_as_the_log_is_read(self):
+    async def test_a_join_from_a_banned_ip_is_flagged_as_the_log_is_read(self):
         ban = self.db.add_ban(HAVOC, "Sgt Havoc", "cheating", "boss")
         self.db.add_ip_bans(ban, ["203.0.113.7"])
         rook = SAMPLE_PLAYERS[1]
@@ -2729,13 +2742,11 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
                 return [self.event], {"console.log": 10}
 
         state = self.manager.state("server-1")
-        await self.manager.read_logs(state, Reader({**join, "at": now() - 3600}))
-        self.assertIsNone(self.db.active_ban(rook[2]))
         await self.manager.read_logs(state, Reader(join))
-        self.assertIn("same IP as Sgt Havoc", self.db.active_ban(rook[2])["reason"])
-        self.assertIn(rook[2], self.fake.bans)
+        self.assertIsNone(self.db.active_ban(rook[2]))
+        self.assertNotIn(rook[2], self.fake.bans)
         entry = self.db.audit()[0]
-        self.assertEqual((entry["username"], entry["action"], entry["target"]), ("panel", "IP ban", "Pte Rook"))
+        self.assertEqual((entry["username"], entry["action"], entry["target"]), ("panel", "same IP as banned", "Pte Rook"))
 
     async def test_a_ban_the_game_refuses_is_not_counted_as_sent_or_retried_every_poll(self):
         original = self.fake.reply

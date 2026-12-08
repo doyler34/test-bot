@@ -4971,7 +4971,8 @@ BOT_UNIT = "reforger-timer.service"
 
 
 async def restart_bot(request):
-    require(request, "power")
+    if not (allowed(request, "restart_bot") or allowed(request, "power")):
+        raise web.HTTPForbidden(text="You do not have permission for that.")
     try:
         await systemctl("restart", BOT_UNIT)
     except (RconError, OSError) as exc:

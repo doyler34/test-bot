@@ -114,11 +114,11 @@
   <section data-step data-chapter="{{ chapter }}" data-open="details.ban-new" data-target="details.ban-new button.danger">
     <h3>4. Ban on all servers</h3>
     <p>They're kicked straight away, and any server that's offline picks it up when it's back.</p>
-    <p>Every ban is an IP ban: their other accounts (PC, PlayStation, Xbox, alts) are banned too, and any new account from that IP. People in the same house share an IP, so be sure.{% if can("ips") %} <b>Account only</b> bans just this account.{% endif %}</p>
+    <p>Every ban is an IP ban: their other accounts (PC, PlayStation, Xbox, alts) are banned too, and staff get an alert if a new account joins from that IP. People in the same house share an IP, so be sure.{% if can("ips") %} <b>Account only</b> bans just this account.{% endif %}</p>
   </section>
   <section data-step data-chapter="{{ chapter }}" data-target="section.ban-check">
     <h3>Automatic bans to check</h3>
-    <p>Bans the panel made by itself: a warned player teamkilling again, mine spam, stacked loadouts, an account from a banned IP. Look at each one. <b>Keep</b> takes it off the list{% if can("unban") %}, <b>Lift</b> unbans them everywhere{% endif %}.</p>
+    <p>Bans the panel made by itself: a warned player teamkilling again, mine spam, stacked loadouts. Look at each one. <b>Keep</b> takes it off the list{% if can("unban") %}, <b>Lift</b> unbans them everywhere{% endif %}.</p>
   </section>
   {% endif %}
   <section data-step data-chapter="{{ chapter }}" data-target="section.ban-list"{{ onward() }}>

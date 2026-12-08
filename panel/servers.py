@@ -156,6 +156,7 @@ class ServerState:
     home_wrecks: list = field(default_factory=list)
     evasion_alerted: dict = field(default_factory=dict)
     watch_alerted: dict = field(default_factory=dict)
+    ip_alerted: dict = field(default_factory=dict)
     # Players on now whose ban evasion check has run this time they're on.
     evasion_checked: set = field(default_factory=set)
     # The side each player last joined in the log, for the players-per-side chart.
@@ -695,7 +696,7 @@ class ServerManager:
         if moved:
             self.db.add_connections(state.config.id, events, moved)
             self.db.add_kills(state.config.id, archive.kill_rows(events))
-            # Don't wait for the next player list: a join from a banned IP is dealt with as it's read.
+            # Don't wait for the next player list: a join from a banned IP is flagged as it's read.
             for event in events:
                 if event.get("kind", "identity") == "identity" and event.get("ip") and now() - event["at"] < 300:
                     await self.ban_for_banned_ip(state, event["identity"], event["name"])
@@ -1081,8 +1082,8 @@ class ServerManager:
         return self.db.staff_ids() | self.config_admins()
 
     async def enforce_ip_bans(self, state: ServerState):
-        """Kick banned accounts that are still connected, and ban any other
-        account that joins from an IP-banned address."""
+        """Kick banned accounts that are still connected, and alert staff when another
+        account joins from an IP-banned address."""
         # Ban evasion is checked once when someone joins, not on every poll.
         online = {p["identity"] for p in state.players if p["identity"]}
         state.evasion_checked &= online
@@ -1168,21 +1169,22 @@ class ServerManager:
         return action
 
     async def ban_for_banned_ip(self, state: ServerState, identity: str, name: str):
-        """Ban an account that has connected from an IP-banned address, and kick it if it's on."""
-        if self.db.active_ban(identity):
+        """Someone joined from an IP that's banned with another account. Staff alert only, at most once a day
+        per account: an IP is shared by houses, mobile networks and ISPs, so it never bans or kicks on its own."""
+        if self.db.active_ban(identity) or now() - state.ip_alerted.get(identity, 0) < 86400:
             return
         hit = self.db.ip_ban_hit(identity)
         if hit is None:
             return
+        state.ip_alerted[identity] = now()
         source = hit["name"] or hit["identity"]
-        reason = f"{hit['reason']} (same IP as {source})"
-        ban = self.ip_ban_account(identity, name, reason, "panel", hit["expires_at"])
-        await self.push_ban(ban)
-        await self.kick_everywhere(identity)
-        detail = f"joined from an IP that is banned with {source} ({hit['reason']})"
-        self.db.log("panel", "IP ban", state.config.id, name, detail)
-        self.alerts.send(f"Banned {name} on {state.config.name}", detail.capitalize(),
-                         alert_colours.RED, [("Identity", identity), ("Same IP as", source)])
+        text = (f"**{name}** joined from the same IP as **{source}**, who is banned"
+                f" ({hit['reason'] or 'no reason given'}). Not banned: check before acting, IPs can be shared.")
+        self.db.add_staff_alert(state.config.id, now(), f"Same IP as a banned player on {state.config.name}", text)
+        self.db.add_feed(state.config.id, "sus", text.replace("**", ""))
+        self.db.log("panel", "same IP as banned", state.config.id, name, f"same IP as {source} ({hit['reason']})")
+        self.alerts.send(f"{name} shares an IP with banned {source}", text.replace("**", ""),
+                         alert_colours.GOLD, [("Identity", identity), ("Same IP as", source)])
 
     def ip_ban_account(self, identity, name, reason, by, expires_at):
         """Ban one account and every IP it has used."""

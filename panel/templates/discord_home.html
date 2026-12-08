@@ -26,7 +26,7 @@
     <div><dt>Drafts</dt><dd class="{{ 'hot' if all|selectattr('status.0', 'equalto', 'gold')|rejectattr('key', 'equalto', 'links')|list }}">{{ all|selectattr("status.0", "equalto", "gold")|rejectattr("key", "equalto", "links")|list|length }}</dd></div>
     {% set links = all|selectattr("key", "equalto", "links")|first %}
     {% if links %}<a href="/discord/links"><dt>Link requests</dt><dd class="{{ 'hot' if links.status[0] == 'gold' }}">{{ links.status[1].split(" ")[0] if links.status[0] == "gold" else 0 }}</dd></a>{% endif %}
-    {% if can("power") %}
+    {% if can("restart_bot") or can("power") %}
     <form method="post" action="/bot/restart" class="dc-restart">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <button class="ghost" data-confirm="Restart the bot? It drops out of Discord for about 30 seconds." data-loading="Restarting">Restart bot</button>
