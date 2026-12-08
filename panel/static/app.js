@@ -196,9 +196,10 @@ for (const input of document.querySelectorAll("[data-player-search]")) {
         name.textContent = m.name;
         const detail = document.createElement("span");
         detail.className = "muted";
-        detail.textContent = [m.online ? "on " + m.online : m.seen && "seen " + m.seen,
-          m.aka.length && "also " + m.aka.join(", "), m.identity.slice(0, 8) + "…"].filter(Boolean).join(" · ");
+        detail.textContent = [m.matched && "went by " + m.matched, m.online ? "on " + m.online : m.seen && "seen " + m.seen,
+          !m.matched && m.aka.length && "also " + m.aka.join(", "), m.identity.slice(0, 8) + "…"].filter(Boolean).join(" · ");
         li.append(name, " ", detail);
+        if (m.close) { const tag = document.createElement("span"); tag.className = "pill"; tag.textContent = "Close match"; li.append(" ", tag); }
         if (m.online) li.classList.add("online");
         if (m.banned) { const tag = document.createElement("span"); tag.className = "pill down"; tag.textContent = "Banned"; li.append(" ", tag); }
         li.addEventListener("mousedown", (event) => { event.preventDefault(); pick(li); });
@@ -207,11 +208,12 @@ for (const input of document.querySelectorAll("[data-player-search]")) {
       if (!matches.length) {
         const li = document.createElement("li");
         li.className = "muted empty";
-        li.textContent = "Nobody by that name has been seen on the servers.";
+        li.textContent = "Nobody close to that name has been seen on the servers. Try part of it, or paste their identity ID.";
         list.append(li);
       }
-      active = -1;
       list.hidden = false;
+      // The best match is ready to take with Enter.
+      highlight(matches.length ? 0 : -1);
     }, 150);
   });
 

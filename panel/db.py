@@ -1,7 +1,9 @@
+from functools import lru_cache
 import ipaddress
 import json
 import sqlite3
 import time
+import unicodedata
 from pathlib import Path
 
 from panel.feedsides import SidesAt, feed_parts, picks_from, sides_from
@@ -10,6 +12,46 @@ FEED_SHOWS = {"joins": ("join", "leave", "side"), "kills": ("kill", "teamkill"),
               "votes": ("vote",), "rcon": ("rcon", "server"), "admin": ()}
 # The rows that name a player, so the ones that get a side chip beside the name.
 MARKED_KINDS = ("join", "leave", "side", "kill", "teamkill")
+
+# Look-alike characters people swap into names, folded together so "N1ck_0" finds "Nick O".
+LOOK_ALIKE = str.maketrans({"0": "o", "1": "i", "l": "i", "!": "i", "|": "i", "3": "e", "4": "a", "@": "a",
+                            "5": "s", "$": "s", "7": "t", "8": "b"})
+
+
+@lru_cache(maxsize=100_000)
+def loose(text) -> str:
+    """A name with case, spaces, symbols, accents and look-alike characters taken out, for matching."""
+    text = unicodedata.normalize("NFKD", str(text or "")).lower().translate(LOOK_ALIKE)
+    return "".join(c for c in text if c.isalnum() and not unicodedata.combining(c))
+
+
+def typos_inside(word, text, most) -> int | None:
+    """The fewest typos (a wrong, missing, extra or swapped letter each) for word to appear somewhere in text,
+    or None when it takes more than most."""
+    before, prev = None, [0] * (len(text) + 1)
+    for i, c in enumerate(word, 1):
+        cur, low = [i] + [0] * len(text), i
+        for j, d in enumerate(text, 1):
+            v = prev[j - 1] + (c != d)
+            if prev[j] + 1 < v:
+                v = prev[j] + 1
+            if cur[j - 1] + 1 < v:
+                v = cur[j - 1] + 1
+            if before is not None and j > 1 and c == text[j - 2] and word[i - 2] == d and before[j - 2] + 1 < v:
+                v = before[j - 2] + 1
+            cur[j] = v
+            if v < low:
+                low = v
+        if low > most:
+            return None
+        before, prev = prev, cur
+    found = min(prev)
+    return found if found <= most else None
+
+
+# How a search matched a player, best first.
+EXACT, STARTS, CONTAINS, WORDS, CLOSE = range(5)
+CLOSE_DAYS = 180
 
 # Columns added after their table first shipped: older databases get them on start.
 ADDED_COLUMNS = (("staff_alerts", "quiet", "INTEGER NOT NULL DEFAULT 0"), ("server_samples", "sock_drops", "REAL"), ("bans", "reviewed_by", "TEXT"), ("bans", "reviewed_at", "INTEGER"),
@@ -442,6 +484,7 @@ class PanelDB:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=10)
         self.db.row_factory = sqlite3.Row
+        self.db.create_function("loose", 1, loose, deterministic=True)
         if path != ":memory:":
             # The bot reads this file too. In WAL mode its reads and the panel's writes don't wait on each other.
             self.db.execute("PRAGMA journal_mode = WAL")
@@ -468,6 +511,7 @@ class PanelDB:
         other.path = self.path
         other.db = sqlite3.connect(Path(self.path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
         other.db.row_factory = sqlite3.Row
+        other.db.create_function("loose", 1, loose, deterministic=True)
         return other
 
     def one(self, sql, *args):
@@ -750,18 +794,79 @@ class PanelDB:
         return self.all("SELECT * FROM player_names WHERE identity = ? ORDER BY last_seen DESC", identity)
 
     def by_name(self, name: str):
-        """Everyone who has gone by exactly this name, ignoring case."""
-        return self.all(
+        """Everyone who has gone by this name, ignoring case; failing that, ignoring spaces, symbols and look-alikes too."""
+        found = self.all(
             "SELECT * FROM players WHERE name = ? COLLATE NOCASE OR identity IN"
             " (SELECT identity FROM player_names WHERE name = ? COLLATE NOCASE) ORDER BY last_seen DESC",
             name, name)
+        key = loose(name)
+        if found or not key:
+            return found
+        return self.all("SELECT * FROM players WHERE loose(name) = ? OR identity IN"
+                        " (SELECT identity FROM player_names WHERE loose(name) = ?) ORDER BY last_seen DESC", key, key)
+
+    def find_players(self, text: str, limit=10):
+        """[(player, how it matched, the name it matched)] best first: forgiving about case, spaces, symbols, accents,
+        look-alike characters, word order and small typos."""
+        key, words = loose(text), [w for w in map(loose, text.split()) if w]
+        typed = text.strip().lower()
+        if not key and not typed:
+            return []
+        names = {}
+        if key:
+            where = " AND ".join(["instr(loose(name), ?) > 0"] * len(words or [key]))
+            for r in self.all(f"SELECT identity, name FROM player_names WHERE {where}"
+                              f" UNION SELECT identity, name FROM players WHERE {where}", *(words or [key]) * 2):
+                names.setdefault(r["identity"], []).append(r["name"])
+        if len(typed) >= 4:
+            for r in self.all("SELECT identity, name FROM players WHERE identity LIKE ?", typed + "%"):
+                names.setdefault(r["identity"], []).append(r["name"])
+        best = {}
+        for identity, seen in names.items():
+            for name in seen:
+                folded = loose(name)
+                how = (EXACT if folded == key else STARTS if key and folded.startswith(key)
+                       else CONTAINS if key and key in folded else WORDS)
+                if identity.startswith(typed) and len(typed) >= 4:
+                    how = EXACT
+                if identity not in best or how < best[identity][0]:
+                    best[identity] = (how, name)
+        # Nothing starts with what was typed: look for names a typo or two away among recent players.
+        close = {}
+        if len(key) >= 3 and not any(how <= STARTS for how, _ in best.values()):
+            since = now() - CLOSE_DAYS * 86400
+            wanted = [(w, 1 if len(w) < 6 else 2) for w in (words or [key]) if len(w) >= 3]
+            short = [w for w in words if len(w) < 3]
+            for r in self.all("SELECT n.identity, n.name, p.last_seen FROM player_names n JOIN players p"
+                              " ON p.identity = n.identity WHERE p.last_seen >= ?", since):
+                if r["identity"] in best:
+                    continue
+                folded = loose(r["name"])
+                if any(w not in folded for w in short):
+                    continue
+                total = 0
+                for word, most in wanted:
+                    typos = typos_inside(word, folded, most)
+                    if typos is None:
+                        break
+                    total += typos
+                else:
+                    if wanted and (total, -r["last_seen"]) < close.get(r["identity"], (99, 0))[:2]:
+                        close[r["identity"]] = (total, -r["last_seen"], r["name"])
+            for identity, (*_, name) in sorted(close.items(), key=lambda c: c[1][:2])[:limit]:
+                best[identity] = (CLOSE, name)
+        if not best:
+            return []
+        marks = ",".join("?" * len(best))
+        players = {r["identity"]: r for r in self.all(f"SELECT * FROM players WHERE identity IN ({marks})", *best)}
+        order = {identity: n for n, identity in enumerate(best)}
+        ranked = sorted(players, key=lambda i: (best[i][0], -players[i]["last_seen"] if best[i][0] != CLOSE else order[i]))
+        return [(players[i], *best[i]) for i in ranked[:limit]]
 
     def search_players(self, text: str, limit=100):
-        like = f"%{text}%"
-        return self.all(
-            "SELECT * FROM players WHERE identity LIKE ? OR identity IN"
-            " (SELECT identity FROM player_names WHERE name LIKE ?) ORDER BY last_seen DESC LIMIT ?",
-            like, like, limit)
+        if not text.strip():
+            return self.all("SELECT * FROM players ORDER BY last_seen DESC LIMIT ?", limit)
+        return [player for player, _, _ in self.find_players(text, limit)]
 
     # health
 

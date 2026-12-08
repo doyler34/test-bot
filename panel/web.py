@@ -32,7 +32,7 @@ from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_inst
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
 from .connections import LogReader, folder_start
-from .db import PanelDB, now
+from .db import CLOSE as CLOSE_MATCH, PanelDB, now
 from .oyb_stats import OybStats
 from .reasons import BAN_REASONS, KICK_REASONS, options as reason_options, with_appeal
 from .rcon import RconError
@@ -1562,23 +1562,28 @@ async def remove_ban(request):
 # players
 
 async def player_search(request):
-    """Suggestions for the ban form, as you type a name or ID."""
+    """Suggestions for the ban form, as you type a name or ID. Forgiving about case, spaces, symbols and typos."""
     q = clean(request.query.get("q", ""), 64)
-    if len(q) < 2:
+    if len(q.strip()) < 2:
         return web.json_response([])
+    db = request.app[DB]
     online = {p["identity"]: s.config.id for s in request.app[MANAGER].states.values() for p in s.players}
     found = {}
-    for r in request.app[DB].search_players(q, limit=10):
-        names = [n["name"] for n in request.app[DB].player_names(r["identity"]) if n["name"] != r["name"]]
+    for n, (r, how, matched) in enumerate(await read_apart(request, lambda reader: reader.find_players(q, limit=10))):
+        names = [x["name"] for x in db.player_names(r["identity"]) if x["name"] != r["name"]]
         found[r["identity"]] = {"identity": r["identity"], "name": r["name"], "seen": _ago(r["last_seen"]),
-                                "aka": names[:3], "online": online.get(r["identity"], ""),
-                                "banned": bool(request.app[DB].active_ban(r["identity"]))}
+                                "aka": names[:3], "online": online.get(r["identity"], ""), "rank": (how, n),
+                                "close": how == CLOSE_MATCH, "matched": matched if matched != r["name"] else "",
+                                "banned": bool(db.active_ban(r["identity"]))}
     for r in request.app[STATS].search(q)[:10]:
         if r["identity"] not in found and len(found) < 10:
             found[r["identity"]] = {"identity": r["identity"], "name": r["name"], "seen": "", "aka": [],
-                                    "online": online.get(r["identity"], ""),
-                                    "banned": bool(request.app[DB].active_ban(r["identity"]))}
-    matches = sorted(found.values(), key=lambda m: (not m["online"], not m["name"].lower().startswith(q.lower())))
+                                    "online": online.get(r["identity"], ""), "rank": (CLOSE_MATCH - .5, 0),
+                                    "close": False, "matched": "", "banned": bool(db.active_ban(r["identity"]))}
+    # Best match first; among equally good ones, whoever is on a server now.
+    matches = sorted(found.values(), key=lambda m: (m["rank"][0], not m["online"], m["rank"][1]))
+    for m in matches:
+        del m["rank"]
     return web.json_response(matches)
 
 
