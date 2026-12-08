@@ -25,7 +25,7 @@
 </form>
 
 <div class="scroll"><table class="stack">
-  <thead><tr><th>Username</th><th>Role</th><th>Last login</th><th>Access</th><th></th></tr></thead>
+  <thead><tr><th>Username</th><th>Role</th><th>Last login</th><th>Discord / in game</th><th>Access</th><th></th></tr></thead>
   <tbody>
   {% for u in rows %}
   {% set locked = (u.role == "manager" or u.id in owners) and not i_own %}
@@ -42,6 +42,32 @@
       {% endif %}
     </td>
     <td data-label="Last login">{{ u.last_login|ago }}</td>
+    {% set acc = linked[u.id] %}
+    <td class="staff-link" data-label="Discord / in game">
+      {% if acc.identities %}
+        {% for i in acc.identities %}<a href="/player/{{ i }}">{{ acc.names[loop.index0] }}</a>{{ ", " if not loop.last }}{% endfor %}
+        {% if acc.discord %}<span class="muted"> · Discord{{ " " ~ acc.discord_name if acc.discord_name }}</span>{% endif %}
+      {% elif acc.discord %}<span class="muted">Discord {{ acc.discord }}, no game account linked yet</span>
+      {% else %}<span class="muted">Not linked</span>{% endif %}
+      {% if not locked %}
+      <details class="staff-link-edit">
+        <summary>{{ "Change" if acc.identities or acc.discord else "Link" }}</summary>
+        <form method="post" action="/users/{{ u.id }}" class="picker">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="game">
+          <label>Their in-game name <input name="player" placeholder="In-game name, game ID or Discord ID" autocomplete="off" data-player-search></label>
+          <input type="hidden" name="identity" value="">
+          <p class="muted mono chosen"></p>
+          <ul class="suggest" hidden></ul>
+          <div class="row-actions">
+            <button class="small">Save</button>
+            {% if acc.identities or acc.discord %}<button class="small ghost" name="clear" value="1" formnovalidate>Unlink</button>{% endif %}
+          </div>
+          <p class="muted">Their other game accounts (PC, Xbox, PlayStation) come in by themselves through their Discord link.</p>
+        </form>
+      </details>
+      {% endif %}
+    </td>
     <td class="access" data-label="Access">
       {% if u.id in owners %}<span class="muted">Everything · panel owner</span>
       {% elif u.role == "owner" %}<span class="muted">Everything</span>

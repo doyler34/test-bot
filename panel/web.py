@@ -5455,7 +5455,10 @@ async def staff_activity(request):
         player_actions = sum(kinds.values())
         present = on_panel.get(u["id"], set()) | action_days[u["username"].lower()]
         last = max(u["last_seen"] or 0, u["last_login"] or 0, last_done.get(u["username"].lower(), 0))
+        accounts = staff_accounts(request, u)
         rows.append({"user": u, "kinds": kinds, "other": sum(mine.values()) - player_actions, "total": sum(mine.values()),
+                     "linked": bool(accounts["identities"]), "in_game": db.game_time(accounts["identities"], since),
+                     "last_game": db.last_in_game(accounts["identities"]),
                      "days": len(present), "strip": [(d, d in present, d in action_days[u["username"].lower()]) for d in strip],
                      "last": last, "quiet": not last or last < now() - QUIET_DAYS * 86400})
     rows.sort(key=lambda r: (-r["total"], -r["days"], -r["last"]))
@@ -5478,7 +5481,19 @@ def users_view(request, created=None):
     db = request.app[DB]
     owners = {u["id"] for u in db.users() if named(request, u)}
     return render(request, "users.html", rows=db.users(), roles=assignable_roles(request), created=created,
+                  linked={u["id"]: staff_accounts(request, u) for u in db.users()},
                   grants=db.all_grants(), access_summary=access_summary, owners=owners, i_own=named(request))
+
+
+def staff_accounts(request, user):
+    """The game accounts a panel account belongs to: the one picked for them, plus every account linked to their
+    Discord through the bot (other platforms included)."""
+    db, stats = request.app[DB], request.app[STATS]
+    discord = user["discord_id"] or (stats.discord_of(user["game_identity"]) if user["game_identity"] else "")
+    member = stats.member(discord) if discord else {"identities": [], "name": ""}
+    identities = list(dict.fromkeys(([user["game_identity"]] if user["game_identity"] else []) + member["identities"]))
+    names = [(db.player(i) or {"name": i[:8] + "…"})["name"] for i in identities]
+    return {"identities": identities, "names": names, "discord": discord, "discord_name": member["name"]}
 
 
 def assignable_roles(request):
@@ -5583,6 +5598,40 @@ async def change_user(request):
                   detail=", ".join(sorted(g[3:] for g in chosen)) or "none")
         flash(request, f"{target['username']}'s server access saved.")
         raise web.HTTPFound(f"/users/{target['id']}/access")
+    elif action == "game":
+        typed = clean(form.get("player", ""), 64)
+        identity = form.get("identity", "").strip().lower()
+        discord = ""
+        if form.get("clear"):
+            identity = ""
+        elif re.fullmatch(r"\d{15,21}", typed):
+            discord, identity = typed, ""
+        else:
+            if valid_identity(typed.lower()):
+                identity = typed.lower()
+            elif not valid_identity(identity):
+                found = db.by_name(typed) if typed else []
+                if len(found) != 1:
+                    flash(request, "Pick their in-game name from the list as you type, or paste their game ID or "
+                                   "Discord ID." if not found else f"{len(found)} players have gone by {typed}. "
+                                   "Pick the right one from the list.", "error")
+                    raise web.HTTPFound("/users")
+                identity = found[0]["identity"]
+            discord = request.app[STATS].discord_of(identity)
+        db.write("UPDATE users SET discord_id = ?, game_identity = ? WHERE id = ?", discord, identity, target["id"])
+        linked = staff_accounts(request, db.user(target["id"]))
+        audit(request, "linked staff account" if discord or identity else "unlinked staff account", target=target["username"],
+              detail=", ".join(linked["names"]) or discord)
+        if not (discord or identity):
+            flash(request, f"{target['username']} is no longer linked to a game account.")
+        elif discord and linked["identities"]:
+            flash(request, f"{target['username']} is linked through Discord to {', '.join(linked['names'])}.")
+        elif discord:
+            flash(request, f"That Discord account has no game account linked through the bot yet, so there's nothing to "
+                           f"count. Once they link in Discord, it shows up here by itself.", "error")
+        else:
+            flash(request, f"{target['username']} is linked to {', '.join(linked['names'])}. That account isn't linked in "
+                           "Discord, so only it counts.")
     elif action in ("disable", "enable"):
         if action == "disable" and (target["id"] == request[USER]["id"] or last_owner):
             flash(request, "You can't disable yourself or the last senior admin.", "error")

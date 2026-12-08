@@ -1,5 +1,9 @@
 import re
+import sqlite3
+import tempfile
+import time
 import unittest
+from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -27,7 +31,9 @@ class StaffPagesTests(unittest.IsolatedAsyncioTestCase):
         self.db = PanelDB(":memory:")
         for name, role in (("boss", "manager"), ("senior", "owner"), ("adam", "admin"), ("mo", "moderator")):
             self.db.add_user(name, auth.hash_password(f"{name}-password"), role)
-        config = PanelConfig(database=":memory:", cookie_secure=False, servers=[ServerConfig("one", "One")])
+        self.data = Path(tempfile.mkdtemp())
+        config = PanelConfig(database=":memory:", cookie_secure=False, servers=[ServerConfig("one", "One")],
+                             oyb_data=str(self.data))
         self.app = create_app(config, self.db, ServerManager(config, self.db), start_manager=False)
         self.client = TestClient(TestServer(self.app))
         await self.client.start_server()
@@ -105,6 +111,47 @@ class StaffPagesTests(unittest.IsolatedAsyncioTestCase):
         cells = re.findall(r'<td class="num[^"]*">(\d+)</td>', rows[0])
         self.assertEqual(cells[:4], ["1", "2", "1", "0"])  # days on, bans, kicks, warnings
         self.assertIn("Quiet", next(r for r in rows if ">mo<" in r))
+
+    def bot_links(self, rows, names=()):
+        links = sqlite3.connect(self.data / "account_links.sqlite3")
+        links.execute("CREATE TABLE account_links (guild INTEGER, discord_id INTEGER, identity TEXT, linked_at REAL,"
+                      " verified_by TEXT)")
+        links.execute("CREATE TABLE link_requests (token TEXT, guild INTEGER, discord_id INTEGER, identity TEXT, name TEXT,"
+                      " status TEXT, created REAL, reviewer INTEGER, discord_name TEXT)")
+        links.executemany("INSERT INTO account_links VALUES (1, ?, ?, ?, 'test')", rows)
+        links.executemany("INSERT INTO link_requests VALUES ('t', 1, ?, '', '', 'done', 1, NULL, ?)", names)
+        links.commit()
+        links.close()
+
+    async def test_admins_link_to_their_game_accounts_through_discord(self):
+        t = int(time.time())
+        pc, xbox, other = "a" * 32, "b" * 32, "c" * 32
+        for identity, name in ((pc, "Adam PC"), (xbox, "Adam Xbox"), (other, "Someone")):
+            self.db.write("INSERT INTO players VALUES (?, ?, ?, ?, 'one')", identity, name, t, t - 60)
+        self.db.add_game_players("one", "logs_1", t - 3600, [{"identity": xbox, "name": "Adam Xbox", "first": 0, "last": 7200,
+                                 "kills": 1, "deaths": 0, "rifle": 0, "heads": 0, "long": 0, "metres": 0, "measured": 0}])
+        self.bot_links([(555000000000000001, pc, 1), (555000000000000001, xbox, 2)], [(555000000000000001, "adam#1")])
+        adam = next(u for u in self.db.users() if u["username"] == "adam")
+        token = await self.login("boss")
+        await self.client.post(f"/users/{adam['id']}", data={"csrf": token, "action": "game", "player": "adam pc"})
+        adam = self.db.user(adam["id"])
+        self.assertEqual((adam["game_identity"], adam["discord_id"]), (pc, "555000000000000001"))
+        page = await (await self.client.get("/users")).text()
+        self.assertIn("Adam PC</a>, <a", page)
+        self.assertIn("Adam Xbox", page)                    # the other platform, through Discord
+        self.assertIn("Discord adam#1", page)
+        activity = await (await self.client.get("/staff/activity")).text()
+        row = next(r for r in re.findall(r"<tr[^>]*>\s*<td>.*?</tr>", activity, re.S) if ">adam<" in r)
+        self.assertIn("2.0h", row)
+        # A Discord ID pasted on its own works too; Unlink clears it.
+        await self.client.post(f"/users/{adam['id']}", data={"csrf": token, "action": "game", "player": "555000000000000001"})
+        self.assertEqual(self.db.user(adam["id"])["discord_id"], "555000000000000001")
+        await self.client.post(f"/users/{adam['id']}", data={"csrf": token, "action": "game", "clear": "1"})
+        self.assertEqual((self.db.user(adam["id"])["discord_id"], self.db.user(adam["id"])["game_identity"]), ("", ""))
+        # Moderators can't link anyone.
+        token = await self.login("mo")
+        self.assertEqual((await self.client.post(f"/users/{adam['id']}", data={"csrf": token, "action": "game",
+                                                                                "player": "someone"})).status, 403)
 
 
 if __name__ == "__main__":

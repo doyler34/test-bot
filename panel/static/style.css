@@ -3275,3 +3275,9 @@ header.bar { overflow: visible; border-radius: 0; }
 .act-strip i.on, .act-key i.on { background: #4b5a52; }
 .act-strip i.did, .act-key i.did { background: var(--gold); }
 .act-key { font-size: .82rem; margin-top: 10px; }
+.staff-link { min-width: 180px; }
+.staff-link-edit { margin-top: 4px; }
+.staff-link-edit summary { cursor: pointer; color: var(--gold); font-size: .85rem; }
+.staff-link-edit form { display: grid; gap: 6px; margin-top: 6px; min-width: 240px; position: relative; }
+.staff-link-edit .row-actions { display: flex; gap: 6px; }
+.staff-link-edit p { margin: 0; font-size: .8rem; }

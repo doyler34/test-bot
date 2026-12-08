@@ -162,6 +162,33 @@ class OybStats:
             report["player"] = found
         return report
 
+    def discord_of(self, identity: str) -> str:
+        """The Discord account (its ID) this game account is linked to through the bot, or ""."""
+        links = _open(self.data / "account_links.sqlite3")
+        if not links:
+            return ""
+        with closing(links):
+            found = _one(links, "SELECT discord_id FROM account_links WHERE identity = ?", identity)
+        return str(found[0]) if found else ""
+
+    def member(self, discord_id: str) -> dict:
+        """{identities: every game account linked to this Discord account, name: their Discord name if the bot
+        saw one}."""
+        links = _open(self.data / "account_links.sqlite3")
+        found = {"identities": [], "name": ""}
+        if not links or not str(discord_id).isdigit():
+            return found
+        with closing(links):
+            try:
+                found["identities"] = [r[0] for r in links.execute(
+                    "SELECT identity FROM account_links WHERE discord_id = ? ORDER BY linked_at", (int(discord_id),))]
+            except sqlite3.Error:
+                pass
+            name = _one(links, "SELECT discord_name FROM link_requests WHERE discord_id = ? AND discord_name <> ''"
+                               " ORDER BY created DESC LIMIT 1", int(discord_id))
+            found["name"] = name[0] if name else ""
+        return found
+
     def standings(self, kind: str = "weekly") -> dict | None:
         """Every linked player's kills and deaths, the same standings the bot posts in Discord:
         kills first, then fewer deaths. "weekly" resets every Monday; "lifetime" is every game

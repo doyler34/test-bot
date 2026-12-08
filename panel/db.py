@@ -55,7 +55,7 @@ CLOSE_DAYS = 180
 
 # Columns added after their table first shipped: older databases get them on start.
 ADDED_COLUMNS = (("staff_alerts", "quiet", "INTEGER NOT NULL DEFAULT 0"), ("server_samples", "sock_drops", "REAL"), ("bans", "reviewed_by", "TEXT"), ("bans", "reviewed_at", "INTEGER"),
-                 *(("server_samples", c, "INTEGER") for c in ("side_us", "side_ussr", "side_fia")), ("notes", "edited_by", "TEXT"), ("notes", "edited_at", "INTEGER"), ("warnings", "used_ban", "INTEGER"), ("warnings", "edited_by", "TEXT"), ("warnings", "edited_at", "INTEGER"), ("users", "toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "manage_toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "last_seen", "INTEGER"),
+                 *(("server_samples", c, "INTEGER") for c in ("side_us", "side_ussr", "side_fia")), ("notes", "edited_by", "TEXT"), ("notes", "edited_at", "INTEGER"), ("warnings", "used_ban", "INTEGER"), ("warnings", "edited_by", "TEXT"), ("warnings", "edited_at", "INTEGER"), ("users", "toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "manage_toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "last_seen", "INTEGER"), ("users", "discord_id", "TEXT NOT NULL DEFAULT ''"), ("users", "game_identity", "TEXT NOT NULL DEFAULT ''"),
                  *(("kills", c, "REAL") for c in ("victim_x", "victim_y", "killer_x", "killer_y")),
                  *(("box_samples", c, "REAL") for c in ("disk_pct", "disk_read", "disk_write", "temp", "conntrack",
                                                         "tcp_retrans", "softnet_drop", "nic_errors")))
@@ -1729,6 +1729,22 @@ class PanelDB:
         for r in self.all("SELECT * FROM user_days WHERE day >= ?", time.strftime("%Y-%m-%d", time.gmtime(since))):
             days.setdefault(r["user_id"], set()).add(r["day"])
         return days
+
+    def game_time(self, identities, since: int) -> int:
+        """Seconds these game accounts spent in archived games since then."""
+        if not identities:
+            return 0
+        marks = ",".join("?" * len(identities))
+        found = self.one(f"SELECT SUM(seconds) AS s FROM game_players WHERE started >= ? AND identity IN ({marks})",
+                         since, *identities)
+        return int(found["s"] or 0)
+
+    def last_in_game(self, identities) -> int:
+        if not identities:
+            return 0
+        marks = ",".join("?" * len(identities))
+        found = self.one(f"SELECT MAX(last_seen) AS at FROM players WHERE identity IN ({marks})", *identities)
+        return int(found["at"] or 0)
 
     def last_actions(self):
         """{username (lower case): when they last did anything in the audit log}."""
