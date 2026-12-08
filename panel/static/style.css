@@ -3184,7 +3184,8 @@ header.bar { overflow: visible; border-radius: 0; }
 .files-list { width: 100%; }
 .files-drop .scroll { overflow: visible; }
 .files-list td.name { word-break: break-all; }
-.files-list th.pick, .files-list td.pick { width: 28px; padding-right: 0; }
+.files-list th.pick, .files-list td.pick { width: 1px; padding-right: 4px; }
+.files-list .pick input[type=checkbox] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; display: block; }
 .files-list th .sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .files-list th .sort[aria-sort=ascending]::after { content: " ▲"; font-size: .7em; }
 .files-list th .sort[aria-sort=descending]::after { content: " ▼"; font-size: .7em; }

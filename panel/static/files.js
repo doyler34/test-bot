@@ -64,14 +64,6 @@ if (table) {
     for (const box of boxes) box.checked = false;
     tick();
   });
-  // Clicking a row's empty space ticks it, like a file manager.
-  body.addEventListener("click", (event) => {
-    const row = event.target.closest("tr[data-name]");
-    if (!row || event.target.closest("a, button, input, details, summary, label")) return;
-    const box = row.querySelector("input[name=pick]");
-    box.checked = !box.checked;
-    tick();
-  });
   // One row menu open at a time.
   document.addEventListener("toggle", (event) => {
     if (!event.target.matches?.(".row-menu") || !event.target.open) return;
