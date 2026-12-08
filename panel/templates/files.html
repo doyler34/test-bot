@@ -33,7 +33,7 @@
         <label>Name <input name="label" maxlength="40" placeholder="e.g. Clear old logs" required></label>
         <label>Path <input name="path" value="{{ rel }}" class="mono" placeholder="(the server's own folder)"></label>
         <label>Does <select name="kind">{% for key, text in quick_kinds.items() %}<option value="{{ key }}">{{ text }}</option>{% endfor %}</select></label>
-        <label class="check"><input type="checkbox" name="stopped" value="1" checked> Delete only while the game is stopped</label>
+        <label class="check" data-stopped-row hidden><input type="checkbox" name="stopped" value="1" checked> Only while the game is stopped</label>
         <label class="check"><input type="checkbox" name="every" value="1"> On every server</label>
         <button class="small" name="quick" value="add">Add quick action</button>
         <p class="muted">The path starts as the folder you're in. Paths are the same on every server, and anything inside the profile folder follows each server's own profile.</p>

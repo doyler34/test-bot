@@ -3159,8 +3159,11 @@ header.bar { overflow: visible; border-radius: 0; }
 .files-quick-edit { position: relative; }
 .files-quick-edit summary { list-style: none; }
 .files-quick-edit summary::-webkit-details-marker, .files-new summary::-webkit-details-marker, .row-menu summary::-webkit-details-marker { display: none; }
-.files-quick-edit > .card { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: min(440px, 88vw); margin: 0; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
-.files-quick-add { display: grid; gap: 8px; }
+.files-quick-edit[open] { flex-basis: 100%; }
+.files-quick-edit > .card { margin: 8px 0 0; }
+.files-quick-add { display: grid; gap: 8px 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
+.files-quick-add p { grid-column: 1 / -1; }
+.files-quick-add [hidden] { display: none; }
 .files-quick-add label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
 .files-quick-add label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); }
 .files-quick-add p { margin: 2px 0 0; font-size: .8rem; }

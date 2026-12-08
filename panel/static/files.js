@@ -1,6 +1,14 @@
 "use strict";
 // The Files tab: filter and sort the folder, tick things to delete or move them, and drop files on the list to upload.
 
+const kindPick = document.querySelector(".files-quick-add select[name=kind]");
+if (kindPick) {
+  const stoppedRow = document.querySelector("[data-stopped-row]");
+  const showStopped = () => { stoppedRow.hidden = kindPick.value === "open"; };
+  kindPick.addEventListener("change", showStopped);
+  showStopped();
+}
+
 const table = document.querySelector("[data-files-table]");
 if (table) {
   const body = table.tBodies[0];
