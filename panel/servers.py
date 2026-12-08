@@ -97,6 +97,13 @@ def clean(text: str, limit=200) -> str:
     return " ".join(str(text).split())[:limit]
 
 
+def game_reason(text: str) -> str:
+    """The ban reason as sent to the game. A # reads as the start of another command there, and the
+    game refused a ban whose reason had "#12" in it, so #, quotes and backslashes are left out.
+    The panel keeps the reason as it was typed."""
+    return clean(re.sub(r'[#"\'`\\]+', " ", str(text or ""))) or "Banned"
+
+
 def parse_players(output: str) -> list[dict]:
     players = []
     for line in output.splitlines():
@@ -1216,8 +1223,8 @@ class ServerManager:
         seconds = 0
         if ban["expires_at"]:
             seconds = max(ban["expires_at"] - now(), 1)
-        reason = clean(ban["reason"]) or "Banned"
-        return state.config.commands["ban"].format(identity=ban["identity"], seconds=seconds, reason=reason)
+        return state.config.commands["ban"].format(identity=ban["identity"], seconds=seconds,
+                                                   reason=game_reason(ban["reason"]))
 
     async def push_ban(self, ban) -> dict[str, str]:
         return await self._push(ban, "ban")

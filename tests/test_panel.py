@@ -1368,6 +1368,17 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.fake.bans[HAVOC], "teamkilling")
         self.assertIn(f"#ban create {HAVOC} 0 teamkilling", self.fake.commands)
 
+    async def test_a_hash_in_the_reason_is_not_sent_to_the_game(self):
+        from panel.servers import game_reason
+        reason = 'impersonation N word, platoon spam on 42. #12 J4GGN4TH'
+        self.assertEqual(game_reason(reason), 'impersonation N word, platoon spam on 42. 12 J4GGN4TH')
+        self.assertEqual(game_reason('"#"'), 'Banned')
+        ban = self.db.add_ban(HAVOC, "Havoc", reason, "owner")
+        self.manager.start()
+        await self.wait_for(lambda: HAVOC in self.fake.bans)
+        self.assertIn(f"#ban create {HAVOC} 0 impersonation N word, platoon spam on 42. 12 J4GGN4TH", self.fake.commands)
+        self.assertEqual(self.db.ban(ban)["reason"], reason)       # the panel keeps what was typed
+
     async def test_kick_rejects_non_numeric_ids(self):
         self.manager.start()
         await self.wait_for(lambda: self.manager.state("server-1").online)
