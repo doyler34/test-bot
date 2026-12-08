@@ -3,8 +3,7 @@ External monitor for an unmodded Arma Reforger dedicated server.
 
 It tails the vanilla server ``console.log`` (as shipped to a readable directory)
 and detects match/session lifecycle from stock log lines — no Reforger mod
-required. The regexes are ported from ReforgerJS
-(github.com/ZSU-GG-Reforger/ReforgerJS, reforger-server/log-parser/regexHandlers).
+required. The line patterns live in log_rules, shared with the panel.
 
 Signals used:
   * ``SCR_BaseGameMode::OnGameStateChanged = GAME``      -> session start
@@ -22,29 +21,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
 from glob import glob
 from typing import Awaitable, Callable, Optional
 
+from bot.tracking import log_rules as rules
+
 logger = logging.getLogger("reforger.monitor")
 
-# --- Vanilla log-line patterns (ported verbatim from ReforgerJS) --------------
-
-GAME_START_RE = re.compile(
-    r"^(\d{2}:\d{2}:\d{2}\.\d{3})\s+SCRIPT\s+:\s+"
-    r"SCR_BaseGameMode::OnGameStateChanged\s+=\s+GAME"
-)
-GAME_END_RE = re.compile(
-    r"^(\d{2}:\d{2}:\d{2}\.\d{3})\s+SCRIPT\s+:\s+"
-    r"SCR_BaseGameMode::OnGameStateChanged\s+=\s+POSTGAME"
-)
-HEARTBEAT_RE = re.compile(
-    r"^(\d{2}:\d{2}:\d{2}\.\d{3})\s+\S+\s+:\s+FPS:\s+([\d\.]+),"
-    r".*?Mem:\s+(\d+)\s+kB,.*?Player:\s+(\d+),"
-)
 
 
 class LineEvent(Enum):
@@ -61,13 +47,13 @@ class ParsedLine:
 
 def parse_line(line: str) -> Optional[ParsedLine]:
     """Classify a single log line. Returns None if it is not of interest."""
-    if GAME_START_RE.match(line):
+    if rules.GAME_START.match(line):
         return ParsedLine(LineEvent.GAME_START)
-    if GAME_END_RE.match(line):
+    if rules.GAME_END.match(line):
         return ParsedLine(LineEvent.GAME_END)
-    m = HEARTBEAT_RE.match(line)
-    if m:
-        return ParsedLine(LineEvent.HEARTBEAT, players=int(m.group(4)))
+    players = rules.heartbeat(line)
+    if players is not None:
+        return ParsedLine(LineEvent.HEARTBEAT, players=players)
     return None
 
 
@@ -97,7 +83,6 @@ def resolve_session_file(log_dir: str) -> Optional[str]:
 
 Callback = Callable[[], Awaitable[None]]
 StartCallback = Callable[[float], Awaitable[None]]
-TIMESTAMP_RE = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{3})")
 # On builds without a heartbeat an idle match can leave the log quiet for a
 # while, but not for this long: past it the server is down, not idle.
 QUIET_MATCH_LIMIT = 6 * 3600
@@ -132,7 +117,7 @@ class ReforgerMonitor:
 
     def _advance_clock(self, line: str) -> float:
         """Unwrap time-of-day stamps using every log line, including midnight."""
-        match = TIMESTAMP_RE.match(line)
+        match = rules.CLOCK.match(line)
         if match:
             h, m, s, ms = map(int, match.groups())
             clock = h * 3600 + m * 60 + s + ms / 1000

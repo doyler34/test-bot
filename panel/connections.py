@@ -10,26 +10,18 @@ import re
 import time
 from pathlib import Path
 
-from bot.tracking.combat_parser import HEADER as KILL, JOINED as SIDE, PERSON, damage_type, distance
+from bot.tracking import log_rules as rules
+from bot.tracking.combat_parser import HEADER as KILL, JOINED as SIDE, PERSON, damage_type, distance, parse_kill, person
+from bot.tracking.log_rules import folder_start
 
-STAMP = re.compile(r"^(\d{2}):(\d{2}):(\d{2})")
-FOLDER = re.compile(r"logs_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})$")
-CONNECT = re.compile(r"BattlEye Server: 'Player #\d+ (.+) \((.+):\d+\) connected'")
-LEAVE = re.compile(r"BattlEye Server: 'Player #\d+ (.+) disconnected'")
-# "Authenticated player: rplIdentity=0x00000025 identityId=5dd8...": which account a connection is.
-AUTH = re.compile(r"Authenticated player: rplIdentity=(0x[0-9a-fA-F]+) identityId=([0-9a-fA-F-]{36})")
-# "Setting GUID for player identity=0x00000025, GUID=76561199889955833": a Steam ID for a PC
-# player on Steam; console players get "[u8; 64]" instead.
-PLATFORM = re.compile(r"BattlEye Server: Setting GUID for player identity=(0x[0-9a-fA-F]+), GUID=(\S+)")
-STEAM_ID = re.compile(r"7656119\d{10}")
-GUID = re.compile(r"BattlEye Server: 'Player #\d+ (.+) - BE GUID: ([0-9a-fA-F]{32})'")
-IDENTITY = re.compile(r"### Updating player: PlayerId=\d+, Name=(.*?), rplIdentity=0x[0-9a-fA-F]+, "
-                      r"IdentityId=([0-9a-fA-F-]{36})")
-FPS = re.compile(r"\bFPS:\s*([0-9]+(?:\.[0-9]+)?)")
-DISCONNECT = re.compile(r"ServerImpl event: disconnected \(.*?\).*?reason=(\d+)")
+STAMP, FOLDER = rules.CLOCK, rules.FOLDER
+CONNECT, LEAVE, GUID, PLATFORM = rules.BE_CONNECTED, rules.BE_DISCONNECTED, rules.BE_GUID, rules.BE_PLATFORM
+AUTH, IDENTITY, STEAM_ID = rules.AUTHENTICATED, rules.UPDATING_PLAYER, rules.STEAM_ID
+FPS, DISCONNECT = rules.FPS, rules.DISCONNECT_REASON
 ZONE = re.compile(r"to the '(\w+)' hit zone")
+# How the game writes a killer who has left: an empty UUID.
+LEFT_KILLER = re.compile(r" \(playerID = \d+ \| UUID = \)")
 VICTIM_AT = re.compile(r" at <(-?[\d.]+), -?[\d.]+, (-?[\d.]+)> was killed by ")
-KILLER_AT = re.compile(r"who was at that time at <(-?[\d.]+), -?[\d.]+, (-?[\d.]+)>")
 # A script exception's reason and class sit on untimestamped lines under it.
 VM_ERROR = re.compile(r"SCRIPT\s*\(E\): Virtual Machine Exception")
 VM_CLASS = re.compile(r"^Class:\s*'(\w+)'")
@@ -37,16 +29,8 @@ SCRIPT_ERROR = re.compile(r"SCRIPT\s*\(E\).*(NULL pointer|INSTIGATOR_OTHER)")
 # The game's own lines for a vote to kick: who started it against whom, then whether it passed.
 VOTE_START = re.compile(r"VOTING SYSTEM - Player '(.*)' \(with player id = \d+\) started a vote to kick player "
                         r"'(.*)' \(with player id = \d+\)")
-GAME_OVER = "SCR_BaseGameMode::OnGameStateChanged = POSTGAME"
 VOTE_END = re.compile(r"VOTING SYSTEM - Vote to kick player '(.*)' \(with player id = \d+\) (failed|succeeded)")
 PENDING_SECONDS = 600
-
-
-def folder_start(folder: Path) -> float | None:
-    match = FOLDER.search(folder.name)
-    if not match:
-        return None
-    return time.mktime(tuple(int(x) for x in match.groups()) + (0, 0, -1))
 
 
 def new_state(base: float) -> dict:
@@ -137,7 +121,7 @@ class LogReader:
         elif match := LEAVE.search(line):
             return {"kind": "leave", "at": at, "text": f"{match[1]} disconnected", "ip": "", "name": match[1]}
         elif " KILL " in line and (match := KILL.fullmatch(line.rstrip())):
-            return kill_event(match[2], match[3], at)
+            return kill_event(line.rstrip(), match[2], match[3], at)
         elif VM_ERROR.search(line):
             state["vm"] = at
         elif match := SCRIPT_ERROR.search(line):
@@ -150,7 +134,7 @@ class LogReader:
         elif "VOTING SYSTEM" in line and (match := VOTE_END.search(line)):
             outcome = "passed: they were kicked" if match[2] == "succeeded" else "failed"
             return {"kind": "vote", "at": at, "text": f"Vote to kick {match[1]} {outcome}", "ip": ""}
-        elif GAME_OVER in line:
+        elif rules.GAME_END.match(line):
             return {"kind": "gameover", "at": at}
         elif match := FPS.search(line):
             return {"kind": "fps", "at": at, "fps": float(match[1])}
@@ -160,7 +144,7 @@ class LogReader:
             if match[1] in pending:
                 pending[match[1]]["guid"] = match[2].lower()
         elif match := IDENTITY.search(line):
-            name, identity = match[1], match[2].lower()
+            name, identity = match[1], match[3].lower()
             seen = pending.pop(name, None)
             if seen and at - seen["at"] > PENDING_SECONDS:
                 seen = None
@@ -169,22 +153,31 @@ class LogReader:
         return None
 
 
-def kill_event(relation, body, at):
+def kill_event(line, relation, body, at):
+    """A kill for the feed. Who killed whom is decided by the bot's own parser, so the panel and the
+    bot always agree; a name that fakes an ID gets neither credit nor blame."""
+    parsed = parse_kill(line)
     victim = PERSON.match(body)
+    parts = body.split(" was killed by ", 1)
     if not victim:
         return None
-    parts = body.split(" was killed by ", 1)
+    if parsed is None:
+        # The one line the bot skips but the feed still shows: a killer who had left by then
+        # (no ID), so a mine still names its owner. Never when any name carries an ID.
+        gone = LEFT_KILLER.sub("", parts[1], count=1) if len(parts) == 2 else ""
+        if len(parts) != 2 or "UUID =" in gone or not person(body) or "UUID =" in parts[0][victim.end():]:
+            return None
     metres, zone, where = distance(body), ZONE.search(body), VICTIM_AT.search(body)
-    event = {"at": at, "ip": "", "relation": relation, "victim": victim[2].lower(), "victim_name": victim[1],
-             "distance": metres,
+    event = {"at": at, "ip": "", "relation": relation, "victim": parsed.victim if parsed else victim[2].lower(),
+             "victim_name": victim[1], "distance": metres,
              "damage": damage_type(body), "zone": zone[1] if zone else None,
              "victim_at": (float(where[1]), float(where[2])) if where else None,
              "killer": None, "killer_name": None, "killer_at": None, "by_ai": False}
     if len(parts) == 1:
         event.update(kind="kill", text=f"{victim[1]} killed themselves", killer=event["victim"], killer_name=victim[1])
         return event
-    killer = PERSON.match(parts[1])
-    event["by_ai"] = not killer and re.match(r"AI(\s|$)", parts[1]) is not None
+    killer = PERSON.match(parts[1]) if parsed and parsed.killer else None
+    event["by_ai"] = bool(parsed) and parsed.killer is None
     name = killer[1] if killer else ("AI" if event["by_ai"] else parts[1].split(" (playerID")[0].split(" from ")[0])
     # Kept even when the line has no UUID for the killer (they'd left), so mines still name their owner.
     event["killer_label"] = name
@@ -195,8 +188,8 @@ def kill_event(relation, body, at):
     if event["damage"] and event["damage"] != "KINETIC":
         text += f" · {event['damage'].lower()}"
     if killer:
-        spot = KILLER_AT.search(parts[1])
-        event.update(killer=killer[2].lower(), killer_name=name,
-                     killer_at=(float(spot[1]), float(spot[2])) if spot else None)
+        spot = parsed.killer_at
+        event.update(killer=parsed.killer, killer_name=name,
+                     killer_at=(spot[0], spot[2]) if spot else None)
     event.update(kind=kind, text=text)
     return event

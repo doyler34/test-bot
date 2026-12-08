@@ -5,15 +5,14 @@ from datetime import datetime, timedelta
 import hashlib
 import logging
 from pathlib import Path
-import re
 import sqlite3
 
 from bot.tracking.combat_parser import parse_join, parse_kill
 from bot.storage.combat_store import fill_killer_spot, record, record_presence
+from bot.tracking import log_rules as rules
 
 LOG = logging.getLogger('reforger.combat')
-STAMP = re.compile(r'^(\d{2}:\d{2}:\d{2}\.\d{3})')
-FOLDER = re.compile(r'^logs_(\d{4}-\d{2}-\d{2})[_-]\d{2}[-_]\d{2}[-_]\d{2}$')
+STAMP = rules.CLOCK_TEXT
 
 
 def advance(day, clock, current):
@@ -37,10 +36,10 @@ def advance(day, clock, current):
 def fill_sides(db, server, path):
     """Fills in the side on presence rows saved before sides were kept, from the faction lines still in
     this log. Only rows with no side are touched; the source's checkpoint and the kills are left alone."""
-    date = FOLDER.fullmatch(path.parent.name)
+    date = rules.folder_date(path.parent.name)
     if not date:
         return 0
-    initial_date = datetime.strptime(date[1],'%Y-%m-%d').date()
+    initial_date = datetime.strptime(date,'%Y-%m-%d').date()
     day, clock, event_day, filled = 0, None, 0, 0
     with db:
         db.execute('BEGIN IMMEDIATE')
@@ -74,9 +73,9 @@ def backfill_sides(database, servers):
             if not server.enabled:
                 continue
             paths = sorted(Path(server.log_dir).glob('logs_*/console.log'))
-            date = FOLDER.fullmatch(paths[-1].parent.name) if paths else None
+            date = rules.folder_date(paths[-1].parent.name) if paths else None
             if date and db.execute('SELECT 1 FROM combat_presence WHERE server=? AND faction IS NULL'
-                                   ' AND occurred>=? LIMIT 1', (server.id,date[1])).fetchone():
+                                   ' AND occurred>=? LIMIT 1', (server.id,date)).fetchone():
                 filled += fill_sides(db,server.id,paths[-1])
     return filled
 
@@ -84,10 +83,10 @@ def backfill_sides(database, servers):
 def fill_spots(db, server, path):
     """Adds the killer's position to kills from this log that were saved before positions were kept.
     Only rows without one are touched; the source's checkpoint and the totals are left alone."""
-    date = FOLDER.fullmatch(path.parent.name)
+    date = rules.folder_date(path.parent.name)
     if not date:
         return 0
-    initial_date = datetime.strptime(date[1],'%Y-%m-%d').date()
+    initial_date = datetime.strptime(date,'%Y-%m-%d').date()
     day, clock, event_day, filled = 0, None, 0, 0
     with db:
         db.execute('BEGIN IMMEDIATE')
@@ -119,17 +118,17 @@ def backfill_spots(database, servers, since):
             if not server.enabled:
                 continue
             for path in sorted(Path(server.log_dir).glob('logs_*/console.log')):
-                date = FOLDER.fullmatch(path.parent.name)
-                if date and date[1] >= since.isoformat():
+                date = rules.folder_date(path.parent.name)
+                if date and date >= since.isoformat():
                     filled += fill_spots(db,server.id,path)
     return filled
 
 
 def scan(db, server, path, budget=4*1024*1024):
-    date = FOLDER.fullmatch(path.parent.name)
+    date = rules.folder_date(path.parent.name)
     if not date:
         return 0
-    initial_date = datetime.strptime(date[1],'%Y-%m-%d').date()
+    initial_date = datetime.strptime(date,'%Y-%m-%d').date()
     processed, added = 0, 0
     with db:
         db.execute('BEGIN IMMEDIATE')

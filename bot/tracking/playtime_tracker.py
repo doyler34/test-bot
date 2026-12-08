@@ -13,12 +13,10 @@ from datetime import datetime, timezone
 from bot.config import configure_connection
 from bot.storage.rank_persistence import migrate_time, record_interval
 from bot import config as conf
+from bot.tracking import log_rules as rules
 
 LOG = logging.getLogger("reforger.playtime")
-STAMP = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{3})")
-JOIN = re.compile(r"### Updating player: PlayerId=\d+, Name=(.*?), rplIdentity=(0x[0-9a-fA-F]+), IdentityId=([0-9a-fA-F-]{36})")
-LEAVE = re.compile(r"ServerImpl event: disconnected \(identity=(0x[0-9a-fA-F]+)")
-COUNT = re.compile(r"FPS:.*?\bPlayer:\s*(\d+)")
+STAMP, JOIN, LEAVE, COUNT = rules.CLOCK, rules.UPDATING_PLAYER, rules.LEFT, rules.PLAYERS
 
 
 class Tracker:
