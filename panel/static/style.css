@@ -3291,3 +3291,14 @@ header.bar { overflow: visible; border-radius: 0; }
 .staff-link-edit form { display: grid; gap: 6px; margin-top: 6px; min-width: 240px; position: relative; }
 .staff-link-edit .row-actions { display: flex; gap: 6px; }
 .staff-link-edit p { margin: 0; font-size: .8rem; }
+
+/* Server switcher: a row of tabs on a wide screen, a drop-down on a phone, where five
+   names don't fit across and pushed the whole page wider than the screen. */
+.switch-pick { display: none; }
+@media (max-width: 760px) {
+  body.app .mgr-switch { display: none; }
+  body.app .switch-pick { display: block; width: 100%; order: 3; margin-top: 8px; min-height: 44px; padding: 8px 12px;
+    background: #0f1916; color: #e8efe9; border: 1px solid #2d4a42; font: inherit; font-family: ui-monospace, Consolas, monospace; }
+}
+/* The live map's score and kill count each stay on one line. */
+.map-score, .map-kills { white-space: nowrap; }

@@ -20,6 +20,9 @@
     <nav class="mgr-switch srv-switch" aria-label="Other servers">
       {% for sv in nav_servers %}<a href="/server/{{ sv.id }}"{% if sv.id == s.id %} class="on" aria-current="page"{% endif %} title="{{ sv.name }}"><i class="dot {{ 'ok' if sv.online else 'bad' }}"></i>{{ sv.id }}</a>{% endfor %}
     </nav>
+    <select class="switch-pick srv-switch-pick" data-jump aria-label="Server">
+      {% for sv in nav_servers %}<option value="/server/{{ sv.id }}"{% if sv.id == s.id %} selected{% endif %}>{{ "🟢" if sv.online else "🔴" }} {{ sv.id }}</option>{% endfor %}
+    </select>
     {% endif %}
   </div>
   <div class="srv-strip-mid">

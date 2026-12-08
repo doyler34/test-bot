@@ -8,6 +8,9 @@
     <nav class="mgr-switch" aria-label="Other servers">
       {% for name in others %}<a href="{{ here.url|replace('/' ~ inst, '/' ~ name, 1) if here else '/manage/' ~ name }}"{% if name == inst %} class="on" aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
     </nav>
+    <select class="switch-pick" data-jump aria-label="Server">
+      {% for name in others %}<option value="{{ here.url|replace('/' ~ inst, '/' ~ name, 1) if here else '/manage/' ~ name }}"{% if name == inst %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
     {% endif %}
   </div>
   <nav class="tabs srv-tabs manage-tabs">{% for t in tabs %}<a href="{{ t.url }}" {% if t.on %}class="on"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
