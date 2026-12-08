@@ -9,6 +9,7 @@
 </div>
 {% set tiles = ([("/game-admins", "In-game admins", "Who is admin in game on each server, changed through AMP.", '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>')] if can("game_admins") else [])
    + ([("/users", "Admins", "Panel accounts, roles, password resets, and what each person can see and do.", '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>')] if can("users") else [])
+   + ([("/staff/notices", "Staff notices", "Pop-up messages for staff when they next open the panel: announcements, rule changes. See who has read them.", '<path d="M4 10v4h3l5 4V6L7 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>')] if can("staff_posts") else [])
    + ([("/settings/pictures", "Server cards", "The picture, description and join address on each server's card.", '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>')] if can("cards") else [])
    + ([("/website", "Website", "The public site's words, servers and rules.", '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')] if can("website") else [])
    + ([("/settings/amp", "AMP login", "The AMP account the panel uses for power buttons, in-game admins and mods.", '<rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')] if is_owner else [])

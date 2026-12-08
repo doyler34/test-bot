@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Staff activity · OYB Control{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Staff activity</h1>
+  <nav class="section-pills" aria-label="Period">
+    {% for value, label in periods %}<a href="/staff/activity?days={{ value }}"{% if value == period %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+</div>
+<p class="muted">How much each person has been on the panel and dealt with players in the last {{ period }} days, busiest first. Counts come from the audit log. Anyone not on the panel for {{ quiet_days }} days is marked quiet.</p>
+
+<div class="scroll"><table class="staff-activity">
+  <thead><tr>
+    <th>Admin</th><th>Last on</th><th title="Days with the panel open or something done">Days on</th>
+    {% for k in kinds %}<th class="num">{{ k|capitalize }}</th>{% endfor %}
+    <th class="num" title="Everything else in the audit log: restarts, settings, files…">Other</th>
+    <th>Last {{ rows[0].strip|length if rows else 30 }} days</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr{% if r.quiet %} class="quiet"{% endif %}>
+    <td><span class="avatar small tone-{{ r.user.username|tone }}">{{ r.user.username[:2]|upper }}</span> <b>{{ r.user.username }}</b> <span class="muted">{{ r.user.role|rolename }}</span></td>
+    <td title="{{ r.last|ts if r.last else '' }}">{% if r.last %}{{ r.last|ago }}{% else %}<span class="muted">never</span>{% endif %}{% if r.quiet %} <span class="pill down">Quiet</span>{% endif %}</td>
+    <td class="num">{{ r.days }}</td>
+    {% for k in kinds %}<td class="num{% if not r.kinds[k] %} muted{% endif %}">{{ r.kinds[k] }}</td>{% endfor %}
+    <td class="num{% if not r.other %} muted{% endif %}">{{ r.other }}</td>
+    <td><span class="act-strip" aria-label="{{ r.days }} active days">{% for day, on, did in r.strip %}<i class="{{ 'did' if did else ('on' if on else '') }}" title="{{ day }}{{ ': did something' if did else (': on the panel' if on else '') }}"></i>{% endfor %}</span></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="10" class="muted">No staff accounts.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="muted act-key"><i class="did"></i> did something &nbsp; <i class="on"></i> had the panel open &nbsp; <i></i> not on. Days on the panel are counted from today on, so the first weeks only show what's in the audit log.</p>
+{% endblock %}

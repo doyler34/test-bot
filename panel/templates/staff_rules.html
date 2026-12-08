@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Staff rules · OYB Control{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Staff rules</h1>
+  {% if can("staff_posts") and not editing %}<a class="button small ghost" href="/staff/rules?edit=1">Edit</a>{% endif %}
+</div>
+
+{% if editing %}
+<form method="post" action="/staff/rules" class="card staff-edit">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>The rules
+    <textarea name="body" rows="22" class="mono" spellcheck="true" placeholder="# How we ban&#10;- Always give a reason&#10;- Teamkilling: warn first, then 10 hours">{{ page.body if page else "" }}</textarea>
+  </label>
+  <p class="muted">Formatting: <code># Heading</code>, <code>- a list</code>, <code>1. a numbered list</code>, <code>**bold**</code>, <code>*italic*</code>, <code>[a link](https://…)</code>. A blank line starts a new paragraph.</p>
+  <label>What changed <span class="muted">(goes in the audit log, and in the pop-up if you send one)</span>
+    <input name="what" maxlength="300" placeholder="e.g. Teamkill bans are now 24 hours">
+  </label>
+  <label class="check"><input type="checkbox" name="tell" value="1" checked> Tell all staff with a pop-up the next time they open the panel</label>
+  <div class="row-actions">
+    <button>Save</button>
+    <a class="button ghost" href="/staff/rules">Cancel</a>
+  </div>
+</form>
+{% elif page and page.body %}
+<article class="card staff-text staff-rules">{{ page.body|staff_text }}</article>
+<p class="muted">Last changed by {{ page.by }}, <span title="{{ page.at|ts }}">{{ page.at|ago }}</span>.</p>
+{% else %}
+<section class="card">
+  <p>No staff rules have been written yet.</p>
+  {% if can("staff_posts") %}<a class="button" href="/staff/rules?edit=1">Write them</a>{% else %}<p class="muted">A manager writes them here.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

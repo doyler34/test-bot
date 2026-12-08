@@ -55,7 +55,7 @@ CLOSE_DAYS = 180
 
 # Columns added after their table first shipped: older databases get them on start.
 ADDED_COLUMNS = (("staff_alerts", "quiet", "INTEGER NOT NULL DEFAULT 0"), ("server_samples", "sock_drops", "REAL"), ("bans", "reviewed_by", "TEXT"), ("bans", "reviewed_at", "INTEGER"),
-                 *(("server_samples", c, "INTEGER") for c in ("side_us", "side_ussr", "side_fia")), ("notes", "edited_by", "TEXT"), ("notes", "edited_at", "INTEGER"), ("warnings", "used_ban", "INTEGER"), ("warnings", "edited_by", "TEXT"), ("warnings", "edited_at", "INTEGER"), ("users", "toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "manage_toured", "INTEGER NOT NULL DEFAULT 0"),
+                 *(("server_samples", c, "INTEGER") for c in ("side_us", "side_ussr", "side_fia")), ("notes", "edited_by", "TEXT"), ("notes", "edited_at", "INTEGER"), ("warnings", "used_ban", "INTEGER"), ("warnings", "edited_by", "TEXT"), ("warnings", "edited_at", "INTEGER"), ("users", "toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "manage_toured", "INTEGER NOT NULL DEFAULT 0"), ("users", "last_seen", "INTEGER"),
                  *(("kills", c, "REAL") for c in ("victim_x", "victim_y", "killer_x", "killer_y")),
                  *(("box_samples", c, "REAL") for c in ("disk_pct", "disk_read", "disk_write", "temp", "conntrack",
                                                         "tcp_retrans", "softnet_drop", "nic_errors")))
@@ -421,6 +421,36 @@ CREATE TABLE IF NOT EXISTS watchlist (
     reason TEXT NOT NULL DEFAULT '',
     added_by TEXT NOT NULL,
     added_at INTEGER NOT NULL
+);
+-- Messages managers put in front of staff: each person sees it once, the next time they open the panel.
+-- audience is the lowest role it goes to.
+CREATE TABLE IF NOT EXISTS staff_notices (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    audience TEXT NOT NULL DEFAULT 'moderator',
+    by TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    ended_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS staff_notice_reads (
+    notice_id INTEGER NOT NULL REFERENCES staff_notices(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (notice_id, user_id)
+);
+-- Pages staff read and managers write, like the staff rules.
+CREATE TABLE IF NOT EXISTS staff_pages (
+    key TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    by TEXT NOT NULL,
+    at INTEGER NOT NULL
+);
+-- The days each person had the panel open, for Staff activity.
+CREATE TABLE IF NOT EXISTS user_days (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    PRIMARY KEY (user_id, day)
 );
 -- Quick actions staff add to the Files tab. server '' means every server.
 CREATE TABLE IF NOT EXISTS file_actions (
@@ -1648,6 +1678,66 @@ class PanelDB:
 
     def watchlist(self):
         return self.all("SELECT * FROM watchlist ORDER BY added_at DESC")
+
+    # staff notices, pages and activity
+
+    def add_notice(self, title: str, body: str, audience: str, by: str) -> int:
+        return self.write("INSERT INTO staff_notices (title, body, audience, by, at) VALUES (?, ?, ?, ?, ?)",
+                          title, body, audience, by, now())
+
+    def notices(self, limit=50):
+        return self.all("SELECT n.*, (SELECT COUNT(*) FROM staff_notice_reads r WHERE r.notice_id = n.id) AS reads"
+                        " FROM staff_notices n ORDER BY n.at DESC LIMIT ?", limit)
+
+    def notice(self, notice_id: int):
+        return self.one("SELECT * FROM staff_notices WHERE id = ?", notice_id)
+
+    def end_notice(self, notice_id: int):
+        self.write("UPDATE staff_notices SET ended_at = ? WHERE id = ? AND ended_at IS NULL", now(), notice_id)
+
+    def unread_notices(self, user_id: int, roles: tuple):
+        """Notices still up for any of these roles that this person hasn't closed yet, oldest first."""
+        marks = ",".join("?" * len(roles))
+        return self.all(f"SELECT * FROM staff_notices WHERE ended_at IS NULL AND audience IN ({marks}) AND id NOT IN"
+                        " (SELECT notice_id FROM staff_notice_reads WHERE user_id = ?) ORDER BY at", *roles, user_id)
+
+    def read_notice(self, notice_id: int, user_id: int):
+        self.write("INSERT OR IGNORE INTO staff_notice_reads (notice_id, user_id, at) VALUES (?, ?, ?)",
+                   notice_id, user_id, now())
+
+    def notice_reads(self, notice_id: int):
+        return {r["user_id"]: r["at"] for r in self.all("SELECT * FROM staff_notice_reads WHERE notice_id = ?", notice_id)}
+
+    def staff_page(self, key: str):
+        return self.one("SELECT * FROM staff_pages WHERE key = ?", key)
+
+    def save_staff_page(self, key: str, body: str, by: str):
+        self.write("INSERT INTO staff_pages (key, body, by, at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET"
+                   " body = excluded.body, by = excluded.by, at = excluded.at", key, body, by, now())
+
+    def seen_user(self, user_id: int, at=None):
+        """Note that this person has the panel open (last_seen, and today in user_days)."""
+        at = at or now()
+        self.db.execute("UPDATE users SET last_seen = ? WHERE id = ?", (at, user_id))
+        self.db.execute("INSERT OR IGNORE INTO user_days (user_id, day) VALUES (?, ?)",
+                        (user_id, time.strftime("%Y-%m-%d", time.gmtime(at))))
+        self.db.commit()
+
+    def active_days(self, since: int):
+        """{user_id: set of days (YYYY-MM-DD)} with the panel open since then."""
+        days = {}
+        for r in self.all("SELECT * FROM user_days WHERE day >= ?", time.strftime("%Y-%m-%d", time.gmtime(since))):
+            days.setdefault(r["user_id"], set()).add(r["day"])
+        return days
+
+    def last_actions(self):
+        """{username (lower case): when they last did anything in the audit log}."""
+        return {r["who"]: r["at"] for r in self.all("SELECT lower(username) AS who, MAX(at) AS at FROM audit GROUP BY who")}
+
+    def actions_by(self, since: int):
+        """[(username, action, day, count)] from the audit log since then."""
+        return self.all("SELECT username, action, strftime('%Y-%m-%d', at, 'unixepoch') AS day, COUNT(*) AS n"
+                        " FROM audit WHERE at >= ? AND ok = 1 GROUP BY username COLLATE NOCASE, action, day", since)
 
     def add_file_action(self, server: str, label: str, path: str, kind: str, stopped: bool, by: str) -> int:
         return self.write("INSERT INTO file_actions (server, label, path, kind, stopped, added_by, added_at)"

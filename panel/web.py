@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 import jinja2
+from markupsafe import Markup, escape
 from aiohttp import web
 
 from bot.discord import welcome_doc
@@ -175,6 +176,7 @@ def render(request, template, **context):
                       "count": len(st.players) if st.online else 0}
                      for st in request.app[MANAGER].states.values()],
         path=request.path,
+        request_path=request.path_qs,
         flashes=request.app[FLASH].pop(user["id"], []) if user and not template.startswith("_") else [],
     )
     if user and not template.startswith("_"):
@@ -187,6 +189,11 @@ def render(request, template, **context):
         else:
             context.setdefault("tour", template in TOUR_PAGES and (request.query.get("tour") == "1" or (
                 template == "dashboard.html" and user["toured"] < TOUR_VERSION)))
+        # A staff notice they haven't closed yet, once the intro is out of the way.
+        if not context.get("tour") and not user["must_change"]:
+            unread = request.app[DB].unread_notices(user["id"], notice_roles(request))
+            context.setdefault("staff_notice", unread[0] if unread else None)
+            context.setdefault("notices_waiting", max(0, len(unread) - 1))
     html = request.app[JINJA].get_template(template).render(**context)
     headers = {"Content-Security-Policy": context["csp"]} if context.get("csp") else None
     return web.Response(text=html, content_type="text/html", headers=headers)
@@ -369,6 +376,8 @@ async def session(request, handler):
         sent = request.headers.get("X-CSRF") or form.get("csrf", "")
         if not csrf or sent != csrf:
             raise web.HTTPForbidden(text="This form expired. Go back, reload the page and try again.")
+    if not user["last_seen"] or now() - user["last_seen"] >= SEEN_EVERY:
+        db.seen_user(user["id"])
     if user["must_change"] and request.path not in ("/account", "/logout"):
         raise web.HTTPFound("/account")
     if request.method != "POST":
@@ -5292,6 +5301,168 @@ def name_clashes(doc, servers):
     return problems
 
 
+# staff notices, rules and activity
+
+SEEN_EVERY = 60
+NOTICE_AUDIENCES = (("moderator", "Everyone on staff"), ("admin", "Admins and up"), ("owner", "Senior admins and managers"),
+                    ("manager", "Managers only"))
+RULES = "rules"
+
+
+def notice_roles(request):
+    """The audiences a notice can be sent to that include this person."""
+    role = "manager" if named(request) else request[USER]["role"]
+    return auth.ROLES[:auth.ROLES.index(role) + 1] if role in auth.ROLES else ("moderator",)
+
+
+def staff_text(text):
+    """Plain text with a little formatting: # headings, - or 1. lists, **bold**, *italic* and links."""
+    def inline(line):
+        line = str(escape(line))
+        line = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", line)
+        line = re.sub(r"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])", r"<i>\1</i>", line)
+        line = re.sub(r"\[([^\]]+)\]\((/[^\s)]*|https?://[^\s)]+)\)", r'<a href="\2">\1</a>', line)
+        return re.sub(r'(?<![("=])(https?://[^\s<]+[^\s<.,;:!?)])', r'<a href="\1" target="_blank" rel="noopener">\1</a>', line)
+    out, para, items, kind = [], [], [], ""
+
+    def flush():
+        nonlocal para, items, kind
+        if para:
+            out.append("<p>" + "<br>".join(para) + "</p>")
+        if items:
+            out.append(f"<{kind}>" + "".join(f"<li>{i}</li>" for i in items) + f"</{kind}>")
+        para, items, kind = [], [], ""
+    for raw in str(text or "").replace("\r", "").split("\n"):
+        line = raw.strip()
+        bullet = re.match(r"^[-*•]\s+(.*)", line)
+        number = re.match(r"^\d+[.)]\s+(.*)", line)
+        heading = re.match(r"^(#{1,3})\s+(.*)", line)
+        if not line:
+            flush()
+        elif heading:
+            flush()
+            out.append(f"<h{len(heading.group(1)) + 2}>{inline(heading.group(2))}</h{len(heading.group(1)) + 2}>")
+        elif bullet or number:
+            want = "ul" if bullet else "ol"
+            if para or (items and kind != want):
+                flush()
+            kind = want
+            items.append(inline((bullet or number).group(1)))
+        else:
+            if items:
+                flush()
+            para.append(inline(line))
+    flush()
+    return Markup("".join(out))
+
+
+async def staff_rules(request):
+    db = request.app[DB]
+    if request.method == "POST":
+        require(request, "staff_posts")
+        form = await request.post()
+        body = form.get("body", "").replace("\r", "").strip()[:20000]
+        db.save_staff_page(RULES, body, request[USER]["username"])
+        audit(request, "changed staff rules", detail=clean(form.get("what", ""), 200))
+        if form.get("tell"):
+            what = clean(form.get("what", ""), 300)
+            posted = db.add_notice("The staff rules have changed",
+                                   (what + "\n\n" if what else "") + "Read them here: [Staff rules](/staff/rules)",
+                                   "moderator", request[USER]["username"])
+            db.read_notice(posted, request[USER]["id"])
+            flash(request, "Saved. Everyone on staff gets a pop-up about it next time they open the panel.")
+        else:
+            flash(request, "Saved the staff rules.")
+        raise web.HTTPFound("/staff/rules")
+    return render(request, "staff_rules.html", page=db.staff_page(RULES), editing=request.query.get("edit") == "1"
+                  and allowed(request, "staff_posts"))
+
+
+async def staff_notices(request):
+    require(request, "staff_posts")
+    db = request.app[DB]
+    if request.method == "POST":
+        form = await request.post()
+        title, body = clean(form.get("title", ""), 120), form.get("body", "").replace("\r", "").strip()[:5000]
+        audience = form.get("audience", "moderator")
+        if not title or not body or audience not in dict(NOTICE_AUDIENCES):
+            flash(request, "Give the notice a title and a message.", "error")
+            raise web.HTTPFound("/staff/notices")
+        db.read_notice(db.add_notice(title, body, audience, request[USER]["username"]), request[USER]["id"])
+        audit(request, "posted staff notice", target=title, detail=dict(NOTICE_AUDIENCES)[audience])
+        flash(request, f"Posted. {dict(NOTICE_AUDIENCES)[audience]} see it next time they open the panel.")
+        raise web.HTTPFound("/staff/notices")
+    users = [u for u in db.users() if not u["disabled"]]
+    rows = []
+    for n in db.notices():
+        reads = db.notice_reads(n["id"])
+        meant = [u for u in users if n["audience"] in auth.ROLES[:auth.ROLES.index(
+            "manager" if named(request, u) else u["role"]) + 1]] if n["audience"] in auth.ROLES else users
+        rows.append({"notice": n, "read": [u for u in meant if u["id"] in reads],
+                     "unread": [u for u in meant if u["id"] not in reads], "reads": reads})
+    return render(request, "staff_notices.html", rows=rows, audiences=NOTICE_AUDIENCES)
+
+
+async def staff_notice_end(request):
+    require(request, "staff_posts")
+    notice = request.app[DB].notice(int(request.match_info["notice_id"]))
+    if notice:
+        request.app[DB].end_notice(notice["id"])
+        audit(request, "took down staff notice", target=notice["title"])
+        flash(request, f"Took down {notice['title']}. Nobody else will see it.")
+    raise web.HTTPFound("/staff/notices")
+
+
+async def staff_notice_read(request):
+    form = await request.post()
+    notice_id = int(request.match_info["notice_id"])
+    if request.app[DB].notice(notice_id):
+        request.app[DB].read_notice(notice_id, request[USER]["id"])
+    back = form.get("back", "/")
+    raise web.HTTPFound(back if back.startswith("/") and not back.startswith("//") else "/")
+
+
+ACTIVITY_PERIODS = (("7", "7 days"), ("30", "30 days"), ("90", "90 days"))
+# Audit actions that count as dealing with players, by what they're called on the page.
+ACTIVITY_KINDS = (("bans", ("ban",)), ("kicks", ("kick",)), ("warnings", ("warned",)), ("notes", ("note",)),
+                  ("unbans", ("unban",)))
+QUIET_DAYS = 14
+
+
+async def staff_activity(request):
+    require(request, "audit")
+    period = request.query.get("days", "30")
+    if period not in dict(ACTIVITY_PERIODS):
+        period = "30"
+    days = int(period)
+    since = now() - days * 86400
+    db = request.app[DB]
+    on_panel = db.active_days(since)
+    counts = defaultdict(Counter)
+    action_days = defaultdict(set)
+    for r in db.actions_by(since):
+        who = r["username"].lower()
+        counts[who][r["action"]] += r["n"]
+        action_days[who].add(r["day"])
+    strip = [time.strftime("%Y-%m-%d", time.gmtime(now() - n * 86400)) for n in range(min(days, 30) - 1, -1, -1)]
+    last_done = db.last_actions()
+    rows = []
+    for u in db.users():
+        if u["disabled"]:
+            continue
+        mine = counts[u["username"].lower()]
+        kinds = {name: sum(mine[a] for a in actions) for name, actions in ACTIVITY_KINDS}
+        player_actions = sum(kinds.values())
+        present = on_panel.get(u["id"], set()) | action_days[u["username"].lower()]
+        last = max(u["last_seen"] or 0, u["last_login"] or 0, last_done.get(u["username"].lower(), 0))
+        rows.append({"user": u, "kinds": kinds, "other": sum(mine.values()) - player_actions, "total": sum(mine.values()),
+                     "days": len(present), "strip": [(d, d in present, d in action_days[u["username"].lower()]) for d in strip],
+                     "last": last, "quiet": not last or last < now() - QUIET_DAYS * 86400})
+    rows.sort(key=lambda r: (-r["total"], -r["days"], -r["last"]))
+    return render(request, "staff_activity.html", rows=rows, period=period, periods=ACTIVITY_PERIODS,
+                  kinds=[name for name, _ in ACTIVITY_KINDS], quiet_days=QUIET_DAYS)
+
+
 # audit
 
 async def audit_page(request):
@@ -5472,7 +5643,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(HERE / "templates"),
                              autoescape=True, trim_blocks=True, lstrip_blocks=True)
     env.filters.update(axis=_axis, rolename=lambda role: auth.ROLE_NAMES.get(role, role), tone=lambda name: sum(map(ord, name.lower())) % 6, ts=_ts, ago=_ago, clock=_clock, hms=_hms, until=_until, span=_span, gb=memory.gb,
-                       part=lambda zone: body_part(zone) if zone else "", filesize=_filesize)
+                       part=lambda zone: body_part(zone) if zone else "", filesize=_filesize, staff_text=staff_text)
     env.globals.update(ban_reasons=reason_options(BAN_REASONS), kick_reasons=reason_options(KICK_REASONS),
                        test_copy=config.test_copy)
     app[JINJA] = env
@@ -5632,6 +5803,13 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/discord/{page}", discord_page)
     app.router.add_post("/discord/{page}", discord_save)
     app.router.add_get("/audit", audit_page)
+    app.router.add_get("/staff/rules", staff_rules)
+    app.router.add_post("/staff/rules", staff_rules)
+    app.router.add_get("/staff/notices", staff_notices)
+    app.router.add_post("/staff/notices", staff_notices)
+    app.router.add_post("/staff/notices/{notice_id:\\d+}/end", staff_notice_end)
+    app.router.add_post("/staff/notices/{notice_id:\\d+}/read", staff_notice_read)
+    app.router.add_get("/staff/activity", staff_activity)
     app.router.add_get("/users", users_page)
     app.router.add_post("/users", add_user)
     app.router.add_post("/users/{user_id:\\d+}", change_user)

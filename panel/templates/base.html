@@ -15,7 +15,7 @@
 {% if test_copy %}<div class="test-copy-bar">Test copy. Everything you press here is real, but it makes no automatic kicks, bans or Discord alerts of its own.</div>{% endif %}
 {% if user %}
 {#- Which part of the menu a page belongs to, by its address. Pages keep their own addresses. -#}
-{% set data_pages = ('/data', '/bot/data', '/ip-lookup', '/network', '/attacks', '/audit', '/console') %}
+{% set data_pages = ('/data', '/bot/data', '/ip-lookup', '/network', '/attacks', '/audit', '/console', '/staff/activity') %}
 {% set rule_pages = ('/discord/staffalerts', '/sus-settings') %}
 {% if path == "/" %}{% set section = "home" %}
 {% elif path.startswith(("/live", "/server/")) %}{% set section = "live" %}
@@ -23,11 +23,11 @@
 {% elif path.startswith(("/player", "/bans")) %}{% set section = "players" %}
 {% elif path.startswith(("/manage", "/files", "/mods", "/arsenal", "/vehicles", "/announcements")) %}{% set section = "servers" %}
 {% elif path.startswith("/discord") %}{% set section = "discord" %}
-{% elif path in data_pages or path.startswith(("/settings", "/game-admins", "/mortar", "/website", "/users")) %}{% set section = "admin" %}
+{% elif path in data_pages or path.startswith(("/settings", "/game-admins", "/mortar", "/website", "/users", "/staff/notices")) %}{% set section = "admin" %}
 {% else %}{% set section = "" %}{% endif %}
 {% set can_admin = can("box") or can("ips") or can("audit") or can("console") or can("game_admins") or can("users")
-                   or can("cards") or can("website") or can("mortar") or is_owner %}
-{% set admin_href = '/settings' if can('game_admins') or can('users') or can('cards') or can('website') or can('mortar') or is_owner else '/data' %}
+                   or can("cards") or can("website") or can("mortar") or can("staff_posts") or is_owner %}
+{% set admin_href = '/settings' if can('game_admins') or can('users') or can('cards') or can('website') or can('mortar') or can('staff_posts') or is_owner else '/data' %}
 {#- The menu, once: [address, label, part, icon]. The side bar shows all of it, the phone dock the first four plus More. -#}
 {% set icons = {
   "home": '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -67,6 +67,7 @@
     <div class="pop">
       <p class="who">{{ user.username }}<span class="role">{{ user.role|rolename }}</span></p>
       <a href="/account">Account</a>
+      <a href="/staff/rules">Staff rules</a>
       <a href="/guide">Support and guide</a>
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Log out</button></form>
     </div>
@@ -89,10 +90,25 @@
       <i class="grab" aria-hidden="true"></i>
       {% for href, label, part in menu[4:] %}<a href="{{ href }}"{% if section == part %} class="on"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true">{{ icons[part]|safe }}</svg>{{ label }}</a>{% endfor %}
       <a href="/account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Account</a>
+      <a href="/staff/rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>Staff rules</a>
       <a href="/guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg>Support and guide</a>
     </div>
   </details>
 </nav>
+{% if staff_notice %}
+<div class="notice-shade" role="presentation">
+  <section class="notice-card" role="dialog" aria-modal="true" aria-labelledby="notice-title">
+    <p class="notice-kicker">Staff notice{% if notices_waiting %} · {{ notices_waiting }} more after this{% endif %}</p>
+    <h2 id="notice-title">{{ staff_notice.title }}</h2>
+    <div class="notice-body staff-text">{{ staff_notice.body|staff_text }}</div>
+    <p class="notice-by muted">From {{ staff_notice.by }} · {{ staff_notice.at|ago }}</p>
+    <form method="post" action="/staff/notices/{{ staff_notice.id }}/read">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">
+      <button autofocus>{{ "Next" if notices_waiting else "Got it" }}</button>
+    </form>
+  </section>
+</div>
+{% endif %}
 {% if tour == "manage" %}{% include "_manage_tour.html" %}{% elif tour %}{% include "_tour.html" %}{% endif %}{% if tour %}<script src="/static/tour.js?v={{ asset_version }}" defer></script>{% endif %}
 {% endif %}
 </body>

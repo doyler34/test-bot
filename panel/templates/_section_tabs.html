@@ -7,7 +7,7 @@
   {% set tabs = [("/alerts", "Alerts", path == "/alerts"), ("/players/unusual", "Unusual players", path == "/players/unusual")]
                 + ([("" ~ rules, "Rules", path in rule_pages)] if rules else []) %}
 {% elif section == "admin" %}
-  {% set show_settings = can("game_admins") or can("users") or can("cards") or can("website") or can("mortar") or is_owner %}
+  {% set show_settings = can("game_admins") or can("users") or can("cards") or can("website") or can("mortar") or can("staff_posts") or is_owner %}
   {% set show_data = can("box") or can("ips") or can("audit") or can("console") %}
   {% set tabs = ([("/settings", "Settings", path not in data_pages)] if show_settings else [])
                 + ([("/data", "Data", path in data_pages)] if show_data else []) %}
@@ -27,9 +27,10 @@
 {% if section == "admin" and path not in ("/settings", "/data") %}
 {% if path in data_pages %}
 {% set siblings = ([("/network", "Box dashboard")] if can("box") else []) + ([("/attacks", "Login attacks"), ("/ip-lookup", "IP lookup")] if can("ips") else [])
-                  + ([("/audit", "Audit log")] if can("audit") else []) + ([("/bot/data", "Bot data")] if can("box") else []) + ([("/console", "Console")] if can("console") else []) %}
+                  + ([("/audit", "Audit log"), ("/staff/activity", "Staff activity")] if can("audit") else []) + ([("/bot/data", "Bot data")] if can("box") else []) + ([("/console", "Console")] if can("console") else []) %}
 {% else %}
 {% set siblings = ([("/game-admins", "In-game admins")] if can("game_admins") else []) + ([("/users", "Admins")] if can("users") else [])
+                  + ([("/staff/notices", "Staff notices")] if can("staff_posts") else [])
                   + ([("/settings/pictures", "Server cards")] if can("cards") else []) + ([("/website", "Website")] if can("website") else [])
                   + ([("/settings/amp", "AMP login")] if is_owner else []) + ([("/mortar", "Mortar")] if can("mortar") else []) %}
 {% endif %}

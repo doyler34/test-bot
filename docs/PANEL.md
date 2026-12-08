@@ -287,6 +287,18 @@ person under Edit access. On the box:
 cd ~/Arma-bot && .venv/bin/python -m panel role YOURNAME manager
 ```
 
+## Talking to staff
+
+- **Staff notices** (Admin → Settings): a manager writes a message and picks
+  who it's for. Each person gets it as a pop-up the next time they open the
+  panel, until they press Got it. The page shows who has read it and who hasn't.
+- **Staff rules** (your name, top right → Staff rules): every staff member can
+  read them, managers edit them. Saving can send everyone a pop-up saying what
+  changed.
+- **Staff activity** (Admin → Data): for managers. Each admin's last visit, days
+  on the panel, and bans, kicks, warnings and notes over 7, 30 or 90 days.
+  Anyone not seen for 14 days is marked quiet.
+
 ## Day to day
 
 ```

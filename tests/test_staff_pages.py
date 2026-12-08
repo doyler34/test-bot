@@ -1,0 +1,111 @@
+import re
+import unittest
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from panel import auth
+from panel.config import PanelConfig, ServerConfig
+from panel.db import PanelDB
+from panel.servers import ServerManager
+from panel.web import create_app, staff_text
+
+
+class StaffTextTests(unittest.TestCase):
+    def test_a_little_formatting_and_nothing_unsafe(self):
+        html = str(staff_text("# Bans\nAlways **give a reason**.\n- one\n- two\n1. first\n[rules](/staff/rules) <b>x</b>"
+                              " [bad](javascript:alert(1))"))
+        self.assertIn("<h3>Bans</h3>", html)
+        self.assertIn("<b>give a reason</b>", html)
+        self.assertIn("<ul><li>one</li><li>two</li></ul><ol><li>first</li></ol>", html)
+        self.assertIn('<a href="/staff/rules">rules</a>', html)
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
+        self.assertNotIn('href="javascript', html)
+
+
+class StaffPagesTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.db = PanelDB(":memory:")
+        for name, role in (("boss", "manager"), ("senior", "owner"), ("adam", "admin"), ("mo", "moderator")):
+            self.db.add_user(name, auth.hash_password(f"{name}-password"), role)
+        config = PanelConfig(database=":memory:", cookie_secure=False, servers=[ServerConfig("one", "One")])
+        self.app = create_app(config, self.db, ServerManager(config, self.db), start_manager=False)
+        self.client = TestClient(TestServer(self.app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def login(self, who):
+        self.client.session.cookie_jar.clear()
+        await self.client.post("/login", data={"username": who, "password": f"{who}-password"})
+        for user in self.db.users():
+            self.db.write("UPDATE users SET toured = 99, manage_toured = 99 WHERE id = ?", user["id"])
+        page = await (await self.client.get("/account")).text()
+        return re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+
+    async def test_notices_pop_up_once_for_the_people_they_are_for(self):
+        token = await self.login("boss")
+        await self.client.post("/staff/notices", data={"csrf": token, "title": "Admins meeting", "body": "Friday **8pm**",
+                                                        "audience": "admin"})
+        await self.client.post("/staff/notices", data={"csrf": token, "title": "Everyone", "body": "Hello", "audience": "moderator"})
+        token = await self.login("mo")
+        page = await (await self.client.get("/players")).text()
+        self.assertIn("Everyone", page)
+        self.assertNotIn("Admins meeting", page)          # not for moderators
+        everyone = self.db.all("SELECT id FROM staff_notices WHERE title = 'Everyone'")[0]["id"]
+        reply = await self.client.post(f"/staff/notices/{everyone}/read", data={"csrf": token, "back": "/players"},
+                                       allow_redirects=False)
+        self.assertEqual(reply.headers["Location"], "/players")
+        self.assertNotIn("notice-card", await (await self.client.get("/players")).text())
+
+        await self.login("adam")
+        page = await (await self.client.get("/players")).text()
+        self.assertIn("Admins meeting", page)
+        self.assertIn("1 more after this", page)
+        self.assertIn("<b>8pm</b>", page)
+        # Moderators can't post or see who has read them.
+        await self.login("mo")
+        self.assertEqual((await self.client.get("/staff/notices")).status, 403)
+
+        token = await self.login("boss")
+        page = await (await self.client.get("/staff/notices")).text()
+        self.assertIn("2 of 4 read", page)                # Everyone: boss posted it, mo read it
+        self.assertIn("1 of 3 read", page)                # Admins meeting: admin, senior, manager
+        self.assertNotIn("notice-card", page)             # nobody gets their own notice
+        meeting = self.db.all("SELECT id FROM staff_notices WHERE title = 'Admins meeting'")[0]["id"]
+        await self.client.post(f"/staff/notices/{meeting}/end", data={"csrf": token})
+        await self.login("senior")
+        page = await (await self.client.get("/players")).text()
+        self.assertNotIn("Admins meeting", page)
+
+    async def test_rules_everyone_reads_and_managers_change(self):
+        await self.login("mo")
+        self.assertIn("No staff rules have been written yet", await (await self.client.get("/staff/rules")).text())
+        self.assertEqual((await self.client.post("/staff/rules", data={"csrf": "x", "body": "x"})).status, 403)
+        token = await self.login("boss")
+        await self.client.post("/staff/rules", data={"csrf": token, "body": "# Bans\n- Always give a reason",
+                                                      "what": "Added the ban rule", "tell": "1"})
+        await self.login("mo")
+        page = await (await self.client.get("/staff/rules")).text()
+        self.assertIn("<h3>Bans</h3>", page)
+        self.assertIn("The staff rules have changed", page)      # the pop-up
+        self.assertIn("Added the ban rule", page)
+        self.assertNotIn("?edit=1", page)
+
+    async def test_activity_shows_who_is_busy_and_who_is_quiet(self):
+        await self.login("adam")
+        await self.client.get("/players")
+        self.db.log("adam", "ban", target="Cheater")
+        self.db.log("adam", "ban", target="Other")
+        self.db.log("adam", "kick", target="Loud")
+        self.db.log("adam", "restart through AMP")
+        self.assertEqual((await self.client.get("/staff/activity")).status, 403)
+        await self.login("boss")
+        page = await (await self.client.get("/staff/activity?days=7")).text()
+        rows = re.findall(r"<tr[^>]*>\s*<td>.*?</tr>", page, re.S)
+        self.assertIn("adam", rows[0])                     # busiest first
+        cells = re.findall(r'<td class="num[^"]*">(\d+)</td>', rows[0])
+        self.assertEqual(cells[:4], ["1", "2", "1", "0"])  # days on, bans, kicks, warnings
+        self.assertIn("Quiet", next(r for r in rows if ">mo<" in r))
+
+
+if __name__ == "__main__":
+    unittest.main()
