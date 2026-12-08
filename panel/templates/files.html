@@ -1,39 +1,134 @@
 {% extends "base.html" %}
 {% block title %}{{ inst }} files · OYB Control{% endblock %}
+{% block head %}<script src="/static/files.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% macro icon(e) -%}
+{%- set ext = e.name.rpartition(".")[2].lower() if "." in e.name else "" -%}
+{%- if e.dir -%}📁{%- elif ext in ("log", "txt") -%}📜{%- elif ext in ("json", "conf", "kvp", "cfg", "ini", "xml") -%}⚙️{%- elif ext in ("zip", "gz", "tar", "7z", "pak") -%}📦{%- elif ext in ("save", "blob", "bin") -%}💾{%- else -%}📄{%- endif -%}
+{%- endmacro %}
 {% block body %}
 {% include "_manage_tabs.html" %}
-<p class="files-path mono"><a href="/files/{{ inst }}">{{ inst }}</a>{% for name, url in crumbs %} / <a href="{{ url }}">{{ name }}</a>{% endfor %}</p>
 
-{% if shortcuts %}
-<div class="files-shortcuts">{% for label, url in shortcuts %}<a class="button small ghost" href="{{ url }}">{{ label }}</a>{% endfor %}</div>
-{% endif %}
-<div class="files-tools">
-  <form method="post" action="{{ here }}?do=upload&amp;csrf={{ csrf }}" enctype="multipart/form-data" class="files-upload">
-    <input type="file" name="file" multiple required>
-    <button class="small">Upload here</button>
+<nav class="files-path mono" aria-label="Where you are">
+  <a href="/files/{{ inst }}">🏠 {{ inst }}</a>{% for name, url in crumbs %}<span class="sep">/</span><a href="{{ url }}">{{ name }}</a>{% endfor %}
+</nav>
+
+<section class="files-quick" aria-label="Quick actions">
+  {% for q in quick %}
+  {% if q.kind == "open" %}
+  <a class="button small ghost{% if q.custom %} custom{% endif %}" href="{{ q.url }}" title="{{ q.rel or inst }}">{{ q.label }}</a>
+  {% else %}
+  <form method="post" action="/files/{{ inst }}?do=quick&amp;csrf={{ csrf }}" class="inline{% if q.custom %} custom{% endif %}"
+        data-confirm="{{ q.label }}: {{ 'delete everything inside' if q.kind == 'empty' else 'delete' }} {{ q.rel }}? This can't be undone.">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ q.key }}">
+    <button class="small danger" name="quick" value="run" title="{{ q.rel }}{% if q.stopped %} · only while the game is stopped{% endif %}"
+            {% if q.stopped and running %}disabled{% endif %}>🗑 {{ q.label }}</button>
   </form>
-  <form method="post" action="{{ here }}" class="inline">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input name="name" placeholder="New name" required>
-    <button class="small ghost" name="action" value="folder">New folder</button>
-    <button class="small ghost" name="action" value="file">New file</button>
+  {% endif %}
+  {% endfor %}
+  <details class="files-quick-edit">
+    <summary class="button small ghost">＋ Quick actions</summary>
+    <div class="card">
+      <form method="post" action="/files/{{ inst }}?do=quick&amp;csrf={{ csrf }}" class="files-quick-add">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Name <input name="label" maxlength="40" placeholder="e.g. Clear old logs" required></label>
+        <label>Path <input name="path" value="{{ rel }}" class="mono" placeholder="(the server's own folder)"></label>
+        <label>Does <select name="kind">{% for key, text in quick_kinds.items() %}<option value="{{ key }}">{{ text }}</option>{% endfor %}</select></label>
+        <label class="check"><input type="checkbox" name="stopped" value="1" checked> Delete only while the game is stopped</label>
+        <label class="check"><input type="checkbox" name="every" value="1"> On every server</label>
+        <button class="small" name="quick" value="add">Add quick action</button>
+        <p class="muted">The path starts as the folder you're in. Paths are the same on every server, and anything inside the profile folder follows each server's own profile.</p>
+      </form>
+      {% set mine = quick|selectattr("custom")|list %}
+      {% if mine %}
+      <ul class="files-quick-list">
+        {% for q in mine %}
+        <li><b>{{ q.label }}</b> <span class="muted">{{ quick_kinds[q.kind] }} · <span class="mono">{{ q.rel or "/" }}</span>{% if q.every %} · every server{% endif %} · added by {{ q.by }}</span>
+          <form method="post" action="/files/{{ inst }}?do=quick&amp;csrf={{ csrf }}" class="inline" data-confirm="Take off the quick action {{ q.label }}?">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ q.key }}"><input type="hidden" name="back" value="{{ here }}">
+            <button class="small ghost" name="quick" value="remove">Take off</button>
+          </form></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </details>
+</section>
+{% if running and quick|selectattr("stopped")|list %}<p class="muted files-note">{{ inst }} is running, so the delete buttons are off until it's stopped.</p>{% endif %}
+
+<div class="files-bar">
+  <input type="search" class="files-filter" placeholder="Filter this folder…" aria-label="Filter this folder" data-files-filter>
+  <form method="post" action="{{ here }}?do=upload&amp;csrf={{ csrf }}" enctype="multipart/form-data" class="files-upload" data-files-upload>
+    <label class="button small">⬆ Upload<input type="file" name="file" multiple hidden></label>
+    <noscript><button class="small">Send</button></noscript>
   </form>
+  <details class="files-new">
+    <summary class="button small ghost">＋ New</summary>
+    <form method="post" action="{{ here }}" class="card inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="name" placeholder="Name" required>
+      <button class="small ghost" name="action" value="folder">Folder</button>
+      <button class="small ghost" name="action" value="file">File</button>
+    </form>
+  </details>
+  <span class="muted files-count">{{ folders }} folder{{ "s" if folders != 1 }} · {{ entries|length - folders }} file{{ "s" if entries|length - folders != 1 }} · {{ total|filesize }}</span>
 </div>
 
-<div class="scroll"><table class="files-list">
-  <thead><tr><th>Name</th><th>Size</th><th>Changed</th></tr></thead>
+<form method="post" action="{{ here }}" id="picked" class="files-picked" data-files-picked hidden>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <b data-picked-count>0 ticked</b>
+  <button class="small danger" name="action" value="delete_picked" data-confirm="Delete everything ticked? This can't be undone.">Delete</button>
+  <span class="files-move">
+    <input name="to" list="move-targets" class="mono" placeholder="Folder to move to" aria-label="Folder to move to">
+    <datalist id="move-targets">{% for t in targets %}<option value="{{ t }}">{% endfor %}<option value=""></datalist>
+    <button class="small ghost" name="action" value="move_picked">Move</button>
+  </span>
+  <button type="button" class="small ghost" data-picked-clear>Clear</button>
+</form>
+
+<div class="files-drop" data-files-drop>
+<div class="scroll"><table class="files-list" data-files-table>
+  <thead><tr>
+    <th class="pick"><input type="checkbox" aria-label="Tick everything" data-pick-all></th>
+    <th><button type="button" class="sort" data-sort="name">Name</button></th>
+    <th><button type="button" class="sort" data-sort="size">Size</button></th>
+    <th><button type="button" class="sort" data-sort="modified">Changed</button></th>
+    <th></th>
+  </tr></thead>
   <tbody>
+  {% if up %}<tr class="up"><td></td><td colspan="4"><a href="{{ up }}">⬑ Up a folder</a></td></tr>{% endif %}
   {% for e in entries %}
-  <tr>
-    <td><a href="{{ join(e.name) }}">{{ "📁 " if e.dir else "" }}{{ e.name }}</a></td>
+  <tr data-name="{{ e.name|lower }}" data-dir="{{ 1 if e.dir else 0 }}" data-size="{{ -1 if e.dir else e.size }}" data-modified="{{ e.modified }}">
+    <td class="pick"><input type="checkbox" name="pick" value="{{ e.name }}" form="picked" aria-label="Tick {{ e.name }}"></td>
+    <td class="name"><a href="{{ join(e.name) }}"><span class="ico" aria-hidden="true">{{ icon(e) }}</span>{{ e.name }}</a></td>
     <td class="muted">{{ "" if e.dir else e.size|filesize }}</td>
     <td class="muted" title="{{ e.modified|ts }}">{{ e.modified|ago }}</td>
+    <td class="row-more">
+      <details class="row-menu">
+        <summary aria-label="More for {{ e.name }}">⋯</summary>
+        <div class="card">
+          {% if not e.dir %}<a class="button small ghost" href="{{ join(e.name) }}?download=1">Download</a>{% endif %}
+          <form method="post" action="{{ join(e.name) }}" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input name="name" value="{{ e.name }}" required aria-label="New name">
+            <button class="small ghost" name="action" value="rename">Rename</button>
+          </form>
+          <form method="post" action="{{ join(e.name) }}" class="inline"
+                data-confirm="Delete {{ e.name }}{{ ' and everything in it' if e.dir }}? This can't be undone.">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="small danger" name="action" value="delete">Delete</button>
+          </form>
+        </div>
+      </details>
+    </td>
   </tr>
   {% else %}
-  <tr><td colspan="3" class="muted">Empty folder.</td></tr>
+  <tr><td></td><td colspan="4" class="muted">Empty folder. Drop files here to upload them.</td></tr>
   {% endfor %}
+  <tr class="files-nomatch" hidden><td></td><td colspan="4" class="muted">Nothing here matches.</td></tr>
   </tbody>
 </table></div>
+<p class="files-drop-hint muted" data-drop-hint>Drop files anywhere on the list to upload them here.</p>
+</div>
 
 {% if rel %}
 <details class="card files-danger">

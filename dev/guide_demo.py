@@ -359,6 +359,16 @@ def seed_instances(folder):
         (folder / name).mkdir(parents=True)
         settings = {"name": title, "$MaxUsers": players, "mods": mods if on else "", "admins": '"a","b","c"'}
         (folder / name / files.KVP).write_text(files.SETTINGS_LINE + json.dumps(settings) + "\n", encoding="utf-8")
+        game = folder / name / "arma-reforger" / "1874900"
+        (game / "Configs").mkdir(parents=True)
+        (game / "Configs" / "serverconfig.json").write_text(json.dumps({"game": {"name": title}}, indent=2), encoding="utf-8")
+        profile = game / "AReforgerMaster" / "profile"
+        for day in range(3):
+            logs = profile.parent / "logs" / f"logs_2026-12-0{5 + day}_06-00-00"
+            logs.mkdir(parents=True)
+            (logs / "console.log").write_text("Demo log line\n" * (200 * (day + 1)), encoding="utf-8")
+        (profile / ".save").mkdir(parents=True)
+        (profile / ".save" / "game.blob").write_bytes(b"\0" * 4096)
     return folder
 
 

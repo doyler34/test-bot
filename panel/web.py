@@ -3611,10 +3611,17 @@ async def file_browser(request):
         walked = f"{walked}/{part}" if walked else part
         crumbs.append((part, file_url(inst, walked)))
     if path.is_dir():
-        return render(request, "files.html", inst=inst, rel=rel, crumbs=crumbs, entries=files.listing(path),
-                      shortcuts=[] if rel else [(label, file_url(inst, target)) for label, target in files.shortcuts(base)],
-                      tabs=manage_tabs(request, inst, "files"),
-                      here=file_url(inst, rel), up=file_url(inst, rel.rpartition("/")[0]) if rel else "/files",
+        entries = files.listing(path)
+        quick = quick_actions(request, inst, base)
+        # Where the Move box offers to send things: the folders here, the one above and the quick-action ones.
+        targets = [f"{rel}/{e['name']}" if rel else e["name"] for e in entries if e["dir"]]
+        targets += [rel.rpartition("/")[0]] if rel else []
+        targets += [q["rel"] for q in quick if q["kind"] == "open" and (base / q["rel"]).is_dir()]
+        return render(request, "files.html", inst=inst, rel=rel, crumbs=crumbs, entries=entries, quick=quick,
+                      quick_kinds=files.QUICK_KINDS, targets=sorted(set(targets)),
+                      folders=sum(1 for e in entries if e["dir"]), total=sum(e["size"] for e in entries if not e["dir"]),
+                      running=bool(files.game_process(base)), tabs=manage_tabs(request, inst, "files"),
+                      here=file_url(inst, rel), up=file_url(inst, rel.rpartition("/")[0]) if rel else "",
                       join=lambda name: file_url(inst, f"{rel}/{name}" if rel else name))
     if request.query.get("download"):
         return web.FileResponse(path, headers={"Content-Disposition": f'attachment; filename="{path.name}"'})
@@ -3622,6 +3629,67 @@ async def file_browser(request):
                   tabs=manage_tabs(request, inst, "files"),
                   size=path.stat().st_size, text=files.read_text(path), here=file_url(inst, rel),
                   up=file_url(inst, rel.rpartition("/")[0]), max_edit=files.MAX_EDIT)
+
+
+def quick_actions(request, inst, base):
+    """The Files tab's quick actions for this server: the built-in ones, then the ones staff added."""
+    found = [{"key": f"b{i}", "label": label, "rel": rel, "kind": kind, "custom": False, "stopped": kind != "open"}
+             for i, (label, rel, kind) in enumerate(files.quick_actions(base))]
+    for row in request.app[DB].file_actions(inst):
+        rel = files.quick_path(base, row["path"])
+        if rel is None:
+            continue
+        found.append({"key": f"c{row['id']}", "id": row["id"], "label": row["label"], "rel": rel, "kind": row["kind"],
+                      "custom": True, "stopped": bool(row["stopped"]), "every": not row["server"], "by": row["added_by"]})
+    for action in found:
+        action["url"] = file_url(inst, action["rel"])
+    return found
+
+
+async def quick_action(request, inst, base, form):
+    """Add, take off or run one of the Files tab's quick actions; returns where to go next."""
+    db, back = request.app[DB], file_url(inst)
+    step = form.get("quick", "")
+    if step == "add":
+        label = clean(form.get("label", ""), 40)
+        kind = form.get("kind", "open")
+        _, target = server_folder(request, form.get("path", ""))
+        rel = files.relative(base, target)
+        if not label or kind not in files.QUICK_KINDS:
+            raise files.FileError("Give the quick action a name.")
+        if kind != "open" and not rel:
+            raise files.FileError("A quick action can't delete the server's whole folder.")
+        db.add_file_action("" if form.get("every") else inst, label, files.quick_store(base, rel), kind,
+                           bool(form.get("stopped")) and kind != "open", request[USER]["username"])
+        audit(request, "added file quick action", inst, label, f"{files.QUICK_KINDS[kind]}: {rel or '/'}")
+        flash(request, f"Added the quick action {label}.")
+        return file_url(inst, rel) if kind == "open" else back
+    action = next((a for a in quick_actions(request, inst, base) if a["key"] == form.get("key")), None)
+    if not action:
+        raise files.FileError("That quick action isn't there any more.")
+    if step == "remove":
+        if not action["custom"]:
+            raise files.FileError("The built-in quick actions can't be taken off.")
+        db.remove_file_action(action["id"], inst)
+        audit(request, "removed file quick action", inst, action["label"])
+        flash(request, f"Took off {action['label']}.")
+        return form.get("back", "") if form.get("back", "").startswith(file_url(inst)) else back
+    if step != "run" or action["kind"] == "open":
+        raise web.HTTPBadRequest(text="Unknown action.")
+    _, target = server_folder(request, action["rel"])
+    if target == base:
+        raise files.FileError("A quick action can't delete the server's whole folder.")
+    if not target.exists():
+        raise files.FileError(f"Nothing to do: {action['rel']} isn't there.")
+    if action["stopped"] and files.game_process(base):
+        raise files.FileError(f"Stop {inst} first: {action['label']} only runs while the game is stopped.")
+    if action["kind"] == "empty":
+        await asyncio.to_thread(files.empty, base, target)
+    else:
+        await asyncio.to_thread(files.delete, base, target)
+    audit(request, "ran file quick action", inst, action["label"], action["rel"])
+    flash(request, f"Done: {action['label']}.")
+    return back
 
 
 async def file_action(request):
@@ -3632,7 +3700,9 @@ async def file_action(request):
     back = file_url(inst, rel)
     action = request.query.get("do", "")
     try:
-        if action == "upload":
+        if action == "quick":
+            back = await quick_action(request, inst, base, await request.post())
+        elif action == "upload":
             if not path.is_dir():
                 raise files.FileError("Uploads go into a folder.")
             reader = await request.multipart()
@@ -3679,6 +3749,24 @@ async def file_action(request):
                 target = files.rename(path, name)
                 audit(request, "renamed file", inst, rel, files.relative(base, target))
                 back = file_url(inst, files.relative(base, target.parent))
+            elif kind in ("delete_picked", "move_picked"):
+                picked = [n for n in form.getall("pick", []) if n and "/" not in n and n not in (".", "..")]
+                if not path.is_dir() or not picked:
+                    raise files.FileError("Tick what you want first.")
+                if kind == "move_picked":
+                    _, folder = server_folder(request, form.get("to", ""))
+                for name in picked:
+                    _, item = server_folder(request, f"{rel}/{name}" if rel else name)
+                    if kind == "delete_picked":
+                        await asyncio.to_thread(files.delete, base, item)
+                    else:
+                        files.move(base, item, folder)
+                if kind == "delete_picked":
+                    audit(request, "deleted files", inst, rel or "/", ", ".join(picked)[:300])
+                    flash(request, f"Deleted {len(picked)} item{'s' if len(picked) != 1 else ''}.")
+                else:
+                    audit(request, "moved files", inst, rel or "/", f"{', '.join(picked)[:250]} to {files.relative(base, folder) or '/'}")
+                    flash(request, f"Moved {len(picked)} item{'s' if len(picked) != 1 else ''} to {files.relative(base, folder) or inst}.")
             elif kind == "delete":
                 await asyncio.to_thread(files.delete, base, path)
                 audit(request, "deleted file", inst, rel)

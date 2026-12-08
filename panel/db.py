@@ -380,6 +380,17 @@ CREATE TABLE IF NOT EXISTS watchlist (
     added_by TEXT NOT NULL,
     added_at INTEGER NOT NULL
 );
+-- Quick actions staff add to the Files tab. server '' means every server.
+CREATE TABLE IF NOT EXISTS file_actions (
+    id INTEGER PRIMARY KEY,
+    server TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL,
+    path TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    stopped INTEGER NOT NULL DEFAULT 1,
+    added_by TEXT NOT NULL,
+    added_at INTEGER NOT NULL
+);
 -- Costs staff mean to give a server's vehicles later: kept here only, nothing in game reads them.
 CREATE TABLE IF NOT EXISTS vehicle_plans (
     server TEXT NOT NULL,
@@ -1532,6 +1543,16 @@ class PanelDB:
 
     def watchlist(self):
         return self.all("SELECT * FROM watchlist ORDER BY added_at DESC")
+
+    def add_file_action(self, server: str, label: str, path: str, kind: str, stopped: bool, by: str) -> int:
+        return self.write("INSERT INTO file_actions (server, label, path, kind, stopped, added_by, added_at)"
+                          " VALUES (?, ?, ?, ?, ?, ?, ?)", server, label, path, kind, int(stopped), by, now())
+
+    def file_actions(self, server: str):
+        return self.all("SELECT * FROM file_actions WHERE server IN ('', ?) ORDER BY id", server)
+
+    def remove_file_action(self, action_id: int, server: str):
+        self.write("DELETE FROM file_actions WHERE id = ? AND server IN ('', ?)", action_id, server)
 
     def delete_warning(self, warning_id: int):
         self.write("DELETE FROM warnings WHERE id = ?", warning_id)

@@ -145,6 +145,62 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         actions = {r["action"] for r in self.db.all("SELECT action FROM audit")}
         self.assertTrue({"edited file", "uploaded file", "made folder", "renamed file", "deleted file"} <= actions)
 
+    async def test_quick_actions_and_the_save(self):
+        token = await self.login("chief")
+        profile = self.root / "Plus01" / "arma-reforger" / "1874900" / "AReforgerMaster" / "profile"
+        (profile / ".save").mkdir(parents=True)
+        (profile / ".save" / "game.blob").write_bytes(b"x")
+        (profile / "logs" / "old").mkdir(parents=True)
+        page = await (await self.client.get("/files/Plus01/Configs")).text()
+        self.assertIn("Profile folder", page)
+        self.assertIn("Delete the save (.save)", page)
+        quick = "/files/Plus01?do=quick&csrf=" + token
+
+        labels = [label for label, _, _ in files.quick_actions(self.root / "Plus01")]
+        save = f"b{labels.index('Delete the save (.save)')}"
+        # Not while the game runs.
+        with mock.patch("panel.files.game_process", return_value={"pid": 1, "memory": 0, "up": 5}):
+            self.assertIn("disabled", await (await self.client.get("/files/Plus01")).text())
+            await self.client.post(quick, data={"quick": "run", "key": save})
+        self.assertTrue((profile / ".save").exists())
+        await self.client.post(quick, data={"quick": "run", "key": save})
+        self.assertFalse((profile / ".save").exists())
+        self.assertTrue(profile.is_dir())
+
+        # Your own: one that empties the profile's logs on every server, kept with the profile token.
+        await self.client.post(quick, data={"quick": "add", "label": "Clear logs", "kind": "empty",
+                                            "path": files.relative(self.root / "Plus01", profile / "logs"), "every": "1"})
+        row = self.db.all("SELECT * FROM file_actions")[0]
+        self.assertEqual((row["server"], row["path"], row["kind"], row["stopped"]), ("", "{profile}/logs", "empty", 0))
+        self.assertIn("Clear logs", await (await self.client.get("/files/Plus01")).text())
+        await self.client.post(quick, data={"quick": "run", "key": f"c{row['id']}"})
+        self.assertTrue((profile / "logs").is_dir())
+        self.assertEqual(list((profile / "logs").iterdir()), [])
+        await self.client.post(quick, data={"quick": "remove", "key": f"c{row['id']}"})
+        self.assertEqual(self.db.all("SELECT * FROM file_actions"), [])
+        # Nothing outside the server, and not the whole folder.
+        self.assertEqual((await self.client.post(quick, data={"quick": "add", "label": "x", "kind": "delete", "path": "../Other"})).status, 404)
+        await self.client.post(quick, data={"quick": "add", "label": "x", "kind": "delete", "path": ""})
+        self.assertEqual(self.db.all("SELECT * FROM file_actions"), [])
+        actions = {r["action"] for r in self.db.all("SELECT action FROM audit")}
+        self.assertTrue({"ran file quick action", "added file quick action", "removed file quick action"} <= actions)
+
+    async def test_tick_several_to_delete_or_move(self):
+        token = await self.login("chief")
+        cfg = self.root / "Plus01" / "Configs"
+        for name in ("a.txt", "b.txt", "c.txt"):
+            (cfg / name).write_text(name)
+        (cfg / "old").mkdir()
+        await self.client.post("/files/Plus01/Configs", data={"csrf": token, "action": "move_picked", "to": "Configs/old",
+                                                               "pick": ["a.txt", "b.txt"]})
+        self.assertEqual(sorted(p.name for p in (cfg / "old").iterdir()), ["a.txt", "b.txt"])
+        await self.client.post("/files/Plus01/Configs", data={"csrf": token, "action": "move_picked", "to": "Configs/old",
+                                                               "pick": ["old"]})
+        self.assertTrue((cfg / "old").is_dir())
+        await self.client.post("/files/Plus01/Configs", data={"csrf": token, "action": "delete_picked", "pick": ["old", "c.txt", "../data.bin"]})
+        self.assertEqual(sorted(p.name for p in cfg.iterdir()), ["serverconfig.json"])
+        self.assertTrue((self.root / "Plus01" / "data.bin").exists())
+
     async def test_the_server_manager_is_for_managers(self):
         await self.login("boss")
         self.assertEqual((await self.client.get("/files/Plus01")).status, 403)

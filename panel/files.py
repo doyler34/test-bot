@@ -59,7 +59,7 @@ def resolve(root, instance, rel=""):
 
 
 def relative(base, path):
-    return "" if path == base else str(path.relative_to(base))
+    return "" if path == base else path.relative_to(base).as_posix()
 
 
 def listing(path):
@@ -773,6 +773,61 @@ def shortcuts(base):
     if logs:
         found.insert(3, ("Newest game log folder", relative(base, max(logs, key=lambda p: p.stat().st_mtime))))
     return found
+
+
+PROFILE = "{profile}"
+QUICK_KINDS = {"open": "Open", "delete": "Delete it", "empty": "Empty it (keep the folder)"}
+
+
+def quick_actions(base):
+    """[(label, path, kind)] built in for every server: the shortcuts, its profile folder and its save."""
+    found = [(label, rel, "open") for label, rel in shortcuts(base)]
+    profile = profile_folder(base)
+    if profile:
+        found.append(("Profile folder", relative(base, profile), "open"))
+        found.append(("Delete the save (.save)", relative(base, profile / ".save"), "delete"))
+    return found
+
+
+def quick_path(base, stored):
+    """Where a stored quick action points on this server: {profile} is its own profile folder."""
+    if stored == PROFILE or stored.startswith(PROFILE + "/"):
+        profile = profile_folder(base)
+        if not profile:
+            return None
+        stored = relative(base, profile) + stored[len(PROFILE):]
+    return stored.strip("/")
+
+
+def quick_store(base, rel):
+    """A path as a quick action keeps it, so one inside the profile works on every server."""
+    profile = profile_folder(base)
+    if profile:
+        inside = relative(base, profile)
+        if rel == inside or rel.startswith(inside + "/"):
+            return PROFILE + rel[len(inside):]
+    return rel.strip("/")
+
+
+def empty(base, path):
+    if not path.is_dir():
+        raise FileError(f"{path.name} isn't a folder.")
+    for child in path.iterdir():
+        delete(base, child)
+
+
+def move(base, path, folder):
+    if path == base:
+        raise FileError("The server's own folder can't be moved.")
+    if not folder.is_dir():
+        raise FileError("Move things into a folder.")
+    if folder == path or folder.is_relative_to(path):
+        raise FileError(f"{path.name} can't go inside itself.")
+    target = folder / path.name
+    if target.exists():
+        raise FileError(f"{path.name} is already in that folder.")
+    shutil.move(str(path), str(target))
+    return target
 
 
 def latest_console(base, tail=64 * 1024):
