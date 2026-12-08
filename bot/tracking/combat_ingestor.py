@@ -212,7 +212,12 @@ def ingest(database, servers):
 class CombatIngestor:
     def __init__(self, bot):
         self.database = bot.account_links.db.execute('PRAGMA database_list').fetchone()[2]
-        self.servers = bot.config.servers
+        self.bot = bot
+
+    @property
+    def servers(self):
+        # Read fresh each time: OYB Control can point a server at other logs, which swaps the list.
+        return self.bot.config.servers
 
     async def run(self):
         LOG.info('Combat stats ingestion ready; vanilla kill logs; AI kill counts unavailable')

@@ -442,3 +442,13 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await bot.close()
                 bot.account_links.close()
+
+
+class IngestorServerListTests(unittest.TestCase):
+    def test_a_server_repointed_in_oyb_control_is_followed_without_a_restart(self):
+        from bot.tracking.combat_ingestor import CombatIngestor
+        db = SimpleNamespace(execute=lambda *a: SimpleNamespace(fetchone=lambda: (0, 'main', '/x/links.db')))
+        bot = SimpleNamespace(account_links=SimpleNamespace(db=db), config=SimpleNamespace(servers=('old',)))
+        ingestor = CombatIngestor(bot)
+        bot.config.servers = ('new',)
+        self.assertEqual(ingestor.servers, ('new',))
