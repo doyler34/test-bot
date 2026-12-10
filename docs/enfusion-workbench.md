@@ -7,6 +7,11 @@ inferred, not tested.
 Wiki check, 2026-12-10: every [WIKI] claim was checked against the full wiki pages (read in a browser), not
 search snippets. What changed is in §0.3.
 
+Second check, 2026-12-10 (§0.4): the wiki blocked every automated request (HTTP 403 bot check), so this pass
+could only read the search index's copy of each page, not the full pages. It fixed four errors in §4 and §6 and
+added facts marked **[WIKI-idx]** (seen in the search index, not on the live page). Sections 2, 3, 5 and 7 could
+not be checked at all on this pass.
+
 ---
 
 ## 0. Review summary
@@ -67,7 +72,7 @@ search snippets. What changed is in §0.3.
   marked `visible: false`), and whether a hand-written shape+generator in a `.layer` re-sculpts the terrain when
   the world is opened. The code calls the terrain update from `_WB_OnInit`, so it should. [INF]
 - Whether terrain holes keep walkable collision. The full wiki pages do not say either way (see §0.3).
-- The bit meanings of `Flags` values in `.layer` and `.et` files.
+- The single-flag values in `.layer` `Flags` (only the combined example 524291 is on the wiki, §4.1).
 - The keyboard shortcut for Ground Manipulation (Q) is not on its wiki page.
 - `.layout` and `.bt` text syntax (no official sample).
 - Whether `Scripts/GameModded/` (used by one sample) is compiled.
@@ -103,6 +108,32 @@ classes can be modded, OnPostInit/EOnInit, BeginEntityAction and comma-separated
 (WorldEditorAPI_Usage), collider prefixes incl. UCS_/UCL_/OCC_, BTRLike navmesh, Export Map Data, `_NHO`
 textures, Workshop name max 30 characters.
 
+
+### 0.4 Second wiki check (search index only, 2026-12-10)
+Every community.bistudio.com request (pages, `?action=raw`, `api.php`, script API docs) returned HTTP 403 behind
+a bot check, and the web archive could not be fetched. The bot check was not bypassed. Sections 4 and 6 were
+checked against the search index's copy of each page instead; sections 2, 3, 5 and 7 were not checked.
+
+Corrected:
+1. Default height step is **0.03125 m**, not 0.0315 m. §4.3
+2. **Forest generator** treats every shape as closed, treats splines as polylines, needs 3+ points. §4.8
+3. **Terrain holes** are in the Terrain Tool's Holes section, not Paint > Extra Surface Layer Operations. §6.2
+4. "64 m block" is only true at 2 m cells (48 m at the recommended 1.5 m). §6.1
+
+Added [WIKI-idx]: Static and Feature flags, `.layer` Flags example 524291, Vector Tool V, `GenericTerrain_Default.et`,
+`.bttile` vs `.ttile`, Reforger's 2 m structure grid.
+
+Open questions, per the search index:
+- Terrain Tool on a sub-scene of Everon/Arland: not found.
+- A text-written terrain generator re-sculpting on world open: not found.
+- Walking where a hole is cut: not found.
+- Sculpt brushes: Sculpt, Flatten, Smooth, Noise (already in §4.5).
+- Fixing texture smear on steep slopes: not found.
+- `.layout` and `.bt` syntax, decal material properties, full script module list: not checked.
+
+Not found in the index (may still be on the full pages): about 25 claims in §4 and §6, including Claim/Release
+Tiles, brush shapes, the first-layer-cannot-be-removed rule and the dummy-material note.
+
 ---
 
 ## 1. Sources and tags
@@ -111,6 +142,7 @@ textures, Workshop name max 30 characters.
 |---|---|
 | **[FILE]** | Seen directly in an official Bohemia file. Strongest evidence. |
 | **[WIKI]** | From a BI wiki page (URL given). Checked against the full page on 2026-12-10. |
+| **[WIKI-idx]** | From the search index's copy of a BI wiki page (URL given). Not checked against the live page. |
 | **[API]** | From a search snippet of the online Script API docs. |
 | **[COMM]** | Community source (Workshop page, forum, third-party GitHub). |
 | **[INF]** | Reviewer or researcher inference. Not confirmed. |
@@ -298,7 +330,10 @@ GenericEntity : "{4CC2C69DE1AEF103}Prefabs/Props/Core/Destructible_Props_Base.et
 - Top bar: basic actions, basic tools, scripted tools, plus Navmesh Tool, Weather Editor and Measure Tool.
 - Hierarchy: entities grouped in **layers**; red = plain entity, blue = prefab instance.
 - Object Properties > General > Flags: Traceable, Visible, Proxy, Editor Only, **Relative Y** ("altitude relative
-  to the surface below it").
+  to the surface below it"). The list also has **Static** and **Feature** (drawn at any distance). [WIKI-idx]
+- `.layer` `Flags` is one integer combining these checkboxes; the wiki's example **524291 = Traceable + Visible +
+  Relative Y**. Single-flag values are not listed (524291 = 0x80003 suggests Relative Y = 0x80000 [INF]).
+  [WIKI-idx] https://community.bistudio.com/wiki/Arma_Reforger:BaseContainer_Usage
 - Shortcuts from snippets: Load World Ctrl+O, Save World Ctrl+S, Esc leaves play preview (F10 hard-coded too),
   Terrain Tool Ctrl+T.
 - Transform tools: **Ground Manipulation** moves across surfaces (the Q shortcut is not on its wiki page); on the
@@ -317,7 +352,7 @@ GenericEntity : "{4CC2C69DE1AEF103}Prefabs/Props/Core/Destructible_Props_Base.et
   hold Space to delete what it placed. [WIKI]
   https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Object_Brush_Scripted_Tool
 - Shapes: Polyline or Spline, open or closed. Vector Tool: Ctrl+LMB adds a point after, Alt+LMB before; snap to
-  terrain option. Right-click a shape to create generators on it. [WIKI]
+  terrain option. Right-click a shape to create generators on it. Vector Tool shortcut **V**. [WIKI; V: WIKI-idx]
   https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Vector_Tool
 
 ### 4.2 Create a world
@@ -327,6 +362,10 @@ GenericEntity : "{4CC2C69DE1AEF103}Prefabs/Props/Core/Destructible_Props_Base.et
 - Set the **GenericTerrainEntity's** position to [0,0,0]; terrain collision and Terrain Tools can misbehave
   otherwise. [WIKI] https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Terrain_Preparation_Tutorial
 - A world has at most one terrain. [WIKI] Terrain:_Terrain_Entity
+- Use the `GenericTerrain_Default.et` prefab: it sets the Terrain Layer Preset; without it vehicle wheels can
+  misbehave. [WIKI-idx] https://community.bistudio.com/wiki/Arma_Reforger:New_Terrain_Setup
+- `.bttile` holds the imported heightmap without road/script edits; `.ttile` holds the runtime version with baked
+  changes. [WIKI-idx] https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Terrain_Creation_Tool
 - Right-click the terrain entity > "Create new terrain", set grid values. [WIKI]
 - **Always save and reload the world after importing a heightmap.** [WIKI]
   https://community.bistudio.com/wiki/Arma_Reforger:Terrain_Tutorial
@@ -334,8 +373,11 @@ GenericEntity : "{4CC2C69DE1AEF103}Prefabs/Props/Core/Destructible_Props_Base.et
 ### 4.3 Terrain grid
 - **Terrain size = grid size x cell size.** Grid size counts faces: 512 faces = 513 vertices. [WIKI]
   https://community.bistudio.com/wiki/Arma_Reforger:Terrain:_Terrain_Entity
-- Heights are 16-bit integers; default step 0.0315 m (smaller step = more precision, less range). Example: 3.125 cm
-  step gives -204.781..1843.188 m. [WIKI] Terrain_Tutorial
+- Heights are 16-bit integers; default step 0.03125 m (3.125 cm; smaller step = more precision, less range). Example: 3.125 cm
+  step gives -204.781..1843.188 m. [WIKI] Terrain_Tutorial; default step [WIKI-idx]
+  https://community.bistudio.com/wiki/Arma_Reforger:Terrain:_Terrain_Entity
+- The same tutorial says Reforger structures are designed around a **2 m grid** and suggests about 2 m resolution
+  for your own data. [WIKI-idx] https://community.bistudio.com/wiki/Arma_Reforger:Terrain_Tutorial
 - Blocks are 33 x 33 vertices (32 x 32 cells); tiles group blocks. [WIKI, generic Enfusion]
   https://community.bistudio.com/wiki/Game_Editor_(Workbench)_Creating_New_Terrain . The sample confirms
   33-vertex blocks (§4.4).
@@ -436,8 +478,12 @@ TerrainMaterial {
 - Road: **spline only (polylines are not supported)**; Shape > RoadGeneratorEntity > RoadEntity; terrain options
   adjust height map, falloff widths; can dig or extrude terrain along the spline. [WIKI]
   https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Road_Generator
-- Lake: closed shape; crossing lines render the surface upside down. River: open shape. Forest/Prefab/Wall/Power
-  Line: polyline or spline. [WIKI pages linked from the category]
+- Lake: closed shape; crossing lines render the surface upside down. River: open shape (at least 2 points).
+  Prefab/Wall/Power Line: polyline or spline; Prefab and Wall need at least 2 points. **Forest treats every shape
+  as closed, treats a spline as a polyline, and needs at least 3 points.** [WIKI-idx]
+  https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Forest_Generator ;
+  https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Prefab_Generator ;
+  https://community.bistudio.com/wiki/Arma_Reforger:World_Editor:_Wall_Generator
 - **Terrain-shaping generators** [FILE] dump `scripts/Game/Generators/`:
   `SCR_LineTerrainShaperGeneratorBaseEntity` adds the attributes `m_bSculptTerrain` ("Adjust terrain's Y around
   the track to fit the spline's location"), `m_iTerrainSculptingPriority`, `m_fTerrainSculptingPathWidth`
@@ -675,7 +721,7 @@ The known failure: right shape, **no ground texture inside**, **open sides you c
 | Inside of the trench has no ground texture (black, grey, default checker or sky) | The trench was made from **mesh/prefab pieces with no proper material**: on import, an FBX material with no matching `.emat` gets a **dummy material** | Assign a real `.emat` in the `.xob.meta` `MaterialAssigns` or in the prefab's `MeshObject { Materials { ... } }` | [WIKI] https://community.bistudio.com/wiki/Arma_Reforger:Prop_Creation ; link to this case [INF] |
 | Same | **Terrain holes** were cut and nothing fills the floor. A hole hides the terrain surface, so its texture is gone too | Do not cut holes for a trench. Lower the terrain instead, or add a floor mesh with a ground material | hole behaviour [WIKI]; link [INF] |
 | Same | The floor is lowered terrain, but the trench floor and walls were never **painted** (Paint tab) with a dirt/mud surface. On steep sculpted sides, the planar-projected texture smears | Paint the trench with a dirt surface by hand in Workbench. No script API paints surfaces | [WIKI] Paint tab; API absence [FILE]; smear [INF] |
-| Patches show the default layer after painting | **5 surfaces per block** limit hit | Use fewer surfaces in that 64 m block (Info & Diags, Ctrl+X); **Manage > Rebuild terrain materials** | [WIKI]; link [INF] |
+| Patches show the default layer after painting | **5 surfaces per block** limit hit | Use fewer surfaces in that block (32 x 32 cells: 64 m at 2 m cells, 48 m at 1.5 m) (Info & Diags, Ctrl+X); **Manage > Rebuild terrain materials** | [WIKI]; link [INF] |
 | Walls visible from one side only; from the other side you see through | **Single-sided material** (back faces culled) or **flipped normals**. A wall seen from behind (from the field or from inside the earth) renders as nothing | Use `Cull none` on the `.emat` (double-sided), or fix normals in the 3D tool. Better: model a closed wall with thickness | `Cull none` [FILE] `SampleMod_NewWeapon/.../SampleCollimator_01/Data/glass.emat`; cull default [INF] |
 | Gaps between the top of the wall and the ground | The sculpted terrain edge stops short of, or below, the prefab's top lip | Let the terrain edge overlap the wall top by a few cm, sink the prefab slightly, cover the seam with sandbags/dirt props | [INF] |
 | Terrain pokes through the trench floor or walls | Terrain not dug deep or wide enough, or the cells are too coarse for the shape (1.5-2 m cells on vanilla maps) | Dig wider and deeper than the prefab footprint; kits were tested at **0.5 m and 1 m** cells | [COMM] kO_trenches https://reforger.armaplatform.com/workshop/60F65774B5CA0D1A |
@@ -683,7 +729,7 @@ The known failure: right shape, **no ground texture inside**, **open sides you c
 | Light leaks / see-through gaps in dugout or module joints | Gaps in the mesh itself, or no closed back wall | Close the mesh; add hidden colliders behind walls so players cannot clip into the earth | [COMM] Sammys Trench System 0.0.6 changelog https://reforger.armaplatform.com/workshop/6A0EC90DFE43E67B/changelog |
 | Players walk or shoot through walls | Collider missing, no `UBX_/UCX_/UTM_` prefix, no LayerPreset or `.gamemat` | Add colliders with a LayerPreset and SurfaceProperties, reimport | [WIKI] https://community.bistudio.com/wiki/Arma_Reforger:FBX_Import |
 | Open trench ends | The line of modules has no end caps | Close every end with an end piece or a sloped ramp of terrain | [INF] |
-| AI walks through the trench | Stale navmesh | Regenerate (or partially regenerate) both Soldiers and BTRLike navmeshes | [WIKI]/[COMM] |
+| Bots walk through the trench | Stale navmesh | Regenerate (or partially regenerate) both Soldiers and BTRLike navmeshes | [WIKI]/[COMM] |
 | Props float or sink after re-sculpting | Entity Y is absolute | Floaters Finder (Ctrl+Alt+Page Up), Snap and Orient to Terrain (Ctrl+PageDown), or Relative Y | [FILE] dump |
 
 ### 6.2 What can be written as text and what must be done by hand
@@ -695,7 +741,7 @@ The known failure: right shape, **no ground texture inside**, **open sides you c
 | A plugin that digs exact heights | Yes: a `.c` WorldEditorPlugin using `Get/SetTerrainSurfaceTile` | User reloads WB scripts (Ctrl+Shift+R), runs it, checks, saves |
 | Sculpt by brush (Flatten, Smooth) | No | Yes |
 | **Paint ground textures** | No (no API, `.ttile` is binary) | Yes: Paint tab. A mask PNG could be prepared outside and imported by hand |
-| Terrain holes | No (no API; binary) | Paint > Extra Surface Layer Operations. Avoid for trenches |
+| Terrain holes | No (no API; binary) | Terrain Tool **Holes** section (Add/Remove Hole, Enable/Disable Block), not Paint. Avoid for trenches |
 | New trench mesh | FBX must be modelled in a 3D tool | Register and Import, set materials and colliders |
 | Materials (.emat) | Yes, text | Check in Material Editor |
 | Navmesh | No (binary) | Navmesh Tool |
