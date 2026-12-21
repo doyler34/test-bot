@@ -2928,6 +2928,58 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gone.status, 200)
         self.assertIn("isn't available right now", await gone.text())
 
+    async def test_the_public_api_reads_and_hides_what_is_private(self):
+        self.config.site_hosts = ["oybgaming.com"]
+        host = {"Host": "oybgaming.com"}
+
+        async def get(path, status=200):
+            response = await self.client.get(path, headers=host)
+            self.assertEqual(response.status, status, path)
+            self.assertEqual(response.headers["Access-Control-Allow-Origin"], "*")
+            return await response.json()
+
+        with tempfile.TemporaryDirectory() as root:
+            bot_data(root)
+            self.client.app[STATS_KEY].data = Path(root)
+            self.client.app[STATS_KEY]._boards.clear()
+            index = await get("/api/v1")
+            self.assertIn("/api/v1/players/{id}", index["endpoints"])
+            self.assertEqual((await get("/api/v1/site"))["discord"], "https://discord.gg/oyb")
+            servers = await get("/api/v1/servers")
+            self.assertEqual((servers["online"], servers["playing"]), (1, 3))
+            self.assertEqual((await get("/api/v1/servers/server-1/history"))["samples"], [])
+            await get("/api/v1/servers/nope/history", 404)
+            board = await get("/api/v1/leaderboard?board=lifetime")
+            self.assertEqual(board["rows"], [{"place": 1, "name": "Sgt Havoc", "kills": 3, "deaths": 1, "kd": 3.0}])
+            self.assertEqual((await get("/api/v1/players?q=havoc"))["players"], [{"identity": HAVOC, "name": "Sgt Havoc"}])
+            await get("/api/v1/players?q=h", 400)
+            player = await get(f"/api/v1/players/{HAVOC}")
+            self.assertEqual((player["kills"], player["deaths"], player["kd"], player["playtime"]), (3, 1, 3.0, 10_000))
+            self.assertEqual(player["names"], ["Sgt Havoc"])
+            self.assertNotIn("discord", player)
+            self.assertNotIn("42", json.dumps(player))
+            await get("/api/v1/players/not-an-id", 404)
+            await get("/api/v1/players/00000000-0000-4000-8000-000000000000", 404)
+            kills = (await get("/api/v1/kills?limit=2"))["kills"]
+            self.assertEqual(len(kills), 2)
+            self.assertEqual(kills[0]["kind"], "kill")
+            self.assertEqual(set(kills[0]), {"server", "at", "killer", "killer_name", "victim", "victim_name", "kind",
+                                             "distance", "damage"})
+            self.assertEqual((await get("/api/v1/matches"))["matches"], [])
+            await get("/api/v1/kills?server=nope", 404)
+            ranks = await get("/api/v1/ranks")
+            self.assertEqual(ranks["ranks"][0]["name"], "Renegade")
+            self.assertIn("rules", await get("/api/v1/rules"))
+            await get("/api/v1/bans", 404)
+            before = Path(root, "account_links.sqlite3").read_bytes()
+            await get(f"/api/v1/players/{HAVOC}")
+            self.assertEqual(Path(root, "account_links.sqlite3").read_bytes(), before)
+        posted = await self.client.post("/api/v1/site", headers=host, data={"name": "x"})
+        self.assertEqual(posted.status, 405)
+        self.client.app[STATS_KEY].data = Path("/nonexistent")
+        self.assertEqual((await get("/api/v1/kills"))["kills"], [])
+        self.assertNotEqual((await self.client.get("/api/v1/servers", allow_redirects=False)).status, 200)
+
     async def test_the_ranks_page_follows_the_bots_own_rules(self):
         from bot.ranks.rank_rules import RANKS
         self.config.site_hosts = ["oybgaming.com"]

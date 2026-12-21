@@ -27,7 +27,7 @@ from bot.web import server as mortar_server
 from bot.mortar.solution import OUT_OF_RANGE, apply_wind, bearing, parse_grid, profiles
 from bot.mortar.wind import Wind
 
-from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_TEAMKILL
+from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_KILL, XP_PER_MATCH, XP_PER_TEAMKILL
 from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, stall, steamage, whois, workshop, xlsx
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
@@ -342,6 +342,8 @@ async def public_site(request, handler):
             return await site_mortar(request)
         if request.method == "GET" and (request.path == "/workshop" or request.path.startswith("/workshop/")):
             return await site_workshop(request)
+        if request.path.rstrip("/") == "/api/v1" or request.path.startswith("/api/v1/"):
+            return site_api(request)
         raise web.HTTPNotFound(text="Not found.")
     if request.path == "/robots.txt":
         return web.Response(text="User-agent: *\nDisallow: /\n")
@@ -968,6 +970,17 @@ def site_players(request):
                        found=len(rows), page=page, pages=pages, links=links, active="players")
 
 
+def rank_ladder():
+    ladder = []
+    for index, rank in enumerate(RANKS):
+        following = RANKS[index + 1] if index + 1 < len(RANKS) else None
+        ladder.append({"name": rank.name, "slug": rank.slug, "threshold": rank.threshold,
+                       "hours": round(rank.threshold * SECONDS_PER_XP / 3600),
+                       "gap": following.threshold - rank.threshold if following and index else None,
+                       "top": following is None, "start": index == 0})
+    return ladder
+
+
 def site_ranks(request):
     """How OYB ranks work, from the same rules the bot uses, and the insignia pictures."""
     parts = request.path.split("/")
@@ -979,14 +992,7 @@ def site_ranks(request):
         raise web.HTTPNotFound(text="No such insignia.")
     if request.path.rstrip("/") != "/ranks":
         raise web.HTTPNotFound(text="Not found.")
-    ladder = []
-    for index, rank in enumerate(RANKS):
-        following = RANKS[index + 1] if index + 1 < len(RANKS) else None
-        ladder.append({"name": rank.name, "slug": rank.slug, "threshold": rank.threshold,
-                       "hours": round(rank.threshold * SECONDS_PER_XP / 3600),
-                       "gap": following.threshold - rank.threshold if following and index else None,
-                       "top": following is None, "start": index == 0})
-    return render_site(request, "site_ranks.html", site_doc(request), ladder=ladder,
+    return render_site(request, "site_ranks.html", site_doc(request), ladder=rank_ladder(),
                        minutes_per_xp=SECONDS_PER_XP // 60, teamkill=-XP_PER_TEAMKILL, active="players")
 
 
@@ -1003,6 +1009,109 @@ def site_servers(request):
             return render_site(request, "site_server.html", doc, site=view, server=server, rules=site_rules(request),
                                active="servers")
     raise web.HTTPNotFound(text="No such server.")
+
+
+API_HEADERS = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=10"}
+API_PATHS = {
+    "/api/v1/site": "The site's name, tagline, about text and Discord invite.",
+    "/api/v1/servers": "Every listed server: online, players, slots, map, version and how to join.",
+    "/api/v1/servers/{id}/history?hours=24": "Players on one server over time, up to 168 hours.",
+    "/api/v1/leaderboard?board=weekly": "The weekly or all-time (board=lifetime) board: kills, deaths, K/D.",
+    "/api/v1/players?q=name": "Find players by name or ID.",
+    "/api/v1/players/{id}": "One player: playtime, kills, deaths, teamkills, K/D, sides, recent games, names.",
+    "/api/v1/matches?server=&limit=20": "Recorded games, newest first.",
+    "/api/v1/kills?server=&limit=50": "The newest kills, newest first. No positions.",
+    "/api/v1/ranks": "The rank ladder and how XP is earned.",
+    "/api/v1/rules": "The server rules.",
+}
+
+
+def api_number(request, name, default, top):
+    try:
+        return min(max(1, int(request.query.get(name, default))), top)
+    except ValueError:
+        return default
+
+
+def kd(kills, deaths):
+    return round(kills / deaths, 2) if deaths else float(kills)
+
+
+def site_api(request):
+    """The public API: read-only JSON from what the site shows and the bot records. Nothing
+    here can change anything, and nothing private (IPs, bans, notes, Discord links) is in it."""
+    if request.method == "OPTIONS":
+        return web.Response(headers={**API_HEADERS, "Access-Control-Allow-Methods": "GET",
+                                     "Access-Control-Allow-Headers": "Content-Type"})
+    if request.method != "GET":
+        return web.json_response({"error": "This API only reads."}, status=405, headers=API_HEADERS)
+    parts = [p for p in request.path.split("/")[3:] if p]
+    stats, doc = request.app[STATS], site_doc(request)
+    view = site_view(request, doc)
+    shown = {s["id"]: s for s in view["servers"]}
+
+    def reply(data, status=200):
+        return web.json_response(data, status=status, headers=API_HEADERS)
+
+    def missing(text):
+        return reply({"error": text}, 404)
+
+    def server_filter():
+        wanted = request.query.get("server", "")
+        return wanted if wanted in shown else None if wanted else ""
+
+    if not parts:
+        return reply({"version": 1, "endpoints": API_PATHS})
+    if parts == ["site"]:
+        return reply({key: doc[key] for key in ("name", "tagline", "about", "discord")})
+    if parts == ["servers"]:
+        return reply({"online": view["online"], "playing": view["playing"], "slots": view["slots"],
+                      "health": view["health"], "servers": view["servers"]})
+    if len(parts) == 3 and parts[0] == "servers" and parts[2] == "history":
+        server = shown.get(parts[1]) or next((s for s in shown.values() if s["slug"] == parts[1]), None)
+        if not server:
+            return missing("No such server.")
+        hours = api_number(request, "hours", 24, 168)
+        samples = request.app[DB].server_samples(server["id"], now() - hours * 3600)
+        return reply({"server": server["id"], "hours": hours,
+                      "samples": [{"at": r["at"], "players": r["players"]} for r in samples]})
+    if parts == ["leaderboard"]:
+        kind = "lifetime" if request.query.get("board") == "lifetime" else "weekly"
+        board = stats.standings(kind) or {"week": "", "rows": []}
+        limit = api_number(request, "limit", 500, 500)
+        rows = [{"place": place, "name": r["name"], "kills": r["kills"], "deaths": r["deaths"],
+                 "kd": kd(r["kills"], r["deaths"])} for place, r in enumerate(board["rows"][:limit], start=1)]
+        return reply({"board": kind, "since": board["week"], "players": len(board["rows"]), "rows": rows})
+    if parts == ["players"]:
+        text = " ".join(request.query.get("q", "").split())[:40]
+        if len(text) < 2:
+            return reply({"error": "Search with at least 2 characters: ?q=name"}, 400)
+        return reply({"players": stats.search(text, limit=api_number(request, "limit", 25, 50))})
+    if len(parts) == 2 and parts[0] == "players":
+        identity = parts[1].lower()
+        player = stats.public_player(identity) if valid_identity(identity) else None
+        if not player:
+            return missing("No such player.")
+        names = [r["name"] for r in request.app[DB].player_names(identity)]
+        return reply({"id": identity, **player, "kd": kd(player["kills"], player["deaths"]),
+                      "names": names or ([player["name"]] if player["name"] else [])})
+    if parts == ["matches"]:
+        server = server_filter()
+        if server is None:
+            return missing("No such server.")
+        return reply({"matches": stats.matches(api_number(request, "limit", 20, 100), server)})
+    if parts == ["kills"]:
+        server = server_filter()
+        if server is None:
+            return missing("No such server.")
+        return reply({"kills": stats.kills(api_number(request, "limit", 50, 200), server)})
+    if parts == ["ranks"]:
+        return reply({"ranks": [{k: r[k] for k in ("name", "slug", "threshold", "hours")} for r in rank_ladder()],
+                      "xp": {"minutes_per_xp": SECONDS_PER_XP // 60, "kill": XP_PER_KILL, "teamkill": XP_PER_TEAMKILL,
+                             "match": XP_PER_MATCH}})
+    if parts == ["rules"]:
+        return reply({"rules": site_rules(request)})
+    return missing("Not found. See /api/v1 for the list.")
 
 
 async def site_workshop(request):

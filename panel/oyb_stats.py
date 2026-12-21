@@ -25,6 +25,16 @@ def _open(path: Path):
         return None
 
 
+def _unix(moment) -> int | None:
+    """The bot writes times on the box's own clock with no zone; the panel runs on the same box."""
+    if isinstance(moment, str):
+        try:
+            moment = datetime.fromisoformat(moment)
+        except ValueError:
+            return None
+    return int(moment.timestamp()) if isinstance(moment, datetime) else None
+
+
 def _one(db, sql, *args):
     try:
         return db.execute(sql, args).fetchone()
@@ -115,6 +125,83 @@ class OybStats:
                     stats["discord"] = link[0]
                     found = True
         return stats if found else None
+
+    def public_player(self, identity: str) -> dict | None:
+        """What the public API shows about one player: everything player() has bar the Discord link,
+        and their kills and deaths on each side."""
+        found = self.player(identity)
+        if found is None:
+            return None
+        shown = {key: value for key, value in found.items() if key != "discord"}
+        shown["matches"] = [{**m, "started": _unix(m["started"])} for m in found["matches"]]
+        shown["sides"] = []
+        links = _open(self.data / "account_links.sqlite3")
+        if links:
+            with closing(links):
+                try:
+                    shown["sides"] = [{"side": side, "kills": kills, "deaths": deaths, "teamkills": teamkills}
+                                      for side, kills, deaths, teamkills in links.execute(
+                                          "SELECT faction, player_kills, deaths, teamkills FROM combat_faction_totals"
+                                          " WHERE identity = ? ORDER BY player_kills DESC", (identity,))]
+                except sqlite3.Error:
+                    pass
+        return shown
+
+    def names(self, identities) -> dict[str, str]:
+        """The name each player last played under, for a list of identities."""
+        wanted = [i for i in dict.fromkeys(identities) if i]
+        found = {}
+        playtime = _open(self.data / "playtime.sqlite3") if wanted else None
+        if playtime:
+            with closing(playtime):
+                for start in range(0, len(wanted), 500):
+                    chunk = wanted[start:start + 500]
+                    marks = ",".join("?" * len(chunk))
+                    try:
+                        for identity, name in playtime.execute(
+                                f"SELECT identity, name FROM totals WHERE identity IN ({marks}) AND name <> ''"
+                                " ORDER BY seconds", chunk):
+                            found[identity] = name
+                    except sqlite3.Error:
+                        pass
+        return found
+
+    def matches(self, limit: int = 20, server: str = "") -> list[dict]:
+        """The games the bot has recorded, newest first."""
+        links = _open(self.data / "account_links.sqlite3")
+        if not links:
+            return []
+        with closing(links):
+            try:
+                rows = links.execute(
+                    "SELECT m.server, m.started, m.ended, m.name, n.number FROM combat_matches m"
+                    " LEFT JOIN combat_match_numbers n ON n.server = m.server AND n.started = m.started"
+                    " WHERE ? = '' OR m.server = ? ORDER BY m.started DESC LIMIT ?",
+                    (server, server, limit)).fetchall()
+            except sqlite3.Error:
+                return []
+        return [{"server": s, "started": _unix(start), "ended": _unix(end), "name": name or "", "number": number}
+                for s, start, end, name, number in rows]
+
+    def kills(self, limit: int = 50, server: str = "") -> list[dict]:
+        """The newest kills, without anyone's position. A kill by the AI or the world has no killer."""
+        links = _open(self.data / "account_links.sqlite3")
+        if not links:
+            return []
+        with closing(links):
+            try:
+                rows = links.execute(
+                    "SELECT server, occurred, killer, victim, relation, distance, damage_type FROM combat_events"
+                    " WHERE ? = '' OR server = ? ORDER BY occurred DESC LIMIT ?", (server, server, limit)).fetchall()
+            except sqlite3.Error:
+                return []
+        named = self.names([r[2] for r in rows] + [r[3] for r in rows])
+        return [{"server": s, "at": _unix(at), "killer": killer if killer and killer != victim else None,
+                 "killer_name": named.get(killer, "") if killer and killer != victim else "",
+                 "victim": victim, "victim_name": named.get(victim, ""),
+                 "kind": "suicide" if killer and killer == victim else "teamkill" if relation == "TK" else "kill",
+                 "distance": round(distance) if distance is not None else None, "damage": damage or ""}
+                for s, at, killer, victim, relation, distance, damage in rows]
 
     def health(self, identity: str = "") -> dict:
         """What the panel finds in the bot's data folder, errors and all, for when
