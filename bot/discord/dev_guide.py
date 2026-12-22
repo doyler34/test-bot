@@ -29,15 +29,20 @@ CARDS = [
         "**⛔ You can't**\n"
         "• Touch the **panel** (OYB Control), its settings or its code. It runs the servers and holds staff tools.\n"
         "• Change anything live yourself: the bot, the panel, the game servers or AMP. "
-        "An owner puts reviewed work live.\n"
+        "A main dev puts approved work live.\n"
         "• Publish a mod as public, or under your own name for OYB\n"
         "• Share player data, IPs, ban lists, tokens or passwords, here or anywhere else",
         "---",
         "**How work goes in**\n"
         "1. Make your change on your own branch.\n"
         "2. Open a pull request and say what it does and how you tested it.\n"
-        "3. The checks run. An owner reviews it.\n"
-        "4. Once approved, an owner merges it and puts it live.",
+        "3. The checks run. A main dev reviews it.\n"
+        "4. Once a main dev approves it, it's merged and put live.",
+        "**Main devs**\n"
+        "• Gazlagom\n"
+        "• burd\n"
+        "• dk\n"
+        "Every change is approved by one of them before it goes in.",
         look.small("Ask here if anything is unclear"),
     ]),
     (7124, "info", "## 🌐 Website", [
@@ -93,8 +98,8 @@ CARDS = [
         "what it does, how to test it, what's done and what isn't.\n"
         "2. Prefix your log lines with the mod's tag (like `OYB_CORE`) so they can be filtered.\n"
         "3. Test it in Workbench. Say what you tested and paste the log lines.\n"
-        "4. Open a pull request. Nothing is published until an owner has reviewed it.\n"
-        "5. Once it's approved, an owner publishes it unlisted and adds it to a test server first. "
+        "4. Open a pull request. Nothing is published until a main dev has approved it.\n"
+        "5. Once it's approved, a main dev publishes it unlisted and adds it to a test server first. "
         "It only goes on the main servers after that.",
         look.small("Tested in Workbench is not tested on a server. Say which one you did."),
     ]),
