@@ -1,0 +1,129 @@
+"""The OYB dev channel: what devs can work on, how, and what they must leave alone.
+
+The guide is a few cards in one channel (DEV_CHANNEL_ID). Who sees the channel is
+up to its Discord permissions: make it private to the dev role. The cards are
+posted once and edited when the wording here changes, so a restart never posts
+them twice. Change the text below and restart the bot to update them.
+"""
+import logging
+
+import discord
+
+from bot.config import dev_channel_id
+from bot.discord import look
+
+LOG = logging.getLogger("reforger.devguide")
+
+WEBSITE_REPO = "https://github.com/OYB-Gaming/oyb-website"
+API = "https://oybgaming.com/api/v1"
+
+CARDS = [
+    (7123, "info", "## 🛠️ OYB devs: start here", [
+        "This channel is for OYB devs only. It covers the three things you can work on: "
+        "the **website**, the **bot** and **OYB mods**.",
+        "---",
+        "**✅ You can**\n"
+        "• Change anything on the website: new pages, restyles, stats from the API\n"
+        "• Suggest and write bot features, sent in for review\n"
+        "• Make OYB mods, kept unlisted and sent in for review",
+        "**⛔ You can't**\n"
+        "• Touch the **panel** (OYB Control), its settings or its code. It runs the servers and holds staff tools.\n"
+        "• Change anything live yourself: the bot, the panel, the game servers or AMP. "
+        "An owner puts reviewed work live.\n"
+        "• Publish a mod as public, or under your own name for OYB\n"
+        "• Share player data, IPs, ban lists, tokens or passwords, here or anywhere else",
+        "---",
+        "**How work goes in**\n"
+        "1. Make your change on your own branch.\n"
+        "2. Open a pull request and say what it does and how you tested it.\n"
+        "3. The checks run. An owner reviews it.\n"
+        "4. Once approved, an owner merges it and puts it live.",
+        look.small("Ask here if anything is unclear"),
+    ]),
+    (7124, "info", "## 🌐 Website", [
+        f"**Repo:** {WEBSITE_REPO}\n"
+        "Plain HTML, CSS and JavaScript in `site/`. No build step, nothing to install.",
+        "**Starter pack**\n"
+        "The repo starts with the current site rebuilt on the API, plus:\n"
+        "• `README.md`: how to work on it and which file is which page\n"
+        "• `API.md`: every API address and what it returns\n"
+        "• `tools/check.py`: the check every change has to pass",
+        "**Working on it**\n"
+        "• Run it locally: `python3 -m http.server -d site 8000`, then open `localhost:8000`. "
+        "Pages read the live API, so you see real numbers.\n"
+        "• Run `python3 tools/check.py` before you push.\n"
+        "• Passing changes on `main` go live on oybgaming.com by themselves.",
+        "**Rules**\n"
+        "• Put every name from the API through `esc()`: players pick their own names\n"
+        "• No scripts or styles from other websites, no forms, no keys in the repo\n"
+        "• Need data the API doesn't give? Ask here for a new API address",
+        look.small(f"API: {API}"),
+    ]),
+    (7125, "info", "## 🤖 Bot: how it's built", [
+        "Python with discord.py. Every part of the bot is a **feature**, and each feature runs as its own **cog**.",
+        "**A feature is**\n"
+        "• a **background job** (an `async def run()` loop), and/or\n"
+        "• the **Discord events** it listens to, and/or\n"
+        "• the **slash commands** it owns.",
+        "**What the cog system does for you**\n"
+        "• Each feature starts and stops on its own.\n"
+        "• If one crashes, it is logged and started again a minute later. The rest carry on.\n"
+        "• Any feature can be switched off without a code change: `BOT_FEATURES_OFF=heli_board,mortar`",
+        "**Adding a feature**\n"
+        "1. Put it in its own file in `bot/discord/`, as a class with a `run()` job.\n"
+        "2. Register it in `server_notifications.py`:\n"
+        "`self.feature(\"my_feature\", owner=self.my_feature, job=\"run\")`\n"
+        "3. Channel IDs and settings come from `.env` through `bot/config.py`. Never hard-code them.\n"
+        "4. Messages use `look.card()` so they match the rest. Use `look.keep()` for a message that updates itself.\n"
+        "5. Add tests in `tests/`. Run all of them: `python -m unittest discover -s tests`",
+        "**Rules**\n"
+        "• Never block the bot: slow work goes in `asyncio.to_thread`\n"
+        "• No new packages without asking first\n"
+        "• The panel's code (`panel/`) is off limits",
+    ]),
+    (7126, "info", "## 🎮 OYB mods", [
+        "OYB mods are Arma Reforger Workshop mods made for our servers, built in Workbench.",
+        "**Rules**\n"
+        "• Always publish as **Unlisted**. Never Public.\n"
+        "• Publish under OYB, not your own name, and only once the code has been reviewed and approved.\n"
+        "• Don't use other people's assets or code without their permission.\n"
+        "• Never add licence checks, online calls or anything that phones home.",
+        "**How a mod gets made**\n"
+        "1. The mod's code goes in the repo under `mod/<ModName>` with a `README.md`: "
+        "what it does, how to test it, what's done and what isn't.\n"
+        "2. Prefix your log lines with the mod's tag (like `OYB_CORE`) so they can be filtered.\n"
+        "3. Test it in Workbench. Say what you tested and paste the log lines.\n"
+        "4. Open a pull request. Nothing is published until an owner has reviewed it.\n"
+        "5. Once it's approved, an owner publishes it unlisted and adds it to a test server first. "
+        "It only goes on the main servers after that.",
+        look.small("Tested in Workbench is not tested on a server. Say which one you did."),
+    ]),
+]
+
+
+def cards():
+    return [(mark, look.card(title, *blocks, kind=kind, marker=mark)) for mark, kind, title, blocks in CARDS]
+
+
+class DevGuide:
+    def __init__(self, bot):
+        self.bot = bot
+
+    async def run(self):
+        wanted = dev_channel_id()
+        if wanted is None:
+            return
+        await self.bot.wait_until_ready()
+        guild = self.bot.get_guild(self.bot.config.guild_id)
+        channel = guild.get_channel(wanted) if guild else None
+        if channel is None and guild is not None:
+            try:
+                channel = await guild.fetch_channel(wanted)
+            except discord.HTTPException:
+                channel = None
+        if not isinstance(channel, discord.TextChannel):
+            LOG.warning("DEV_CHANNEL_ID %s is not a text channel I can see", wanted)
+            return
+        for mark, card in cards():
+            await look.keep(channel, self.bot.user.id, card, mark)
+        LOG.info("Dev guide is up in #%s", channel.name)

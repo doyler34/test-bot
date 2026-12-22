@@ -98,6 +98,11 @@ def heli_board_channel_id() -> int | None:
     return _channel_id("HELI_BOARD_CHANNEL_ID", None)
 
 
+def dev_channel_id() -> int | None:
+    """Where the dev guide is posted. Unset turns it off."""
+    return _channel_id("DEV_CHANNEL_ID", None)
+
+
 def mortar_command_enabled() -> bool:
     """Offer /mortar in Discord. On unless MORTAR_COMMAND_ENABLED says off."""
     return os.getenv("MORTAR_COMMAND_ENABLED", "on").strip().lower() not in ("0", "false", "no", "off")

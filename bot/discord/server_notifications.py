@@ -33,6 +33,7 @@ from bot.web.server import MortarWeb
 from bot.discord.leaderboard_display import LeaderboardDisplay
 from bot.discord.weekly_winners import WeeklyWinners
 from bot.discord.heli_board import HeliBoard
+from bot.discord.dev_guide import DevGuide
 from bot.discord.live_board import LiveBoard
 from bot.discord.match_results import MatchResults
 from bot.ranks.message_xp import award_message
@@ -171,6 +172,7 @@ class NotificationBot(OybBot):
         self.match_results = MatchResults(self)
         self.live_board = LiveBoard(self)
         self.heli_board = HeliBoard(self)
+        self.dev_guide = DevGuide(self)
         self.combat_ingestor = CombatIngestor(self)
         self.server_stats = ServerStats(self)
         self.maintenance = Maintenance(self)
@@ -201,6 +203,7 @@ class NotificationBot(OybBot):
         self.feature("mortar", owner=self.mortar_web, job="run", close="close",
                      slash=(self.mortar_command.command,) if mortar_command_enabled() else ())
         self.feature("help", slash=(self.help_slash.command,))
+        self.feature("dev_guide", owner=self.dev_guide, job="run")
 
     async def setup_hook(self):
         self.leaderboard_display.register()
