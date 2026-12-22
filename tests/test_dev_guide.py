@@ -11,7 +11,7 @@ class Target(SimpleNamespace):
     __hash__ = object.__hash__
 
 from bot.discord import look
-from bot.discord.dev_guide import CARDS, DevGuide, cards, lock
+from bot.discord.dev_guide import CARDS, PAGES, DevGuide, guide_card, lock, page
 
 
 class DevGuideTests(unittest.IsolatedAsyncioTestCase):
@@ -44,15 +44,37 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         self.history.append(message)
         return message
 
-    async def test_each_card_is_posted_once_and_a_restart_posts_nothing_new(self):
+    async def test_one_message_with_a_button_per_page_and_a_restart_posts_nothing_new(self):
         with patch("bot.discord.dev_guide.dev_channel_id", return_value=99):
             await DevGuide(self.bot).run()
-            self.assertEqual(self.channel.send.await_count, len(CARDS))
             await DevGuide(self.bot).run()
-        self.assertEqual(self.channel.send.await_count, len(CARDS))
-        for message in self.history:
-            message.edit.assert_not_awaited()
-        self.assertIn("start here", look.message_text(self.history[0]))
+        self.channel.send.assert_awaited_once()
+        self.history[0].edit.assert_not_awaited()
+        view = self.channel.send.await_args.kwargs["view"]
+        self.assertIn("start here", look.view_text(view))
+        ids = [item.custom_id for item in view.walk_children() if isinstance(item, discord.ui.Button)]
+        self.assertEqual(ids, [f"oyb:dev:{key}" for key in PAGES])
+
+    async def test_the_old_separate_cards_are_taken_down(self):
+        for mark in (7124, 7125, 7126):
+            await self.posted(page(mark, marker=mark))
+        old = list(self.history)
+        for message in old:
+            message.delete = AsyncMock()
+        with patch("bot.discord.dev_guide.dev_channel_id", return_value=99):
+            await DevGuide(self.bot).run()
+        for message in old:
+            message.delete.assert_awaited_once()
+
+    async def test_a_button_shows_its_page_only_to_whoever_pressed_it(self):
+        reply = AsyncMock()
+        press = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "oyb:dev:mods"},
+                                response=SimpleNamespace(send_message=reply))
+        self.assertTrue(await DevGuide(self.bot).handle(press))
+        self.assertTrue(reply.await_args.kwargs["ephemeral"])
+        self.assertIn("Unlisted", look.view_text(reply.await_args.kwargs["view"]))
+        other = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "oyb:w:link"})
+        self.assertFalse(await DevGuide(self.bot).handle(other))
 
     async def test_only_the_dev_role_and_the_bot_can_see_the_channel(self):
         self.channel.overwrites = {Target(name="Staff"): discord.PermissionOverwrite(view_channel=True)}
@@ -78,7 +100,7 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         self.channel.edit.side_effect = discord.Forbidden(Mock(status=403, reason="no"), "missing perms")
         with patch("bot.discord.dev_guide.dev_channel_id", return_value=99):
             await DevGuide(self.bot).run()
-        self.assertEqual(self.channel.send.await_count, len(CARDS))
+        self.channel.send.assert_awaited_once()
 
     async def test_nothing_happens_without_a_channel(self):
         with patch("bot.discord.dev_guide.dev_channel_id", return_value=None):
@@ -90,10 +112,12 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         for path in Path("bot").rglob("*.py"):
             if path.name != "dev_guide.py":
                 used |= {int(n) for n in re.findall(r"\b(7[01]\d\d)\b", path.read_text())}
-        for mark, view in cards():
+        views = [guide_card()] + [page(mark) for _, _, mark in PAGES.values()]
+        for mark, *_ in CARDS:
             self.assertNotIn(mark, used)
+        for view in views:
             self.assertLessEqual(len(look.view_text(view)), look.TEXT_LIMIT)
-        text = " ".join(look.view_text(view) for _, view in cards())
+        text = " ".join(look.view_text(view) for view in views)
         self.assertIn("Unlisted", text)
         self.assertIn("panel", text.lower())
 

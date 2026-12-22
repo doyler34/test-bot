@@ -203,7 +203,7 @@ class NotificationBot(OybBot):
         self.feature("mortar", owner=self.mortar_web, job="run", close="close",
                      slash=(self.mortar_command.command,) if mortar_command_enabled() else ())
         self.feature("help", slash=(self.help_slash.command,))
-        self.feature("dev_guide", owner=self.dev_guide, job="run")
+        self.feature("dev_guide", owner=self.dev_guide, job="run", events={"on_interaction": self.dev_page})
 
     async def setup_hook(self):
         self.leaderboard_display.register()
@@ -240,6 +240,12 @@ class NotificationBot(OybBot):
             await self.welcome.handle(interaction)
         except Exception:
             logger.exception("Start here button failed")
+
+    async def dev_page(self, interaction):
+        try:
+            await self.dev_guide.handle(interaction)
+        except Exception:
+            logger.exception("Dev guide button failed")
 
     async def award_post(self, message):
         await award_message(self, message)
