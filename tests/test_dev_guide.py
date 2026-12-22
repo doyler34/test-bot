@@ -6,8 +6,12 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
+
+class Target(SimpleNamespace):
+    __hash__ = object.__hash__
+
 from bot.discord import look
-from bot.discord.dev_guide import CARDS, DevGuide, cards
+from bot.discord.dev_guide import CARDS, DevGuide, cards, lock
 
 
 class DevGuideTests(unittest.IsolatedAsyncioTestCase):
@@ -17,7 +21,14 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         self.history = []
         self.channel.history = Mock(side_effect=lambda limit: self.replay())
         self.channel.send = AsyncMock(side_effect=self.posted)
-        guild = SimpleNamespace(get_channel=Mock(return_value=self.channel), fetch_channel=AsyncMock())
+        self.channel.overwrites = {}
+        self.channel.edit = AsyncMock(side_effect=lambda overwrites, reason: setattr(self.channel, "overwrites", overwrites))
+        self.everyone, self.me = Target(name="@everyone"), Target(name="bot")
+        self.dev = Target(name="OYB Dev")
+        guild = SimpleNamespace(get_channel=Mock(return_value=self.channel), fetch_channel=AsyncMock(),
+                                roles=[self.everyone, self.dev], default_role=self.everyone, me=self.me,
+                                create_role=AsyncMock())
+        self.guild = guild
         self.bot = SimpleNamespace(user=SimpleNamespace(id=5), config=SimpleNamespace(guild_id=1),
                                    get_guild=Mock(return_value=guild), wait_until_ready=AsyncMock())
 
@@ -42,6 +53,32 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         for message in self.history:
             message.edit.assert_not_awaited()
         self.assertIn("start here", look.message_text(self.history[0]))
+
+    async def test_only_the_dev_role_and_the_bot_can_see_the_channel(self):
+        self.channel.overwrites = {Target(name="Staff"): discord.PermissionOverwrite(view_channel=True)}
+        await lock(self.guild, self.channel)
+        shown = self.channel.overwrites
+        self.assertEqual(set(shown), {self.everyone, self.dev, self.me})
+        self.assertFalse(shown[self.everyone].view_channel)
+        self.assertTrue(shown[self.dev].view_channel)
+        self.assertTrue(shown[self.me].view_channel)
+        await lock(self.guild, self.channel)
+        self.channel.edit.assert_awaited_once()          # already right, so left alone
+        self.guild.create_role.assert_not_awaited()
+
+    async def test_the_role_is_made_when_missing(self):
+        self.guild.roles = [self.everyone]
+        self.guild.create_role.return_value = self.dev
+        await lock(self.guild, self.channel)
+        self.assertEqual(self.guild.create_role.await_args.kwargs["name"], "OYB Dev")
+        self.assertFalse(self.guild.create_role.await_args.kwargs["permissions"].value)
+        self.assertTrue(self.channel.overwrites[self.dev].view_channel)
+
+    async def test_a_failed_lock_still_posts_the_guide(self):
+        self.channel.edit.side_effect = discord.Forbidden(Mock(status=403, reason="no"), "missing perms")
+        with patch("bot.discord.dev_guide.dev_channel_id", return_value=99):
+            await DevGuide(self.bot).run()
+        self.assertEqual(self.channel.send.await_count, len(CARDS))
 
     async def test_nothing_happens_without_a_channel(self):
         with patch("bot.discord.dev_guide.dev_channel_id", return_value=None):

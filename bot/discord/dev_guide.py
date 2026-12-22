@@ -1,7 +1,8 @@
 """The OYB dev channel: what devs can work on, how, and what they must leave alone.
 
-The guide is a few cards in one channel (DEV_CHANNEL_ID). Who sees the channel is
-up to its Discord permissions: make it private to the dev role. The cards are
+The guide is a few cards in one channel (DEV_CHANNEL_ID). The bot keeps that
+channel to the OYB Dev role: everyone else is shut out, and any other permission
+set on it is replaced. The role is made if it isn't there. The cards are
 posted once and edited when the wording here changes, so a restart never posts
 them twice. Change the text below and restart the bot to update them.
 """
@@ -14,12 +15,13 @@ from bot.discord import look
 
 LOG = logging.getLogger("reforger.devguide")
 
+DEV_ROLE = "OYB Dev"
 WEBSITE_REPO = "https://github.com/OYB-Gaming/oyb-website"
 API = "https://oybgaming.com/api/v1"
 
 CARDS = [
     (7123, "info", "## 🛠️ OYB devs: start here", [
-        "This channel is for OYB devs only. It covers the three things you can work on: "
+        "This channel is only for members with the **OYB Dev** role. It covers the three things you can work on: "
         "the **website**, the **bot** and **OYB mods**.",
         "---",
         "**✅ You can**\n"
@@ -106,6 +108,35 @@ CARDS = [
 ]
 
 
+def dev_role(guild):
+    return next((r for r in guild.roles if r.name.lower() == DEV_ROLE.lower()), None)
+
+
+def overwrites(guild, role):
+    return {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        role: discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=True),
+        guild.me: discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=True,
+                                              manage_messages=True),
+    }
+
+
+async def lock(guild, channel):
+    """Keep the channel to the OYB Dev role. A failure is logged and the guide still goes up."""
+    try:
+        role = dev_role(guild)
+        if role is None:
+            role = await guild.create_role(name=DEV_ROLE, permissions=discord.Permissions.none(),
+                                           reason="OYB devs: the dev channel is theirs")
+            LOG.info("Made the %s role", DEV_ROLE)
+        wanted = overwrites(guild, role)
+        if channel.overwrites != wanted:
+            await channel.edit(overwrites=wanted, reason="Dev channel is for the OYB Dev role only")
+            LOG.info("#%s is now for the %s role only", channel.name, DEV_ROLE)
+    except discord.HTTPException:
+        LOG.exception("Could not lock the dev channel to %s; check Manage Roles and Manage Channels", DEV_ROLE)
+
+
 def cards():
     return [(mark, look.card(title, *blocks, kind=kind, marker=mark)) for mark, kind, title, blocks in CARDS]
 
@@ -129,6 +160,7 @@ class DevGuide:
         if not isinstance(channel, discord.TextChannel):
             LOG.warning("DEV_CHANNEL_ID %s is not a text channel I can see", wanted)
             return
+        await lock(guild, channel)
         for mark, card in cards():
             await look.keep(channel, self.bot.user.id, card, mark)
         LOG.info("Dev guide is up in #%s", channel.name)
