@@ -10,7 +10,7 @@
       <section class="card">
         <h2>What each server is called in Discord</h2>
         <p class="muted">Used everywhere the bot names a server: the SERVER STATUS channels, the #servers card, match alerts and results, and the match-notification buttons. Leave a box empty to keep the default.</p>
-        <p class="muted"><b>Show in SERVER STATUS</b> off removes that server's status channel from Discord (on puts it back). <b>Follows</b> picks which AMP server it shows; the bot switches over within a minute, no restart.</p>
+        <p class="muted"><b>Show in SERVER STATUS</b> off removes that server's status channel from Discord, and takes the server off the #servers card and the match-notification buttons (on puts it all back). <b>Follows</b> picks which AMP server it shows; the bot switches over within a minute, no restart.</p>
         {% if not servers %}
         <p class="warn">The bot hasn't sent its list of servers yet. Make sure it's running and has been updated, then reload this page.</p>
         {% endif %}

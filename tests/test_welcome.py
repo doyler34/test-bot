@@ -444,6 +444,8 @@ class WelcomeTests(unittest.IsolatedAsyncioTestCase):
             card = server_notifications.servers_blocks(self.bot)
         self.assertEqual(card[:2], ["## " + server_notifications.SERVERS_TITLE, "Hello"])
         self.assertTrue(card[3].endswith("\n🟢 up\n**Settings:** Everon, 128 players"))
+        with patch.object(server_notifications.server_stats, "HIDDEN", {"server-1"}):
+            self.assertEqual(len(server_notifications.servers_blocks(self.bot)), 2)
         rules = server_notifications.rules_blocks(self.bot)
         self.assertEqual(rules, ["## " + server_notifications.RULES_TITLE, "• Be nice"])
 

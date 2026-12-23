@@ -5,10 +5,15 @@ Each server gets its own mentionable role with no permissions, members opt in
 from a panel of buttons, and the match alert mentions that role rather than
 everyone in the guild.
 """
+import logging
+
 import discord
+
+LOG = logging.getLogger("reforger.notification_roles")
 
 PANEL_MARKER = "OYB • Match notifications"
 
+# What the roles were called before they followed the server names; used to find them again.
 NAMES = {"server-1": "Server One", "server-2": "Server Two", "server-3": "Server Three"}
 
 
@@ -19,22 +24,29 @@ def safe_role(role, guild):
 
 
 async def prepare_role(bot, guild, server):
+    from bot.discord.server_stats import label_for
     bot.store.db.execute("CREATE TABLE IF NOT EXISTS notification_roles (server TEXT PRIMARY KEY, role INTEGER NOT NULL)")
     bot.store.db.commit()
     row = bot.store.db.execute("SELECT role FROM notification_roles WHERE server=?", (server.id,)).fetchone()
     role = guild.get_role(row[0]) if row else None
     if role is None:
-        name = NAMES.get(server.id, server.name + " Notifications")
-        matches = [r for r in guild.roles if r.name == name]
+        old = NAMES.get(server.id, server.name + " Notifications")
+        matches = [r for r in guild.roles if r.name == old]
         if len(matches) > 1:
-            raise RuntimeError(f"Multiple notification roles named {name}; resolve duplicates")
+            raise RuntimeError(f"Multiple notification roles named {old}; resolve duplicates")
         role = matches[0] if matches else await guild.create_role(
-            name=name, permissions=discord.Permissions.none(), mentionable=True,
+            name=label_for(server)[:100], permissions=discord.Permissions.none(), mentionable=True,
             reason="OYB opt-in match notifications")
     if not safe_role(role, guild):
         raise RuntimeError("Notification role must have no permissions and be below the bot role")
     if not role.mentionable:
         role = await role.edit(mentionable=True, reason="Allow opt-in match role mentions")
+    name = label_for(server)[:100]
+    if role.name != name:
+        try:
+            role = await role.edit(name=name, reason="Server name changed in OYB Control") or role
+        except discord.HTTPException:
+            LOG.warning("Couldn't rename the %s notification role to %s", role.name, name)
     with bot.store.db:
         bot.store.db.execute("INSERT OR REPLACE INTO notification_roles VALUES (?,?)", (server.id, role.id))
     bot.roles_by_server[server.id] = role
@@ -88,9 +100,9 @@ class ServersNotificationView(discord.ui.View):
     def __init__(self, bot):
         super().__init__(timeout=None)
         self.bot = bot
-        from bot.discord.server_stats import label_for
+        from bot.discord.server_stats import HIDDEN, label_for
         for server in bot.config.servers:
-            if not server.enabled:
+            if not server.enabled or server.id in HIDDEN:
                 continue
             button = discord.ui.Button(
                 label=f"🔔 {label_for(server)}"[:80], style=discord.ButtonStyle.primary,
@@ -113,11 +125,14 @@ async def prepare_notifications(bot, guild, channel):
     Posted once and edited afterwards, the way the faction picker is, so the
     panel stays a single message however many times the bot restarts.
     """
-    from bot.discord.server_stats import label_for
+    from bot.discord.server_stats import HIDDEN, label_for
     bot.notification_channel = channel
     ready = []
     for server in bot.config.servers:
-        if server.enabled:
+        if server.id in HIDDEN:
+            # No button to turn it off any more, so its match posts stop pinging too.
+            bot.roles_by_server.pop(server.id, None)
+        elif server.enabled:
             await prepare_role(bot, guild, server)
             ready.append(label_for(server))
     if not ready:

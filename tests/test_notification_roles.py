@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 import discord
-from bot.discord import look
+from bot.discord import look, server_stats
 from bot.discord.notification_roles import (PANEL_MARKER, NotificationView,
                                             prepare_notifications, prepare_role)
 from bot.storage.notification_store import NotificationStore
@@ -22,6 +22,7 @@ class Fixture:
         self.role.permissions = discord.Permissions.none()
         self.role.managed = False
         self.role.mentionable = True
+        self.role.edit = AsyncMock(return_value=self.role)
         self.role.is_default.return_value = False
         top = Mock(spec=discord.Role)
         top.__gt__ = Mock(return_value=True)
@@ -44,6 +45,17 @@ class RoleTests(Fixture, unittest.IsolatedAsyncioTestCase):
         await prepare_role(self.bot, self.guild, self.server)
         self.guild.create_role.assert_awaited_once()
         self.assertEqual(self.bot.roles_by_server["server-1"].id, 77)
+
+    async def test_role_follows_the_published_server_name(self):
+        with patch.dict(server_stats.OVERRIDES, {"server-1": "Main"}):
+            await prepare_role(self.bot, self.guild, self.server)
+        self.assertEqual(self.role.edit.await_args.kwargs["name"], "Main")
+
+    async def test_failed_rename_keeps_the_role(self):
+        self.role.edit = AsyncMock(side_effect=discord.Forbidden(
+            SimpleNamespace(status=403, reason="Forbidden"), "Missing Permissions"))
+        await prepare_role(self.bot, self.guild, self.server)
+        self.assertIs(self.bot.roles_by_server["server-1"], self.role)
 
     async def test_reject_permission_bearing_role(self):
         self.guild.roles = [self.role]
@@ -127,6 +139,18 @@ class PanelTests(Fixture, unittest.IsolatedAsyncioTestCase):
         await prepare_notifications(self.bot, self.guild, self.channel)
         posted.delete.assert_awaited_once()
         self.channel.send.assert_awaited_once()
+
+    async def test_hidden_server_has_no_button_and_no_ping(self):
+        two = SimpleNamespace(id="server-2", name="Server 2", enabled=True)
+        self.bot.config.servers += (two,)
+        self.bot.roles_by_server["server-2"] = self.role
+        self.addCleanup(server_stats.HIDDEN.clear)
+        server_stats.HIDDEN.add("server-2")
+        await prepare_notifications(self.bot, self.guild, self.channel)
+        view = self.channel.send.await_args.kwargs["view"]
+        self.assertNotIn("3x Everon", look.view_text(view))
+        self.assertEqual(len(view.inner.children), 1)
+        self.assertEqual(list(self.bot.roles_by_server), ["server-1"])
 
     async def test_only_enabled_servers_get_a_role(self):
         await prepare_notifications(self.bot, self.guild, self.channel)

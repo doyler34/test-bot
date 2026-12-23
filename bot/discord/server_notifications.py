@@ -87,10 +87,12 @@ SERVERS_MARK, RULES_MARK, PING_MARK = 7118, 7119, 7120
 
 
 def servers_blocks(bot):
-    """Every server's live status and settings."""
+    """Live status and settings of every server not hidden in OYB Control."""
     blocks = [f"## {SERVER_INFO.get('title') or SERVERS_TITLE}", SERVER_INFO.get("intro") or SERVERS_INTRO]
     settings = SERVER_INFO.get("settings", {})
     for server in bot.config.servers:
+        if server.id in server_stats.HIDDEN:
+            continue
         blocks += ["---", f"### {label_for(server)}\n{server_status_line(bot, server)}\n"
                           f"**Settings:** {(settings.get(server.id) or server.settings)[:900]}"]
     return blocks
@@ -211,6 +213,8 @@ class NotificationBot(OybBot):
         from bot.discord.factions import FactionView
         from bot.discord.onboarding import OnboardingView
         from bot.discord.notification_roles import ServersNotificationView
+        # First, so servers switched on in OYB Control get their button and card like the rest.
+        server_stats.apply_links(self)
         self.add_view(ServersNotificationView(self))
         self.add_view(AdminPanelView(self))
         self.add_view(ReviewButtons(self))
@@ -346,7 +350,6 @@ class NotificationBot(OybBot):
                 await self.close()
                 return
             self._booted = True
-            server_stats.apply_links(self)
             for server in self.config.servers:
                 if server.enabled:
                     self._start_monitor(server)
