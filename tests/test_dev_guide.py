@@ -11,7 +11,7 @@ class Target(SimpleNamespace):
     __hash__ = object.__hash__
 
 from bot.discord import look
-from bot.discord.dev_guide import CARDS, PAGES, DevGuide, guide_card, lock, page
+from bot.discord.dev_guide import AI_FILE, CARDS, PAGES, PARTS, PATH, DevGuide, guide_card, lock, opened, page
 
 
 class DevGuideTests(unittest.IsolatedAsyncioTestCase):
@@ -76,6 +76,31 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         other = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "oyb:w:link"})
         self.assertFalse(await DevGuide(self.bot).handle(other))
 
+    async def press(self, key):
+        reply = AsyncMock()
+        press = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": f"oyb:dev:{key}"},
+                                response=SimpleNamespace(send_message=reply))
+        self.assertTrue(await DevGuide(self.bot).handle(press))
+        self.assertTrue(reply.await_args.kwargs["ephemeral"])
+        return reply.await_args
+
+    @staticmethod
+    def keys(view):
+        return [i.custom_id.split(":")[-1] for i in view.walk_children() if isinstance(i, discord.ui.Button)]
+
+    async def test_next_walks_the_whole_learn_path_in_order(self):
+        self.assertEqual(self.keys((await self.press("learn")).kwargs["view"]), list(PARTS))
+        order = list(PATH)
+        for key, after in zip(order, order[1:] + [None]):
+            keys = self.keys((await self.press(key)).kwargs["view"])
+            self.assertEqual([k for k in keys if k in PATH], [after] if after else [])
+            self.assertIn("learn", keys)
+
+    async def test_the_ai_file_is_handed_out(self):
+        self.assertIn("file", self.keys(opened("setup")))
+        self.assertTrue(AI_FILE.is_file())
+        self.assertEqual((await self.press("file")).kwargs["file"].filename, "AGENTS.md")
+
     async def test_only_the_dev_role_and_the_bot_can_see_the_channel(self):
         self.channel.overwrites = {Target(name="Staff"): discord.PermissionOverwrite(view_channel=True)}
         await lock(self.guild, self.channel)
@@ -112,7 +137,7 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         for path in Path("bot").rglob("*.py"):
             if path.name != "dev_guide.py":
                 used |= {int(n) for n in re.findall(r"\b(7[01]\d\d)\b", path.read_text())}
-        views = [guide_card()] + [page(mark) for _, _, mark in PAGES.values()]
+        views = [guide_card()] + [opened(key) for key in (*PAGES, *PATH)]
         for mark, *_ in CARDS:
             self.assertNotIn(mark, used)
         for view in views:
