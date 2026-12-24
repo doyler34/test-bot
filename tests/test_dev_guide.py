@@ -140,10 +140,12 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
                 channel.send.assert_awaited_once()
                 sent = channel.send.await_args.kwargs
                 self.assertIn("<@11> <@22>", look.view_text(sent["view"]))
+                self.assertIn("guide is ready", look.view_text(sent["view"]))
                 self.assertEqual([who.id for who in sent["allowed_mentions"].users], [11, 22])
                 with patch("bot.discord.dev_guide.version", return_value="changed"):
                     await tell(channel, store, 1)
             self.assertEqual(channel.send.await_count, 2)
+            self.assertIn("has been updated", look.view_text(channel.send.await_args.kwargs["view"]))
 
     async def test_only_the_dev_role_and_the_bot_can_see_the_channel(self):
         self.channel.overwrites = {Target(name="Staff"): discord.PermissionOverwrite(view_channel=True)}

@@ -311,12 +311,21 @@ async def open_guide(interaction):
     note_opened(opened_window.resource.id)
 
 
+# What the bot says when it tags them: the first time, and for every change after.
+FIRST_NEWS = ("## 📖 The website guide is ready",
+              "Gaz sent me off to make a guide for the website. It's done now, and I was told to @ you two when it was.\n"
+              "Press **Guide** to have a look.")
+LATER_NEWS = ("## 📖 The website guide has been updated",
+              "Gaz had me make some changes to the website guide. They're in now, and I was told to @ you two.\n"
+              "Press **Guide** to see what's new.")
+
+
 async def tell(channel, store, guild_id):
     """Tag the people in DEV_UPDATE_PINGS once for each change to the guide."""
-    people, now = dev_update_pings(), version()
-    if not people or store.dev_guide_version(guild_id) == now:
+    people, now, told = dev_update_pings(), version(), store.dev_guide_version(guild_id)
+    if not people or told == now:
         return
-    card = look.card("## 🛠️ The dev guide has been updated", "Have a look at what's new.", kind="info",
+    card = look.card(*(LATER_NEWS if told else FIRST_NEWS), kind="info",
                      ping=" ".join(f"<@{who}>" for who in people), buttons=[full_guide()])
     try:
         await channel.send(view=card, allowed_mentions=discord.AllowedMentions(
