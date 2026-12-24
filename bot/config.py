@@ -103,6 +103,11 @@ def dev_channel_id() -> int | None:
     return _channel_id("DEV_CHANNEL_ID", None)
 
 
+def dev_update_pings() -> list[int]:
+    """Who is tagged in the dev channel when the dev guide changes. Unset tags nobody."""
+    return [int(part) for part in os.getenv("DEV_UPDATE_PINGS", "").replace(",", " ").split() if part.isdigit()]
+
+
 def mortar_command_enabled() -> bool:
     """Offer /mortar in Discord. On unless MORTAR_COMMAND_ENABLED says off."""
     return os.getenv("MORTAR_COMMAND_ENABLED", "on").strip().lower() not in ("0", "false", "no", "off")

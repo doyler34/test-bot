@@ -6,14 +6,16 @@ pressed it and no one else. The bot keeps that
 channel to the OYB Dev role: everyone else is shut out, and any other permission
 set on it is replaced. The role is made if it isn't there. The message is
 posted once and edited when the wording here changes, so a restart never posts
-it twice. Change the text below and restart the bot to update them.
+it twice. Change the text below and restart the bot to update them. When the guide
+has changed, here or on the website, the people in DEV_UPDATE_PINGS are tagged once.
 """
+import hashlib
 import logging
 from pathlib import Path
 
 import discord
 
-from bot.config import dev_channel_id
+from bot.config import dev_channel_id, dev_update_pings
 from bot.discord import look
 
 LOG = logging.getLogger("reforger.devguide")
@@ -21,6 +23,7 @@ LOG = logging.getLogger("reforger.devguide")
 DEV_ROLE = "OYB Dev"
 WEBSITE_REPO = "https://github.com/OYB-Gaming/oyb-website"
 API = "https://oybgaming.com/api/v1"
+FULL_GUIDE = "https://oybgaming.com/dev-guide"
 PREFIX = "oyb:dev:"
 
 CARDS = [
@@ -236,7 +239,9 @@ PATH = {"setup": 7128, "parts": 7129, "looks": 7130, "code": 7131, "ask": 7132, 
 # Where the Learn page's own buttons jump in.
 PARTS = {"setup": ("Set up your AI", "1️⃣"), "parts": ("Basic words", "2️⃣"), "code": ("The code", "3️⃣"),
          "ask": ("Ask and check", "4️⃣"), "first": ("First change", "5️⃣")}
-AI_FILE = Path(__file__).resolve().parents[2] / "assets" / "dev" / "AGENTS.md"
+ROOT = Path(__file__).resolve().parents[2]
+AI_FILE = ROOT / "assets" / "dev" / "AGENTS.md"
+FULL_GUIDE_FILES = [ROOT / "panel" / "static" / "dev-guide" / name for name in ("guide.html", "guide.css", "guide.js")]
 # Before the pages had buttons, each was its own message. Those are taken down.
 RETIRED = {7124, 7125, 7126}
 
@@ -251,9 +256,37 @@ def button(key, label, emoji, main=False):
     return discord.ui.Button(style=style, label=label, emoji=emoji, custom_id=PREFIX + key)
 
 
+def full_guide():
+    return discord.ui.Button(style=discord.ButtonStyle.link, label="Full guide", url=FULL_GUIDE)
+
+
 def guide_card():
     return page(CARDS[0][0], marker=CARDS[0][0],
-                buttons=[button(key, label, emoji) for key, (label, emoji, _) in PAGES.items()])
+                buttons=[button(key, label, emoji) for key, (label, emoji, _) in PAGES.items()] + [full_guide()])
+
+
+def version():
+    """Changes whenever the guide does: its cards, the AI file or the full guide on the website."""
+    found = hashlib.sha256(repr((CARDS, PAGES, PATH, PARTS)).encode())
+    for path in (AI_FILE, *FULL_GUIDE_FILES):
+        found.update(path.read_bytes() if path.is_file() else b"")
+    return found.hexdigest()
+
+
+async def tell(channel, store, guild_id):
+    """Tag the people in DEV_UPDATE_PINGS once for each change to the guide."""
+    people, now = dev_update_pings(), version()
+    if not people or store.dev_guide_version(guild_id) == now:
+        return
+    card = look.card("## 🛠️ The dev guide has been updated", "Have a look at what's new.", kind="info",
+                     ping=" ".join(f"<@{who}>" for who in people), buttons=[full_guide()])
+    try:
+        await channel.send(view=card, allowed_mentions=discord.AllowedMentions(
+            everyone=False, roles=False, users=[discord.Object(id=who) for who in people]))
+    except discord.HTTPException:
+        LOG.exception("Could not tell anyone the dev guide changed")
+        return
+    store.save_dev_guide_version(guild_id, now)
 
 
 def opened(key):
@@ -305,6 +338,7 @@ class DevGuide:
         await retire(channel, self.bot.user.id)
         await look.keep(channel, self.bot.user.id, guide_card(), CARDS[0][0])
         LOG.info("Dev guide is up in #%s", channel.name)
+        await tell(channel, self.bot.store, guild.id)
 
     async def handle(self, interaction):
         """A page button: that page, shown only to whoever pressed it."""

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OYB dev guide</title>
+<link rel="icon" href="/dev-guide/static/icon.jpg">
+<link rel="stylesheet" href="/dev-guide/static/guide.css">
+<script src="/dev-guide/static/guide.js" defer></script>
+</head>
+<body>
+<div class="app"><aside class="side"><div class="brand"><img src="/dev-guide/static/icon.jpg" alt=""><b>OYB dev guide</b><span id="count"></span></div><div class="prog"><i id="prog"></i></div><nav aria-label="Steps"><ol id="steps"></ol></nav></aside>
+<main id="main">
+
+<section class="view" id="ai"><header class="poster"><img src="/dev-guide/static/oyb.webp" alt="OYB Gaming, Old Young Bastards: a skull in a camo bush hat"><div><h1>First time doing OYB dev?</h1><p>You don't need to know how to code. The AI writes it. You need to know enough to tell it what you want, and to see if it got it right.</p></div></header>
+<div class="two"><div><h2>Set up your AI</h2><p style="margin-top:12px">Which one are you using?</p>
+<div style="margin-bottom:24px"><div class="seg" id="which"><button aria-pressed="true" data-ai="Claude">Claude</button><button aria-pressed="false" data-ai="ChatGPT">ChatGPT</button></div></div>
+<ol class="do"><li>Copy our AI file with the button below. It tells the AI how our site works, so it isn't guessing.</li><li>Start a new chat in <b data-ainame>Claude</b>.</li><li>Paste it in, then say you're new and what you want to work on.</li></ol>
+<button class="main" id="copyfile">Copy the AI file</button><p class="msg" id="copymsg" role="status" style="margin-top:12px"></p>
+<p>Do this every time you start a new chat.</p></div>
+<div class="stage"><small>What your first message looks like</small><div class="chat"><div class="me"><span class="file">AGENTS.md</span>
+Read this first. I'm working on the OYB website and I'm new to it. What are you not allowed to do on this project?</div><div class="ai"><b data-ainame>Claude</b>
+I can't add scripts from other websites, put passwords or player data in the project, or touch the staff panel, the bot or the game servers.
+
+What would you like to work on?</div></div><p class="cap" style="margin:16px 0 0">If it answers with something like this, it has read the file. If it's vague, paste the file in again.</p></div></div>
+<details><summary>See what's in the AI file</summary><pre id="filetext"></pre></details></section>
+
+<section class="view" id="parts" hidden><header><h1>The parts of a page</h1><p>Tap a part of the little website, or tap a name. Use these names and the AI knows exactly which bit you mean.</p></header>
+<div class="two"><div><div class="names" id="names"></div><div aria-live="polite"><h2 id="pname"></h2><p id="pwhat" style="margin-top:10px"></p><p><b>On our site:</b> <span id="pwhere"></span></p><p class="cap">Say it like this</p><p class="say" id="psay"></p></div></div>
+<div class="site" id="mini"><div class="chrome"><i></i><i></i><i></i><span>oybgaming.com</span></div><div class="sh" data-part="header"><b>OYB</b><nav data-part="menu"><span>Servers</span><span>Players</span><span>Ranks</span></nav></div><div class="hero" data-part="hero"><b>Old Young Bastards</b>Old and young, just playing and having a good time.</div><div class="sec" data-part="section"><h3>Live servers</h3><div class="cards"><div class="sv" data-part="card"><b>3x Everon</b>42 playing</div><div class="sv" data-part="card"><b>Classic</b>18 playing</div></div><span class="fakebtn" data-part="button">Join Discord</span></div><div class="sec" data-part="section" style="border-top:1px solid var(--line)"><h3>This week's leaders</h3><div class="mt" data-part="tabs"><span>This week</span><span>All time</span></div><div class="ms" data-part="search">Search by name</div><table data-part="table"><tbody><tr><td>1</td><td>Example One</td><td>84 kills</td></tr><tr><td>2</td><td>Example Two</td><td>60 kills</td></tr></tbody></table></div><div class="sf" data-part="footer">OYB Gaming. Rules. Help.</div></div></div></section>
+
+<section class="view" id="looks" hidden><header><h1>How it looks</h1><p>Move the sliders and watch the card. The stripes show the space around it.</p></header>
+<div class="two"><div id="ctl"><label>Padding: space inside the box <output id="o-pad"></output><input type="range" id="pad" min="0" max="48" value="16"></label><label>Margin: space outside the box <output id="o-mar"></output><input type="range" id="mar" min="0" max="48" value="16"></label><label>Border: the line around it <output id="o-bor"></output><input type="range" id="bor" min="0" max="8" value="1"></label><label>Text size <output id="o-siz"></output><input type="range" id="siz" min="12" max="28" value="16"></label><div class="two even" style="gap:14px;grid-template-columns:1fr 1fr"><label>Background<input type="color" id="bgc" value="#19191e"></label><label>Text colour<input type="color" id="txc" value="#d3d3d8"></label></div><button id="lreset">Put it back</button></div>
+<div><div class="wall"><div id="demo"><b style="color:inherit;font:600 1.4em/1.2 var(--display);text-transform:uppercase;display:block">3x Everon</b>42 playing right now</div></div><div class="win" style="margin-top:18px"><span>style.css</span><pre id="lcss"></pre></div><p class="cap" style="margin:18px 0 8px">How to ask the AI for your last change</p><p class="say" id="lsay" aria-live="polite">Move something and I'll show you how to ask for it.</p></div></div>
+<h2 style="margin:40px 0 6px">Our colours</h2><p>Each colour has a name in the code. Change the colour behind a name and everything using it changes, so ask for one thing if you mean one thing.</p><div class="cols" id="cols"></div></section>
+
+<section class="view" id="code" hidden><header><h1>How the code works</h1><p><b>HTML</b> is what's on the page. <b>CSS</b> is how it looks. <b>JavaScript</b> is what it does, like loading the player numbers. Change the code and the result changes with it.</p></header>
+<div class="two even"><div><div class="win"><label for="html" style="display:contents"><span>HTML</span></label><textarea class="code" id="html" spellcheck="false" autocapitalize="off" style="min-height:130px"></textarea></div><div class="win"><label for="css" style="display:contents"><span>CSS</span></label><textarea class="code" id="css" spellcheck="false" autocapitalize="off"></textarea></div><button id="creset">Start again</button></div>
+<div><div class="stage"><small>Result</small><div id="out"></div></div><h2 style="margin:24px 0 6px">Try these</h2><div id="tasks" aria-live="polite"></div></div></div>
+<p class="note"><b>What about Python?</b> You don't need it for the website. We do use it throughout OYB though, the bot included, so it's worth learning some.</p></section>
+
+<section class="view" id="ask" hidden><header><h1>Ask, then check</h1><p>Tell the AI where, what, and what to leave alone. Then look at what it really did.</p></header>
+<div class="two"><div><h2>Build a request</h2><div style="margin-top:14px"><label>Which page?<select id="q-page"><option>home page</option><option>servers page</option><option>players page</option><option>ranks page</option></select></label><label>Which part?<select id="q-part"><option>server cards</option><option>header</option><option>menu</option><option>footer</option><option>main button</option></select></label><label>What should change?<input id="q-what" value="make it look better" autocomplete="off"></label><label>What should it leave alone?<input id="q-not" value="any other page" autocomplete="off"></label></div></div>
+<div><p class="cap">Your message</p><p class="say" id="q-out"></p><p id="q-tip" class="msg" aria-live="polite"></p><button id="q-copy">Copy it</button> <span id="q-msg" role="status"></span></div></div>
+<h2 style="margin:40px 0 6px">Real ones for our site</h2><p>Copy one, or change the words to fit.</p><div id="ready"></div>
+<h2 style="margin:40px 0 6px">Did the AI get it right?</h2><p>Red lines were taken out, green lines were put in. That's called a diff.</p>
+<div class="stage two even" id="quiz"></div></section>
+
+<section class="view" id="data" hidden><header><h1>The API: where our numbers come from</h1><p>An <b>API</b> is an address that answers with information instead of a page. Ours gives out servers, players, kills, games and ranks. Anyone can read it and nobody can change anything with it.</p></header>
+<h2 style="margin-bottom:14px">Follow one kill</h2>
+<ol class="flow"><li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><b>In the game</b>Someone gets a kill on an OYB server.</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h3"/></svg><b>The log</b>The game writes it down in its log file.</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1M15 13v1"/></svg><b>The bot</b>Our bot reads the log and saves who, how far and what with.</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><b>The API</b>It's now in the answer from <code>/kills</code>, and counts towards <code>/leaderboard</code> for linked players.</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 13h6M7 16h9"/></svg><b>The page</b>The website asks the API and puts it on screen.</li></ol>
+<h2 style="margin-bottom:14px">Try every address</h2>
+<div class="api"><nav class="apin" id="apis" aria-label="API addresses"></nav><div>
+<div class="sheet"><h2 id="a-name"></h2><p id="a-what" style="margin:8px 0 6px"></p><p><b>On our site:</b> <span id="a-where"></span></p>
+<div class="opts" id="a-opts"></div><div class="url"><strong>GET</strong><pre id="a-url"></pre></div><p id="a-src" class="msg" role="status" style="margin:10px 0 0"></p>
+<div class="tabs" role="tablist" id="a-tabs"><button role="tab" data-t="nice">On a page</button><button role="tab" data-t="raw">Raw answer</button><button role="tab" data-t="words">What it means</button><button role="tab" data-t="use">The code</button></div>
+<div class="pane"><div id="t-nice"><div class="scroll" id="a-nice"></div></div><div id="t-raw"><pre id="a-raw" style="max-height:380px;overflow:auto"></pre></div><div id="t-words" class="scroll"><table><tbody id="a-fields"></tbody></table></div><div id="t-use"><p>This asks the API and puts the answer in a box on the page. <code>esc()</code> makes names safe to show, so always leave it in.</p><div class="win"><span>JavaScript<button id="a-cc">Copy</button></span><pre id="a-code"></pre></div></div></div>
+<h3 style="margin:26px 0 10px">Ask your AI to build with it</h3><p class="say" id="a-ai" style="background:var(--up)"></p><button id="a-ca">Copy the message</button></div></div></div>
+<h2 style="margin:44px 0 12px">Good to know</h2><ul class="do" style="padding-left:1.2em;margin:0"><li>Answers can be up to 10 seconds old. Don't ask more often than that.</li><li>Always plan for three things: it's still loading, there's nothing to show, and it didn't work.</li><li>If a number is wrong here, changing the page won't fix it. Tell a main dev.</li><li>Need something it doesn't have? Ask in the dev channel for a new address. Don't let the AI make one up.</li></ul></section>
+
+<section class="view" id="first" hidden><header><h1>Your first change</h1><p>Pick something small, like some words or one colour. You work in your own copy, so you can't break the real site.</p></header>
+<div class="two"><div id="checks"></div><div class="stage"><h2>Stop and ask in the dev channel if the AI</h2><ol class="stop"><li>wants to install something</li><li>wants a password, key or token</li><li>deletes a lot you didn't mention</li><li>says "this should work" and can't say how it tested it</li></ol><h2>Stuck?</h2><p style="margin:12px 0 0">Post a screenshot, what you asked the AI and what it did.</p></div></div></section>
+
+<div class="next"><button id="prev">Back</button><button class="main" id="nxt">Next</button></div><div style="height:48px"></div>
+</main></div>
+</body>
+</html>

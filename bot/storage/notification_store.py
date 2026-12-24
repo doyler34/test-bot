@@ -29,6 +29,9 @@ class NotificationStore:
             CREATE TABLE IF NOT EXISTS weekly_winners (
                 guild INTEGER PRIMARY KEY, week TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS dev_guide (
+                guild INTEGER PRIMARY KEY, version TEXT NOT NULL
+            );
         """)
 
     def channel(self, server):
@@ -51,6 +54,14 @@ class NotificationStore:
     def save_weekly_announced(self, guild, week):
         with self.db:
             self.db.execute('INSERT OR REPLACE INTO weekly_winners VALUES (?, ?)', (guild, week))
+
+    def dev_guide_version(self, guild):
+        row = self.db.execute('SELECT version FROM dev_guide WHERE guild=?', (guild,)).fetchone()
+        return row['version'] if row else None
+
+    def save_dev_guide_version(self, guild, version):
+        with self.db:
+            self.db.execute('INSERT OR REPLACE INTO dev_guide VALUES (?, ?)', (guild, version))
 
     def save_channel(self, server, channel, info=None):
         with self.db:

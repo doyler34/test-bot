@@ -340,6 +340,8 @@ async def public_site(request, handler):
             return site_ranks(request)
         if request.path == "/mortar" or request.path.startswith("/mortar/"):
             return await site_mortar(request)
+        if request.method == "GET" and (request.path == "/dev-guide" or request.path.startswith("/dev-guide/")):
+            return site_dev_guide(request)
         if request.method == "GET" and (request.path == "/workshop" or request.path.startswith("/workshop/")):
             return await site_workshop(request)
         if request.path.rstrip("/") == "/api/v1" or request.path.startswith("/api/v1/"):
@@ -2821,6 +2823,31 @@ async def site_mortar(request):
     if method == "POST" and parts == ["calculate"]:
         return await mortar_answer(request)
     raise web.HTTPNotFound(text="Not found.")
+
+
+DEV_GUIDE = HERE / "static" / "dev-guide"
+DEV_GUIDE_FILES = {"guide.css": (DEV_GUIDE, "text/css"), "guide.js": (DEV_GUIDE, "application/javascript"),
+                   "icon.jpg": (DEV_GUIDE, "image/jpeg"), "oyb.webp": (DEV_GUIDE, "image/webp"),
+                   "AGENTS.md": (HERE.parent / "assets" / "dev", "text/plain")}
+# The lessons move and colour things as you try them, which needs inline styles.
+DEV_GUIDE_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'"
+
+
+def site_dev_guide(request):
+    """The starter guide for new website devs, on the public site. Search engines are asked to skip it."""
+    path = request.path.rstrip("/")
+    if path == "/dev-guide":
+        page = (DEV_GUIDE / "guide.html").read_text(encoding="utf-8")
+        for name in ("guide.css", "guide.js"):
+            page = page.replace(f'static/{name}"', f'static/{name}?v={int((DEV_GUIDE / name).stat().st_mtime)}"')
+        return web.Response(text=page, content_type="text/html",
+                            headers={"Content-Security-Policy": DEV_GUIDE_CSP, "X-Robots-Tag": "noindex"})
+    name = path.removeprefix("/dev-guide/static/")
+    if name not in DEV_GUIDE_FILES:
+        raise web.HTTPNotFound(text="Not found.")
+    folder, kind = DEV_GUIDE_FILES[name]
+    return web.FileResponse(folder / name, headers={"Content-Type": kind, "Cache-Control": "public, max-age=3600",
+                                                    "X-Robots-Tag": "noindex"})
 
 
 async def mortar_answer(request):

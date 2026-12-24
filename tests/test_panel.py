@@ -2928,6 +2928,19 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gone.status, 200)
         self.assertIn("isn't available right now", await gone.text())
 
+    async def test_the_dev_guide_is_on_the_public_site_only(self):
+        self.config.site_hosts = ["oybgaming.com"]
+        host = {"Host": "oybgaming.com"}
+        page = await self.client.get("/dev-guide", headers=host)
+        self.assertEqual(page.status, 200)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex")
+        text = await page.text()
+        self.assertIn("First time doing OYB dev?", text)
+        for path in re.findall(r'"(/dev-guide/static/[^"]+)"', text) + ["/dev-guide/static/AGENTS.md"]:
+            self.assertEqual((await self.client.get(path, headers=host)).status, 200, path)
+        self.assertEqual((await self.client.get("/dev-guide/static/web.py", headers=host)).status, 404)
+        self.assertNotEqual((await self.client.get("/dev-guide", allow_redirects=False)).status, 200)
+
     async def test_the_public_api_reads_and_hides_what_is_private(self):
         self.config.site_hosts = ["oybgaming.com"]
         host = {"Host": "oybgaming.com"}
