@@ -1,4 +1,5 @@
 {
+const FILES=document.currentScript.src.replace(/[^/]*$/,'');
 // Tell Discord the guide is open. It waits for this after opening an activity.
 const frame=new URLSearchParams(location.search).get('frame_id');
 if(frame&&parent!==window)(parent.opener??parent).postMessage([0,{v:1,encoding:'json',client_id:location.hostname.split('.')[0],frame_id:frame}],document.referrer||'*');
@@ -38,7 +39,7 @@ addEventListener('hashchange',()=>show(location.hash.slice(1),true));
 
 // ai
 let FILE='';
-fetch('/static/AGENTS.md').then(r=>r.ok?r.text():Promise.reject()).then(t=>{FILE=t;$('#filetext').textContent=t}).catch(()=>{$('#filetext').textContent="Couldn't load the file. Refresh the page."});
+fetch(FILES+'AGENTS.md').then(r=>r.ok?r.text():Promise.reject()).then(t=>{FILE=t;$('#filetext').textContent=t}).catch(()=>{$('#filetext').textContent="Couldn't load the file. Refresh the page."});
 $('#which').onclick=e=>{const n=e.target.dataset.ai;if(!n)return;$$('#which button').forEach(b=>b.setAttribute('aria-pressed',b===e.target));$$('[data-ainame]').forEach(x=>x.textContent=n)};
 $('#copyfile').onclick=()=>FILE?copy(FILE,$('#copymsg'),'Copied. Now paste it into a new chat.'):$('#copymsg').textContent="The file hasn't loaded. Refresh the page.";
 

@@ -2928,20 +2928,29 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gone.status, 200)
         self.assertIn("isn't available right now", await gone.text())
 
-    async def test_the_dev_guide_is_only_on_its_own_address(self):
+    async def test_the_dev_guide_is_only_for_windows_the_bot_opened(self):
         self.config.site_hosts, self.config.guide_host = ["oybgaming.com"], "guide.oybgaming.com"
         host = {"Host": "guide.oybgaming.com"}
-        self.assertNotIn("First time", await (await self.client.get("/", headers=host)).text())
-        page = await self.client.get("/?frame_id=1", headers=host)
-        text = await page.text()
+        with tempfile.TemporaryDirectory() as root, unittest.mock.patch("panel.web.DEV_GUIDE_TRIES", 1):
+            self.config.oyb_data = root
+            opened = Path(root, "dev_guide_open.json")
+            for query in ("", "?frame_id=1", "?instance_id=i-1"):
+                self.assertEqual((await self.client.get("/" + query, headers=host)).status, 403, query)
+            opened.write_text(json.dumps({"i-1": int(time.time()), "old": 1}))
+            for query in ("?instance_id=i-2", "?instance_id=old"):
+                self.assertEqual((await self.client.get("/" + query, headers=host)).status, 403, query)
+            page = await self.client.get("/?instance_id=i-1", headers=host)
+            text = await page.text()
         self.assertIn("First time doing OYB dev?", text)
         self.assertNotIn("X-Frame-Options", page.headers)
-        self.assertIn("frame-ancestors https://discord.com", page.headers["Content-Security-Policy"])
-        for path in re.findall(r'"(/static/[^"]+)"', text) + ["/static/AGENTS.md", "/static/Display.ttf", "/api/v1/ranks"]:
+        files = re.findall(r'"(/g/[^"]+)"', text)
+        self.assertTrue(files)
+        for path in files + [files[0].rsplit("/", 1)[0] + "/AGENTS.md", "/api/v1/ranks"]:
             self.assertEqual((await self.client.get(path, headers=host)).status, 200, path)
-        for path in ("/login", "/bans", "/servers", "/static/app.js", "/static/web.py"):
+        for path in ("/g/guess/guide.js", "/g/__PASS__/guide.js", "/static/guide.js", "/dev_guide/guide.js", "/login", "/bans", "/static/app.js"):
             self.assertEqual((await self.client.get(path, headers=host)).status, 404, path)
         self.assertEqual((await self.client.get("/dev-guide", headers={"Host": "oybgaming.com"})).status, 404)
+        self.assertEqual((await self.client.get("/static/dev-guide/guide.html")).status, 404)
         self.assertEqual((await self.client.get("/login")).headers["X-Frame-Options"], "DENY")
 
     async def test_the_public_api_reads_and_hides_what_is_private(self):

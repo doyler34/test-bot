@@ -1,3 +1,4 @@
+import json
 import re
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ class Target(SimpleNamespace):
     __hash__ = object.__hash__
 
 from bot.discord import look
-from bot.discord.dev_guide import AI_FILE, CARDS, PAGES, PARTS, PATH, DevGuide, guide_card, lock, opened, page, tell
+from bot.discord.dev_guide import AI_FILE, CARDS, OPEN_FOR, PAGES, PARTS, PATH, DevGuide, guide_card, lock, note_opened, opened, page, tell
 from bot.storage.notification_store import NotificationStore
 
 
@@ -104,16 +105,26 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(AI_FILE.is_file())
         self.assertEqual((await self.press("file")).kwargs["file"].filename, "AGENTS.md")
 
-    async def test_the_guide_button_opens_the_activity(self):
-        response = SimpleNamespace(launch_activity=AsyncMock(), send_message=AsyncMock())
+    async def test_the_guide_opens_for_the_dev_role_only(self):
+        opened_window = SimpleNamespace(resource=SimpleNamespace(id="i-1"))
+        response = SimpleNamespace(launch_activity=AsyncMock(return_value=opened_window), send_message=AsyncMock())
         press = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "oyb:dev:guide"},
-                                response=response)
-        self.assertTrue(await DevGuide(self.bot).handle(press))
-        response.launch_activity.assert_awaited_once()
-        response.send_message.assert_not_awaited()
-        response.launch_activity.side_effect = discord.HTTPException(Mock(status=400, reason="no"), "not an activity")
-        self.assertTrue(await DevGuide(self.bot).handle(press))
-        self.assertTrue(response.send_message.await_args.kwargs["ephemeral"])
+                                response=response, user=SimpleNamespace(roles=[self.everyone]))
+        with tempfile.TemporaryDirectory() as root, \
+                patch("bot.discord.dev_guide.panel_bridge", return_value=str(Path(root, "panel_bridge.json"))):
+            noted = Path(root, "dev_guide_open.json")
+            await DevGuide(self.bot).handle(press)
+            response.launch_activity.assert_not_awaited()
+            self.assertTrue(response.send_message.await_args.kwargs["ephemeral"])
+            press.user.roles.append(self.dev)
+            response.launch_activity.side_effect = discord.HTTPException(Mock(status=400, reason="no"), "not an activity")
+            await DevGuide(self.bot).handle(press)
+            self.assertFalse(noted.exists())
+            response.launch_activity.side_effect = None
+            await DevGuide(self.bot).handle(press)
+            self.assertEqual(list(json.loads(noted.read_text())), ["i-1"])
+            note_opened("i-2", now=json.loads(noted.read_text())["i-1"] + OPEN_FOR + 1)
+            self.assertEqual(list(json.loads(noted.read_text())), ["i-2"])
 
     async def test_a_changed_guide_tags_the_named_people_once(self):
         with tempfile.TemporaryDirectory() as root:
