@@ -2928,18 +2928,21 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gone.status, 200)
         self.assertIn("isn't available right now", await gone.text())
 
-    async def test_the_dev_guide_is_on_the_public_site_only(self):
-        self.config.site_hosts = ["oybgaming.com"]
-        host = {"Host": "oybgaming.com"}
-        page = await self.client.get("/dev-guide", headers=host)
-        self.assertEqual(page.status, 200)
-        self.assertEqual(page.headers["X-Robots-Tag"], "noindex")
+    async def test_the_dev_guide_is_only_on_its_own_address(self):
+        self.config.site_hosts, self.config.guide_host = ["oybgaming.com"], "guide.oybgaming.com"
+        host = {"Host": "guide.oybgaming.com"}
+        self.assertNotIn("First time", await (await self.client.get("/", headers=host)).text())
+        page = await self.client.get("/?frame_id=1", headers=host)
         text = await page.text()
         self.assertIn("First time doing OYB dev?", text)
-        for path in re.findall(r'"(/dev-guide/static/[^"]+)"', text) + ["/dev-guide/static/AGENTS.md"]:
+        self.assertNotIn("X-Frame-Options", page.headers)
+        self.assertIn("frame-ancestors https://discord.com", page.headers["Content-Security-Policy"])
+        for path in re.findall(r'"(/static/[^"]+)"', text) + ["/static/AGENTS.md", "/static/Display.ttf", "/api/v1/ranks"]:
             self.assertEqual((await self.client.get(path, headers=host)).status, 200, path)
-        self.assertEqual((await self.client.get("/dev-guide/static/web.py", headers=host)).status, 404)
-        self.assertNotEqual((await self.client.get("/dev-guide", allow_redirects=False)).status, 200)
+        for path in ("/login", "/bans", "/servers", "/static/app.js", "/static/web.py"):
+            self.assertEqual((await self.client.get(path, headers=host)).status, 404, path)
+        self.assertEqual((await self.client.get("/dev-guide", headers={"Host": "oybgaming.com"})).status, 404)
+        self.assertEqual((await self.client.get("/login")).headers["X-Frame-Options"], "DENY")
 
     async def test_the_public_api_reads_and_hides_what_is_private(self):
         self.config.site_hosts = ["oybgaming.com"]

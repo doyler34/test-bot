@@ -2,12 +2,13 @@
 
 The guide is one message in one channel (DEV_CHANNEL_ID): the Start here card,
 with a button for each of the other pages, which opens that page for whoever
-pressed it and no one else. The bot keeps that
+pressed it and no one else. The Guide button opens the full guide inside Discord,
+as an activity: panel/static/dev-guide, served on the panel's guide_host. The bot keeps that
 channel to the OYB Dev role: everyone else is shut out, and any other permission
 set on it is replaced. The role is made if it isn't there. The message is
 posted once and edited when the wording here changes, so a restart never posts
 it twice. Change the text below and restart the bot to update them. When the guide
-has changed, here or on the website, the people in DEV_UPDATE_PINGS are tagged once.
+has changed, the people in DEV_UPDATE_PINGS are tagged once.
 """
 import hashlib
 import logging
@@ -23,7 +24,6 @@ LOG = logging.getLogger("reforger.devguide")
 DEV_ROLE = "OYB Dev"
 WEBSITE_REPO = "https://github.com/OYB-Gaming/oyb-website"
 API = "https://oybgaming.com/api/v1"
-FULL_GUIDE = "https://oybgaming.com/dev-guide"
 PREFIX = "oyb:dev:"
 
 CARDS = [
@@ -257,7 +257,7 @@ def button(key, label, emoji, main=False):
 
 
 def full_guide():
-    return discord.ui.Button(style=discord.ButtonStyle.link, label="Full guide", url=FULL_GUIDE)
+    return button("guide", "Guide", "📖", main=True)
 
 
 def guide_card():
@@ -266,7 +266,7 @@ def guide_card():
 
 
 def version():
-    """Changes whenever the guide does: its cards, the AI file or the full guide on the website."""
+    """Changes whenever the guide does: its cards, the AI file or the full guide Discord opens."""
     found = hashlib.sha256(repr((CARDS, PAGES, PATH, PARTS)).encode())
     for path in (AI_FILE, *FULL_GUIDE_FILES):
         found.update(path.read_bytes() if path.is_file() else b"")
@@ -349,6 +349,13 @@ class DevGuide:
         if key == "file":
             await interaction.response.send_message("Give this to your AI before you ask it for anything.",
                                                     file=discord.File(AI_FILE), ephemeral=True)
+            return True
+        if key == "guide":
+            try:
+                await interaction.response.launch_activity()
+            except discord.HTTPException:
+                LOG.exception("Could not open the guide; check Activities is on for the bot in the Developer Portal")
+                await interaction.response.send_message("The guide couldn't open. Tell a main dev.", ephemeral=True)
             return True
         view = opened(key)
         if view is None:

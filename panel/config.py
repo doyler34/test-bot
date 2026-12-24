@@ -51,6 +51,8 @@ class PanelConfig:
     oyb_data: str = "data"
     suspicion: dict = field(default_factory=dict)
     site_hosts: list[str] = field(default_factory=list)
+    # The address Discord opens the dev guide from. Empty turns it off.
+    guide_host: str = ""
     battlemetrics_token: str = ""
     battlemetrics_ban_list: str = ""
     amp: dict = field(default_factory=dict)
@@ -139,6 +141,7 @@ def load_config(path: str | os.PathLike | None = None) -> PanelConfig:
         suspicion=suspicion,
         test_copy=bool(raw.get("test_copy", False)),
         site_hosts=[str(h).strip().lower() for h in raw.get("site_hosts", []) if str(h).strip()],
+        guide_host=str(raw.get("guide_host") or "").strip().lower(),
         battlemetrics_token=str(raw.get("battlemetrics_token") or "").strip(),
         battlemetrics_ban_list=str(raw.get("battlemetrics_ban_list") or "").strip(),
         amp={"url": amp.get("url", "").strip() or "http://127.0.0.1:8080", "username": amp["username"].strip(),

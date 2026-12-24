@@ -1,8 +1,20 @@
 {
+// Tell Discord the guide is open. It waits for this after opening an activity.
+const frame=new URLSearchParams(location.search).get('frame_id');
+if(frame&&parent!==window)(parent.opener??parent).postMessage([0,{v:1,encoding:'json',client_id:location.hostname.split('.')[0],frame_id:frame}],document.referrer||'*');
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('oybguide-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('oybguide-'+k,JSON.stringify(v))}catch{}}};
-async function copy(text,el,ok){try{await navigator.clipboard.writeText(text);el.textContent=ok}catch{el.textContent="Couldn't copy. Select the text and copy it yourself."}}
+async function copy(text,el,ok){
+  let done=true;
+  try{await navigator.clipboard.writeText(text)}catch{
+    // Discord can refuse the clipboard, so fall back to copying a selection.
+    const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(t);t.select();
+    try{done=document.execCommand('copy')}catch{done=false}
+    t.remove();
+  }
+  el.textContent=done?ok:"Couldn't copy. Select the text and copy it yourself.";
+}
 
 // coloured code
 function hl(t){return t.replace(/(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"(?=\s*:)|--[\w-]+|\b[\w-]+(?=:\s))|("(?:[^"\\\n]|\\.)*"|`[^`]*`)|\b(const|await|let|return|if|else|new|true|false|null)\b|(#[\da-f]{6}\b|\b\d+(?:\.\d+)?(?:px)?\b)|[&<>]/gi,(m,c,f,s,k,n)=>c?`<span class="c">${esc(c)}</span>`:f?`<span class="f">${esc(f)}</span>`:s?`<span class="s">${esc(s)}</span>`:k?`<span class="k">${k}</span>`:n?`<span class="n">${n}</span>`:esc(m))}
@@ -26,7 +38,7 @@ addEventListener('hashchange',()=>show(location.hash.slice(1),true));
 
 // ai
 let FILE='';
-fetch('/dev-guide/static/AGENTS.md').then(r=>r.ok?r.text():Promise.reject()).then(t=>{FILE=t;$('#filetext').textContent=t}).catch(()=>{$('#filetext').textContent="Couldn't load the file. Refresh the page."});
+fetch('/static/AGENTS.md').then(r=>r.ok?r.text():Promise.reject()).then(t=>{FILE=t;$('#filetext').textContent=t}).catch(()=>{$('#filetext').textContent="Couldn't load the file. Refresh the page."});
 $('#which').onclick=e=>{const n=e.target.dataset.ai;if(!n)return;$$('#which button').forEach(b=>b.setAttribute('aria-pressed',b===e.target));$$('[data-ainame]').forEach(x=>x.textContent=n)};
 $('#copyfile').onclick=()=>FILE?copy(FILE,$('#copymsg'),'Copied. Now paste it into a new chat.'):$('#copymsg').textContent="The file hasn't loaded. Refresh the page.";
 

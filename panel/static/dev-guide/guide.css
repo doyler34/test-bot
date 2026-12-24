@@ -1,5 +1,5 @@
 body{margin:0}img{max-width:100%}[hidden]{display:none!important}
-@font-face{font-family:"OYB Display";src:url("/brand/fonts/Display.ttf") format("truetype");font-weight:400 900;font-display:swap}
+@font-face{font-family:"OYB Display";src:url("/static/Display.ttf") format("truetype");font-weight:400 900;font-display:swap}
 :root{color-scheme:dark;--bg:#0b0b0d;--side:#0f0f12;--card:#151519;--up:#1d1d22;--panel:#19191e;--line:#26262c;--line2:#3a3a43;--ink:#f6f6f5;--text:#cfcfd5;--muted:#9d9da8;--red:#e5484d;--red-fill:#d63c41;--soft:#2a1517;--ok:#4cc38a;--display:"OYB Display","Barlow Condensed","Arial Narrow",sans-serif;--ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box;min-width:0}
 body{background:var(--bg);color:var(--text);font:16px/1.6 var(--ui);overflow-x:clip;-webkit-font-smoothing:antialiased}

@@ -55,8 +55,8 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         self.history[0].edit.assert_not_awaited()
         view = self.channel.send.await_args.kwargs["view"]
         self.assertIn("start here", look.view_text(view))
-        ids = [item.custom_id for item in view.walk_children() if isinstance(item, discord.ui.Button) and not item.url]
-        self.assertEqual(ids, [f"oyb:dev:{key}" for key in PAGES])
+        ids = [item.custom_id for item in view.walk_children() if isinstance(item, discord.ui.Button)]
+        self.assertEqual(ids, [f"oyb:dev:{key}" for key in (*PAGES, "guide")])
 
     async def test_the_old_separate_cards_are_taken_down(self):
         for mark in (7124, 7125, 7126):
@@ -103,6 +103,17 @@ class DevGuideTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("file", self.keys(opened("setup")))
         self.assertTrue(AI_FILE.is_file())
         self.assertEqual((await self.press("file")).kwargs["file"].filename, "AGENTS.md")
+
+    async def test_the_guide_button_opens_the_activity(self):
+        response = SimpleNamespace(launch_activity=AsyncMock(), send_message=AsyncMock())
+        press = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "oyb:dev:guide"},
+                                response=response)
+        self.assertTrue(await DevGuide(self.bot).handle(press))
+        response.launch_activity.assert_awaited_once()
+        response.send_message.assert_not_awaited()
+        response.launch_activity.side_effect = discord.HTTPException(Mock(status=400, reason="no"), "not an activity")
+        self.assertTrue(await DevGuide(self.bot).handle(press))
+        self.assertTrue(response.send_message.await_args.kwargs["ephemeral"])
 
     async def test_a_changed_guide_tags_the_named_people_once(self):
         with tempfile.TemporaryDirectory() as root:

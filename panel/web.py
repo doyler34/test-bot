@@ -290,6 +290,8 @@ def server_or_404(request, server_id):
     return state
 
 
+# Set on a request whose page Discord is allowed to frame.
+FRAMED = "framed"
 SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
@@ -311,7 +313,8 @@ async def security(request, handler):
         if took > 1:
             log.warning("slow page: %s took %.1fs", request.path, took)
     for name, value in SECURITY_HEADERS.items():
-        response.headers.setdefault(name, value)
+        if name != "X-Frame-Options" or not request.get(FRAMED):
+            response.headers.setdefault(name, value)
     return response
 
 
@@ -323,6 +326,9 @@ SITE_FILES = ("/static/site.css", "/static/site.js", "/static/site/oyb-logo.jpg"
 async def public_site(request, handler):
     """On the public domain only the website exists; everywhere else the
     panel asks search engines to stay away."""
+    guide = request.app[CONFIG].guide_host
+    if guide and request.host.split(":")[0].lower() == guide:
+        return dev_guide_host(request)
     if site.is_site_host(request.host, request.app[CONFIG].site_hosts):
         if request.method == "GET" and request.path == "/":
             return site_page(request)
@@ -340,8 +346,6 @@ async def public_site(request, handler):
             return site_ranks(request)
         if request.path == "/mortar" or request.path.startswith("/mortar/"):
             return await site_mortar(request)
-        if request.method == "GET" and (request.path == "/dev-guide" or request.path.startswith("/dev-guide/")):
-            return site_dev_guide(request)
         if request.method == "GET" and (request.path == "/workshop" or request.path.startswith("/workshop/")):
             return await site_workshop(request)
         if request.path.rstrip("/") == "/api/v1" or request.path.startswith("/api/v1/"):
@@ -2828,26 +2832,36 @@ async def site_mortar(request):
 DEV_GUIDE = HERE / "static" / "dev-guide"
 DEV_GUIDE_FILES = {"guide.css": (DEV_GUIDE, "text/css"), "guide.js": (DEV_GUIDE, "application/javascript"),
                    "icon.jpg": (DEV_GUIDE, "image/jpeg"), "oyb.webp": (DEV_GUIDE, "image/webp"),
-                   "AGENTS.md": (HERE.parent / "assets" / "dev", "text/plain")}
-# The lessons move and colour things as you try them, which needs inline styles.
-DEV_GUIDE_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'"
+                   "AGENTS.md": (HERE.parent / "assets" / "dev", "text/plain"),
+                   "Display.ttf": (HERE.parent / "assets" / "rank-card" / "fonts", "font/ttf")}
+# Shown inside Discord and nowhere else. The lessons move and colour things as you try them, which needs inline styles.
+DEV_GUIDE_CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; "
+                 "frame-ancestors https://discord.com https://*.discord.com https://discordapp.com https://*.discordapp.com")
 
 
-def site_dev_guide(request):
-    """The starter guide for new website devs, on the public site. Search engines are asked to skip it."""
-    path = request.path.rstrip("/")
-    if path == "/dev-guide":
+def dev_guide_host(request):
+    """The guide's own address, which Discord opens. Only the guide and the public API are on it."""
+    path = request.path
+    if path == "/api/v1" or path.startswith("/api/v1/"):
+        return site_api(request)
+    if request.method != "GET":
+        raise web.HTTPNotFound(text="Not found.")
+    request[FRAMED] = True
+    if path == "/robots.txt":
+        return web.Response(text="User-agent: *\nDisallow: /\n")
+    if path == "/":
+        # Discord always adds frame_id. Anyone else has found the address by itself.
+        if "frame_id" not in request.query:
+            return web.Response(text="This guide opens from the Guide button in the OYB dev channel on Discord.")
         page = (DEV_GUIDE / "guide.html").read_text(encoding="utf-8")
         for name in ("guide.css", "guide.js"):
             page = page.replace(f'static/{name}"', f'static/{name}?v={int((DEV_GUIDE / name).stat().st_mtime)}"')
-        return web.Response(text=page, content_type="text/html",
-                            headers={"Content-Security-Policy": DEV_GUIDE_CSP, "X-Robots-Tag": "noindex"})
-    name = path.removeprefix("/dev-guide/static/")
+        return web.Response(text=page, content_type="text/html", headers={"Content-Security-Policy": DEV_GUIDE_CSP})
+    name = path.removeprefix("/static/")
     if name not in DEV_GUIDE_FILES:
         raise web.HTTPNotFound(text="Not found.")
     folder, kind = DEV_GUIDE_FILES[name]
-    return web.FileResponse(folder / name, headers={"Content-Type": kind, "Cache-Control": "public, max-age=3600",
-                                                    "X-Robots-Tag": "noindex"})
+    return web.FileResponse(folder / name, headers={"Content-Type": kind, "Cache-Control": "public, max-age=3600"})
 
 
 async def mortar_answer(request):
