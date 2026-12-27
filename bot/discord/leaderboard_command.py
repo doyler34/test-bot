@@ -69,4 +69,4 @@ def leaderboard_blocks(rows, page, start=None):
     week = f'Week of {start:%d %b}' if start else 'This week'
     return ['## 🏆 OYB Leaderboard', look.small(week, f'{len(rows)} players', 'all servers'), '---', body,
             look.small(f'Page {page + 1} of {pages}', 'most kills first, fewest deaths breaks a tie',
-                       '* switched sides', 'resets Monday')]
+                       '* switched sides', look.HELI_NOTE, 'resets Monday')]

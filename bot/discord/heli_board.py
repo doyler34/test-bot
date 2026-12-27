@@ -2,7 +2,8 @@
 
 It edits itself every minute. When the week turns over (Monday 00:00 Boston,
 the same as the main board) the old message is left as that week's final
-result and a new one is started underneath.
+result and a new one is started underneath. Previous and Next page through everyone;
+the page is shared, the same as on the main board.
 """
 import asyncio
 from datetime import timedelta
@@ -54,20 +55,76 @@ def week_line(start):
     return f'Week of {start:%d %b %Y}'
 
 
-def board_card(rows, start, final=False):
+def page_count(rows):
+    return max(1, (len(rows) + SHOWN - 1) // SHOWN)
+
+
+def board_blocks(rows, start, page=0, final=False):
     if rows:
-        place = max(3, len(str(min(len(rows), SHOWN))))
+        offset = page * SHOWN
+        shown = rows[offset:offset + SHOWN]
+        place = max(3, len(str(offset + len(shown))))
         lines = [f"{'#':>{place}} {'Name':{look.NAME}}{'Kills':>6}"]
-        for position, (name, kills) in enumerate(rows[:SHOWN], 1):
+        for position, (name, kills) in enumerate(shown, offset + 1):
             lines.append(f'{position:>{place}} {look.clean_name(name):{look.NAME}}{kills:>6}')
         body = '```\n' + '\n'.join(lines) + '\n```'
+        if final and len(rows) > SHOWN:
+            body += f'\n…and {len(rows) - SHOWN} more'
     else:
         body = 'No heli kills yet this week.'
     status = 'final result' if final else 'updates every minute · resets Monday'
-    return look.card('## 🚁 Heli kills' + (' · final' if final else ' · this week'), body, '---',
-                     look.small(week_line(start), f'{len(rows)} pilots & gunners'),
-                     look.small('Kills from a helicopter only', status),
-                     kind='house' if final else 'info', marker=MARK)
+    return ['## 🚁 Heli kills' + (' · final' if final else ' · this week'), body, '---',
+            look.small(week_line(start), f'{len(rows)} pilots & gunners'),
+            look.small('Kills from a helicopter only', status)]
+
+
+def board_card(rows, start, final=False):
+    """The board without page buttons, which is how a finished week is left."""
+    return look.card(*board_blocks(rows, start, final=final), kind='house' if final else 'info', marker=MARK)
+
+
+class HeliView(discord.ui.LayoutView):
+    """This week's board and its page buttons, kept working across restarts."""
+
+    def __init__(self, board):
+        super().__init__(timeout=None)
+        self.board = board
+        self.previous = discord.ui.Button(label='◀ Previous', custom_id='oyb:heli:previous:v1')
+        self.indicator = discord.ui.Button(label='Page 1 / 1', custom_id='oyb:heli:page:v1', disabled=True)
+        self.next = discord.ui.Button(label='Next ▶', custom_id='oyb:heli:next:v1',
+                                      style=discord.ButtonStyle.primary)
+        self.previous.callback = lambda interaction: self.board.turn_page(interaction, -1)
+        self.next.callback = lambda interaction: self.board.turn_page(interaction, 1)
+        self.indicator.callback = lambda interaction: interaction.response.defer()
+        self.show([], week_start(), 0)
+
+    def show(self, rows, start, page):
+        pages = page_count(rows)
+        self.previous.disabled = page == 0
+        self.next.disabled = page >= pages - 1
+        self.indicator.label = f'Page {page + 1} / {pages}'
+        self.clear_items()
+        container = discord.ui.Container(accent_colour=look.colour('info'), id=MARK)
+        for block in board_blocks(rows, start, page):
+            container.add_item(discord.ui.Separator() if block == '---' else discord.ui.TextDisplay(block))
+        container.add_item(discord.ui.ActionRow(self.previous, self.indicator, self.next))
+        self.add_item(container)
+
+    async def interaction_check(self, interaction):
+        message = self.board.message
+        if message is not None and interaction.message.id == message.id:
+            return True
+        await interaction.response.send_message('This board is still starting or has been replaced. Try again in a minute.',
+                                                ephemeral=True)
+        return False
+
+    async def on_error(self, interaction, error, item):
+        LOG.error('Heli board button failed', exc_info=(type(error), error, error.__traceback__))
+        text = 'The heli board is unavailable right now. Try again shortly.'
+        if interaction.response.is_done():
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
 
 
 def ours(message, bot_id, start):
@@ -87,6 +144,15 @@ class HeliBoard:
         self.shown = None
         self.retry_at = 0
         self.failures = 0
+        self.view = HeliView(self)
+        self.rows = []
+        self.page = 0
+        self.lock = asyncio.Lock()
+        self.last_click = float('-inf')
+
+    def register(self):
+        if heli_board_channel_id() is not None:
+            self.bot.add_view(self.view)
 
     async def channel(self, guild):
         wanted = heli_board_channel_id()
@@ -109,6 +175,25 @@ class HeliBoard:
         return None
 
     async def tick(self, now=None):
+        async with self.lock:
+            await self.update(now)
+
+    async def turn_page(self, interaction, step):
+        await interaction.response.defer()
+        async with self.lock:
+            now = time.time()
+            if now < self.retry_at or now - self.last_click < 2 or self.message is None:
+                await interaction.followup.send('Please wait a moment before changing pages again.', ephemeral=True)
+                return
+            self.last_click = now
+            self.page = max(0, min(self.page + step, page_count(self.rows) - 1))
+            self.view.show(self.rows, self.week, self.page)
+            # Until the edit lands, what the message shows isn't known, so the next tick puts it right.
+            self.shown = None
+            await self.show(self.view)
+            self.shown = look.view_fingerprint(self.view)
+
+    async def update(self, now=None):
         if time.time() < self.retry_at:
             return
         ground = heights.load()
@@ -131,7 +216,7 @@ class HeliBoard:
                 last = standings(db, guild, ground, self.week, start)
                 await self.show(board_card(last, self.week, final=True))
                 LOG.info('Heli board for the week of %s finalised', self.week.date())
-                self.message, self.shown = None, None
+                self.message, self.shown, self.page = None, None, 0
             if self.week != start:
                 self.week = start
                 self.message = await self.adopt(channel, start)
@@ -139,14 +224,16 @@ class HeliBoard:
                     # A board in the old embed look can't become a card; post it again.
                     await self.message.delete()
                     self.message = None
-            card = board_card(standings(db, guild, ground, start), start)
-            shown = look.view_fingerprint(card)
+            self.rows = standings(db, guild, ground, start)
+            self.page = min(self.page, page_count(self.rows) - 1)
+            self.view.show(self.rows, start, self.page)
+            shown = look.view_fingerprint(self.view)
             if self.message is None:
-                self.message = await channel.send(view=card, silent=True,
+                self.message = await channel.send(view=self.view, silent=True,
                                                   allowed_mentions=discord.AllowedMentions.none())
                 LOG.info('Heli board posted for the week of %s: %s', start.date(), self.message.id)
             elif shown != self.shown:
-                await self.show(card)
+                await self.show(self.view)
             self.shown = shown
             self.failures, self.retry_at = 0, 0
         except discord.NotFound:

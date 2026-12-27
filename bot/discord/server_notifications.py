@@ -209,6 +209,7 @@ class NotificationBot(OybBot):
 
     async def setup_hook(self):
         self.leaderboard_display.register()
+        self.heli_board.register()
         from bot.discord.link_review import AdminPanelView, ReviewButtons
         from bot.discord.factions import FactionView
         from bot.discord.onboarding import OnboardingView

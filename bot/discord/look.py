@@ -28,6 +28,7 @@ COLOURS = {
 TEXT_LIMIT = 4000
 NAME = 11
 SIDES = {"US": "US", "USSR": "RU", "FIA": "FIA"}
+HELI_NOTE = "heli kills are on the heli board"
 OPPOSITE = {"US": "USSR", "USSR": "US"}
 
 
