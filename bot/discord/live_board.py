@@ -43,10 +43,10 @@ def board_card(server_name, rows, start, end=None, tag=None, bases=None, war=(''
     if end:
         foot = look.small(f'{len(rows)} players', duration(start, end),
                           f"{look.stamp(start, 'f')} – {look.stamp(end, 't')}") + '\n' + \
-            look.small(FOOTNOTE, 'counts toward the weekly board')
+            look.small(FOOTNOTE, look.HELI_NOTE, 'counts toward the weekly board')
     else:
         foot = look.small(f'{len(rows)} players', f"started {look.stamp(start, 'R')}",
-                          'updates every 30s') + '\n' + look.small(FOOTNOTE)
+                          'updates every 30s') + '\n' + look.small(FOOTNOTE, look.HELI_NOTE)
     budget = look.TEXT_LIMIT - look.text_of(top) - len(foot) - 40
     shown, cut = list(rows), 0
     while shown and len(look.table(shown)) > budget:

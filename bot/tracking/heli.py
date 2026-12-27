@@ -28,23 +28,29 @@ def _moment(occurred):
 
 
 def heli_kills(spots, ground, confirm=None):
-    """{killer identity: heli kills} from killer_spots() rows, using the Everon heights.
+    """{killer identity: heli kills} from killer_spots() rows."""
+    return Counter(spot[2] for spot in heli_spots(spots, ground, confirm))
+
+
+def heli_spots(spots, ground, confirm=None):
+    """The killer_spots() rows that are heli kills, using the Everon heights.
 
     `confirm(killer, occurred)` can check a kill against the autosaves: False (they were on foot or in
     something else) leaves it off, None (no save near it) leaves the height guess to decide."""
     by_killer = {}
-    for server, occurred, killer, damage, x, y, z in spots:
-        by_killer.setdefault((server, killer), []).append((_moment(occurred), damage, x, y, z))
-    counted = Counter()
-    for (server, killer), kills in by_killer.items():
+    for spot in spots:
+        by_killer.setdefault((spot[0], spot[2]), []).append(spot)
+    found = []
+    for (server, killer), rows in by_killer.items():
+        kills = [(_moment(occurred), damage, x, y, z) for _, occurred, _, damage, x, y, z in rows]
         for index, (at, damage, x, y, z) in enumerate(kills):
             if not (0 <= x <= EVERON and 0 <= z <= EVERON):
                 continue
             if y - ground.at(x, z) <= AIRBORNE:
                 continue
             if (damage in BLAST or _moving(kills, index)) and (confirm is None or confirm(killer, at) is not False):
-                counted[killer] += 1
-    return counted
+                found.append(rows[index])
+    return found
 
 
 def _moving(kills, index):

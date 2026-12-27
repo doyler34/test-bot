@@ -125,6 +125,23 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([(r[0], r[1]) for r in rows], [(10, 1), (11, 1)])
         self.assertEqual(window_standings(self.db, 1, WEEK, server='two', ground=Ground()), [])
 
+    def test_a_heli_kill_the_board_never_counted_is_not_taken_off(self):
+        ground_kill = line('15:31:00.000', at=(3912.0, 25.0, 8516.0))
+        far = line('15:40:00.000').replace('[40.0m away', '[2716.0m away')
+        self.path.write_text(ground_kill + far, encoding='utf-8')
+        scan(self.db, 'one', self.path)
+        for server in (None, 'one'):
+            rows = window_standings(self.db, 1, WEEK, server=server, ground=Ground())
+            self.assertEqual([(r[0], r[1]) for r in rows if r[0] == 10], [(10, 1)])
+
+    def test_two_heli_kills_with_one_rocket_both_come_off(self):
+        other = '22222222-2222-3333-4444-555555555555'
+        self.path.write_text(line() + line(victim=other) + line('15:40:00.000', at=(3912.0, 25.0, 8516.0)),
+                             encoding='utf-8')
+        scan(self.db, 'one', self.path)
+        rows = window_standings(self.db, 1, WEEK, server='one', ground=Ground())
+        self.assertEqual([(r[0], r[1]) for r in rows if r[0] == 10], [(10, 1)])
+
     def test_new_kills_keep_the_killers_position(self):
         self.path.write_text(line(), encoding='utf-8')
         scan(self.db, 'one', self.path)
@@ -182,6 +199,18 @@ class RenderTests(unittest.TestCase):
         text = look.view_text(board_card([('Pilot', 12)], WEEK, final=True))
         self.assertIn('· final', text)
         self.assertIn('final result', text)
+
+    def test_later_pages_carry_the_numbering_on(self):
+        rows = [(f'Pilot{n}', 100 - n) for n in range(1, 61)]
+        text = '\n'.join(heli_board.board_blocks(rows, WEEK, 2))
+        self.assertRegex(text, r'51\s+Pilot51\s')
+        self.assertRegex(text, r'60\s+Pilot60\s')
+        self.assertNotIn('Pilot50 ', text)
+        self.assertIn('60 pilots', text)
+
+    def test_a_long_finished_week_says_how_many_are_cut(self):
+        rows = [(f'Pilot{n}', 100 - n) for n in range(1, 61)]
+        self.assertIn('…and 35 more', look.view_text(board_card(rows, WEEK, final=True)))
 
     def test_only_this_weeks_board_is_taken_back_over(self):
         message = posted(board_card([], WEEK))
@@ -270,6 +299,49 @@ class BoardTests(unittest.TestCase):
         final = self.sent.edit.await_args_list[0].kwargs['view']
         self.assertIn('· final', look.view_text(final))
         self.assertEqual(self.channel.send.await_count, 2)
+
+    def press(self, board, step, message=77):
+        interaction = MagicMock()
+        interaction.message.id = message
+        interaction.response.defer = AsyncMock()
+        interaction.response.send_message = AsyncMock()
+        interaction.followup.send = AsyncMock()
+
+        async def click():
+            if await board.view.interaction_check(interaction):
+                await board.turn_page(interaction, step)
+        asyncio.run(click())
+        board.last_click = float('-inf')
+        return interaction
+
+    def test_the_buttons_page_through_everyone(self):
+        self.rows = [(f'Pilot{n}', 100 - n) for n in range(1, 61)]
+        board = HeliBoard(self.bot)
+        now = WEEK + timedelta(days=1)
+        self.tick(board, now)
+        self.assertTrue(board.view.previous.disabled)
+        self.press(board, 1)
+        self.assertIn('Pilot26 ', look.view_text(board.view))
+        self.assertEqual(board.view.indicator.label, 'Page 2 / 3')
+        # The page stays put when the board next updates.
+        self.sent.edit.reset_mock()
+        self.tick(board, now)
+        self.sent.edit.assert_not_awaited()
+        self.press(board, 1)
+        self.assertTrue(board.view.next.disabled)
+        self.press(board, 1)
+        self.assertEqual(board.page, 2)
+        # Fewer pages than before: fall back to the last one there is.
+        self.rows = self.rows[:30]
+        self.tick(board, now)
+        self.assertEqual(board.view.indicator.label, 'Page 2 / 2')
+
+    def test_buttons_on_another_message_do_nothing(self):
+        board = HeliBoard(self.bot)
+        self.tick(board, WEEK + timedelta(days=1))
+        interaction = self.press(board, 1, message=1)
+        interaction.response.send_message.assert_awaited_once()
+        self.sent.edit.assert_not_awaited()
 
     def test_no_height_map_means_no_board_yet(self):
         with patch.object(heli_board.heights, 'load', return_value=None), \

@@ -50,7 +50,7 @@ def match_cards(server_name, rows, start, end, tag=None, bases=None, war=('', ''
            f'### {headline}' if headline else None, detail or None, look.bases_line(bases)]
     foot = look.small(f'{len(rows)} players', duration(start, end),
                       f"{look.stamp(start, 'f')} – {look.stamp(end, 't')}")
-    foot += '\n' + look.small('Player kills only · * switched sides', 'counts toward the weekly board')
+    foot += '\n' + look.small('Player kills only · * switched sides', look.HELI_NOTE, 'counts toward the weekly board')
     blocks = look.tables(rows, CHUNK - look.text_of(top)) if rows else []
     if len(blocks) > 1:
         # Only the first message carries the heading, so the rest can hold more rows.

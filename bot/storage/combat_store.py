@@ -1,4 +1,5 @@
 """Combat tables in the existing account-links SQLite database; never touch XP."""
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -358,13 +359,14 @@ def window_standings(db, guild, start, end=None, server=None, ground=None):
         SELECT identity, 0, 0, 0 FROM combat_presence
         WHERE occurred>=? AND occurred<? AND server=?
     """ if server is not None else ""
-    rows = db.execute(f'''
-        WITH scored AS (
-            SELECT e.victim, e.killer, e.relation, {match} AS game, e.occurred FROM {source}
+    counted = f"""FROM {source}
             WHERE e.occurred>=? AND e.occurred<?{scope} AND {BOARD}
               AND NOT EXISTS (SELECT 1 FROM account_links k JOIN account_links v
                               ON v.guild=k.guild AND v.discord_id=k.discord_id
-                              WHERE k.guild=? AND k.identity=e.killer AND v.identity=e.victim)
+                              WHERE k.guild=? AND k.identity=e.killer AND v.identity=e.victim)"""
+    rows = db.execute(f'''
+        WITH scored AS (
+            SELECT e.victim, e.killer, e.relation, {match} AS game, e.occurred {counted}
         ), tallied AS (
             SELECT identity, SUM(kills) AS kills, SUM(teamkills) AS teamkills, SUM(deaths) AS deaths FROM (
                 SELECT killer AS identity, CASE WHEN relation='ENEMY' THEN 1 ELSE 0 END AS kills,
@@ -380,7 +382,9 @@ def window_standings(db, guild, start, end=None, server=None, ground=None):
         GROUP BY a.discord_id
         ORDER BY SUM(t.kills) DESC, SUM(t.deaths) ASC, a.discord_id ASC''',
         (*where, guild, *(where if server is not None else ()), guild)).fetchall()
-    return without_heli_kills(db, guild, rows, start, end, server, ground)
+    spots = db.execute(f'''SELECT e.server, e.occurred, e.killer, e.damage_type, e.killer_x, e.killer_y, e.killer_z
+        {counted} AND e.relation='ENEMY' AND e.killer_y IS NOT NULL''', (*where, guild)).fetchall()
+    return without_heli_kills(db, guild, rows, spots, start, end, server, ground)
 
 
 def games_played(db, identities):
@@ -439,16 +443,21 @@ def window_sides(db, guild, start, end=None, server=None):
     return {member: (sides[-1], len(sides) > 1) for member, sides in picked.items()}
 
 
-def without_heli_kills(db, guild, rows, start, end, server, ground):
-    """Takes each member's heli kills off their kills. No Everon heights yet = nothing taken off."""
+def without_heli_kills(db, guild, rows, scored, start, end, server, ground):
+    """Takes each member's heli kills off their kills. No Everon heights yet = nothing taken off.
+    Only kills in `scored`, the ones the board counted, come off: a heli kill from over 2 km was never on it."""
     from bot.mortar import heights
-    from bot.tracking.heli import heli_kills
+    from bot.tracking.heli import heli_spots
     ground = ground or heights.load()
     if ground is None or not rows:
         return rows
     from bot.storage.panel_saves import heli_check
     spots = [s for s in killer_spots(db, start, end) if server is None or s[0] == server]
-    counted = heli_kills(spots, ground, heli_check(spots))
+    # Two kills with one rocket are the same row twice, so these are matched by count.
+    both = Counter(scored) & Counter(heli_spots(spots, ground, heli_check(spots)))
+    counted = Counter()
+    for spot, kills in both.items():
+        counted[spot[2]] += kills
     if not counted:
         return rows
     owner = dict(db.execute('SELECT identity, discord_id FROM account_links WHERE guild=?', (guild,)).fetchall())
