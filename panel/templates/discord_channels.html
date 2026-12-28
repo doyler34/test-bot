@@ -23,7 +23,7 @@
       {% set current = now.get(key, "") %}
       <div class="dc-name">
         <div><b>{{ label }}</b><br><span class="muted">Now: {{ "#" ~ names[current] if current in names else ("channel " ~ current if current else "the bot picks one, or it's off") }}</span></div>
-        <select data-channel="{{ key }}">
+        <select data-channel="{{ key }}" aria-label="Channel: {{ key }}">
           <option value="">Keep as it is</option>
           {% for group in bridge.get("channels", [])|groupby("category") %}
           <optgroup label="{{ group.grouper or 'No category' }}">{% for c in group.list %}<option value="{{ c.id }}" {% if doc.channels.get(key) == c.id %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}</optgroup>
@@ -39,7 +39,7 @@
       {% for key, label in role_settings %}
       <div class="dc-name">
         <div><b>{{ label.split(" (")[0] }}</b><br><span class="muted">{{ label.split(" (")[1][:-1] if " (" in label else "" }}. Now: {{ now.get(key) or "none" }}</span></div>
-        <select data-role="{{ key }}">
+        <select data-role="{{ key }}" aria-label="Role: {{ key }}">
           <option value="">Keep as it is</option>
           {% for r in bridge.get("roles", []) %}<option value="{{ r.name }}" {% if doc.roles.get(key) == r.name %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
         </select>

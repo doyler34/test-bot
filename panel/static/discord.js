@@ -387,9 +387,9 @@ function welcomeEditor(isPost) {
       redraw();
     };
     return h("span", { class: "dc-move" },
-      h("button", { type: "button", class: "small", title: "Move up", on: { click: move(-1) } }, "↑"),
-      h("button", { type: "button", class: "small", title: "Move down", on: { click: move(1) } }, "↓"),
-      h("button", { type: "button", class: "small danger", title: "Remove", on: { click: () => { list.splice(index, 1); redraw(); } } }, "✕"));
+      h("button", { type: "button", class: "small ghost", title: "Move up", "aria-label": "Move up", on: { click: move(-1) } }, "↑"),
+      h("button", { type: "button", class: "small ghost", title: "Move down", "aria-label": "Move down", on: { click: move(1) } }, "↓"),
+      h("button", { type: "button", class: "small danger", title: "Remove", "aria-label": "Remove", on: { click: () => { list.splice(index, 1); redraw(); } } }, "✕"));
   }
 
   function field(label, input, cls = "") {

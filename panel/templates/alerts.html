@@ -56,7 +56,7 @@
     {% endif %}
     {% endif %}
     <footer>
-      <a class="button small" href="/player/{{ c.identity }}">Open record</a>
+      <a class="button small ghost" href="/player/{{ c.identity }}">Open record</a>
       {% if c.online %}<a class="button small ghost" href="/live/{{ c.online.id }}">Watch live</a>{% endif %}
       {% if can("ban") and not c.ban and not c.staff %}<a class="button small danger" href="/bans?identity={{ c.identity }}&amp;name={{ c.name|urlencode }}">Ban</a>{% endif %}
     </footer>

@@ -307,8 +307,11 @@ async def security(request, handler):
     try:
         response = await handler(request)
     except web.HTTPException as exc:
-        exc.headers.update(SECURITY_HEADERS)
-        raise
+        if exc.status not in (400, 403, 404, 413) or not request.get(USER) or "text/html" not in request.headers.get("Accept", ""):
+            exc.headers.update(SECURITY_HEADERS)
+            raise
+        response = render(request, "error.html", status=exc.status, message=exc.text)
+        response.set_status(exc.status)
     finally:
         took = time.monotonic() - started
         if took > 1:

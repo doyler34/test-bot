@@ -440,3 +440,17 @@ for (const rule of document.querySelectorAll(".rule-grid > .rule")) {
   });
   rule.addEventListener("invalid", () => open(true), true);
 }
+
+// Discord editors: leaving with something typed and not saved asks first.
+{
+  const editor = document.getElementById("dc-editor");
+  if (editor) {
+    let dirty = false;
+    const touched = () => { dirty = true; };
+    editor.addEventListener("input", touched);
+    editor.addEventListener("change", touched);
+    editor.addEventListener("click", (event) => { if (event.target.closest(".dc-move button")) touched(); });
+    window.addEventListener("submit", (event) => { if (event.target === editor && !event.defaultPrevented) dirty = false; });
+    window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
+  }
+}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Box dashboard · OYB Control{% endblock %}
 {% set names = {'bad': 'Problem', 'warn': 'Warning', 'ok': 'OK', 'info': 'Note'} %}
-{% macro num(v) %}{% if v is none %}—{% elif v >= 100 or v == v|round %}{{ v|round|int }}{% elif v >= 10 %}{{ "%.1f"|format(v) }}{% else %}{{ "%.2f"|format(v) }}{% endif %}{% endmacro %}
+{% macro num(v) %}{% if v is undefined or v is none %}—{% elif v >= 100 or v == v|round %}{{ v|round|int }}{% elif v >= 10 %}{{ "%.1f"|format(v) }}{% else %}{{ "%.2f"|format(v) }}{% endif %}{% endmacro %}
 {% macro drawn(c, title) %}
 {% if c %}
 <svg class="chart{{ ' mini' if c.height < 100 }}" viewBox="0 0 {{ c.width }} {{ c.height }}" preserveAspectRatio="none" role="img" aria-label="{{ title }}">
@@ -14,7 +14,7 @@
 <p class="kicker"><a href="/data">← Data</a></p>
 <h1>Box dashboard</h1>
 <form method="get" class="row inv-period">
-  <select name="range" data-autosubmit>{% for k, label, _, _ in ranges %}<option value="{{ k }}" {% if k == range_key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="range" aria-label="Period" data-autosubmit>{% for k, label, _, _ in ranges %}<option value="{{ k }}" {% if k == range_key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
   <span class="muted">A reading every 15 seconds, kept 7 days.</span>
 </form>
 

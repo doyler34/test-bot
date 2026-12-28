@@ -7,7 +7,7 @@
 
 {% if text is not none %}
 <form method="post" action="{{ here }}?do=save&amp;csrf={{ csrf }}" enctype="multipart/form-data" class="card files-edit" data-expand>
-  <textarea name="text" class="mono files-editor" spellcheck="false" autocapitalize="off" autocorrect="off">{{ text }}</textarea>
+  <textarea name="text" aria-label="File contents" class="mono files-editor" spellcheck="false" autocapitalize="off" autocorrect="off">{{ text }}</textarea>
   <div class="row-actions">
     <button>Save</button>
     <a class="button ghost" href="{{ here }}?download=1">Download</a>

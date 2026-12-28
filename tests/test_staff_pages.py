@@ -162,6 +162,24 @@ class StaffPagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.post(f"/users/{adam['id']}", data={"csrf": token, "action": "game",
                                                                                 "player": "someone"})).status, 403)
 
+    async def test_pages_you_cannot_open_say_so_in_the_panel(self):
+        await self.login("mo")
+        browser = {"Accept": "text/html,application/xhtml+xml"}
+        refused = await self.client.get("/audit", headers=browser)
+        page = await refused.text()
+        self.assertEqual(refused.status, 403)
+        self.assertIn("You do not have permission for that.", page)
+        self.assertIn('class="bar"', page)
+        missing = await self.client.get("/no-such-page", headers=browser)
+        self.assertEqual((missing.status, "There's no page at this address." in (await missing.text()).replace("&#39;", "'")), (404, True))
+        self.assertNotIn("<html", await (await self.client.get("/audit")).text())     # scripts still get plain words
+        guide = await (await self.client.get("/guide/dashboard")).text()
+        self.assertNotIn('href="/guide/settings"', guide)
+
+    async def test_monitor_opens_for_a_server_with_no_readings_yet(self):
+        await self.login("mo")
+        self.assertEqual((await self.client.get("/server/one/monitor")).status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

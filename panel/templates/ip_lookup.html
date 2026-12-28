@@ -5,7 +5,7 @@
 <h1>IP lookup</h1>
 <p class="muted">Who an address is registered to (WHOIS), and every account the panel has seen on it.</p>
 <form method="get" class="card row">
-  <input name="ip" value="{{ typed }}" placeholder="e.g. 99.102.29.3" class="mono" inputmode="decimal" required>
+  <input name="ip" aria-label="IP address" value="{{ typed }}" placeholder="e.g. 99.102.29.3" class="mono" inputmode="decimal" required>
   <button data-loading="Looking up">Look up</button>
 </form>
 {% if typed and not ip %}<p class="flash error">That isn't an IP address.</p>{% endif %}

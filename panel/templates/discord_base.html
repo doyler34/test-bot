@@ -1,6 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Discord · OYB Control{% endblock %}
 {% block body %}
+{% macro channel_pick() %}
+    {% if pick %}
+    {% set now_id = (bridge.get("settings_now") or {}).get(pick.setting, "") %}
+    {% set now_name = (bridge.get("channels", [])|selectattr("id", "equalto", now_id)|map(attribute="name")|first) if now_id else "" %}
+    <form method="post" action="/discord/{{ page }}/channel" class="card dc-pick">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Channel
+        <select name="channel" data-autosubmit>
+          <option value="">{{ pick.default }}</option>
+          {% for group in bridge.get("channels", [])|groupby("category") %}
+          <optgroup label="{{ group.grouper or 'No category' }}">{% for c in group.list %}<option value="{{ c.id }}" {% if c.id == pick.picked %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}</optgroup>
+          {% endfor %}
+        </select></label>
+      <button class="ghost">Change channel</button>
+      <p class="muted">{% if now_name %}In #{{ now_name }} now. {% endif %}{% if page in ("staffalerts", "links") %}Picking one saves it straight away, and the bot moves there within a minute.{% else %}Picking one saves it straight away, apart from Publish below, and the bot moves there within a minute.{% endif %}</p>
+    </form>
+    {% endif %}
+{% endmacro %}
 {% if path != "/discord/staffalerts" %}
 <div class="mgr-strip dc-strip">
   <div class="mgr-strip-top">
@@ -39,22 +57,7 @@
 {% endif %}
 <div class="dc-shell">
   <div class="dc-main">
-    {% if pick %}
-    {% set now_id = (bridge.get("settings_now") or {}).get(pick.setting, "") %}
-    {% set now_name = (bridge.get("channels", [])|selectattr("id", "equalto", now_id)|map(attribute="name")|first) if now_id else "" %}
-    <form method="post" action="/discord/{{ page }}/channel" class="card dc-pick">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <label>Channel
-        <select name="channel" data-autosubmit>
-          <option value="">{{ pick.default }}</option>
-          {% for group in bridge.get("channels", [])|groupby("category") %}
-          <optgroup label="{{ group.grouper or 'No category' }}">{% for c in group.list %}<option value="{{ c.id }}" {% if c.id == pick.picked %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}</optgroup>
-          {% endfor %}
-        </select></label>
-      <button class="small">Change channel</button>
-      <p class="muted">{% if now_name %}In #{{ now_name }} now. {% endif %}{% if page == "staffalerts" %}Picking one saves it straight away, and the bot moves there within a minute.{% else %}Picking one saves it straight away, apart from Publish below, and the bot moves there within a minute.{% endif %}</p>
-    </form>
-    {% endif %}
+    {% if kind != "links" %}{{ channel_pick() }}{% endif %}
     {% if kind not in ("posts", "links") %}
     <div class="dc-status card">
       {% set reported = bridge.get("post") if kind == "post" else bridge.get("channels_doc" if page == "channels" else page) %}
@@ -84,6 +87,7 @@
     </div>
     {% endif %}
     {% block editor %}{% endblock %}
+    {% if kind == "links" %}{{ channel_pick() }}{% endif %}
   </div>
 </div>
 {% endblock %}

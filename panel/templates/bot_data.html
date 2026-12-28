@@ -21,7 +21,7 @@
 <form method="get" class="card">
   <h2>One player</h2>
   <p class="muted">Paste a player's identity (the long code under their name) to see exactly what each file holds for them.</p>
-  <div class="row"><input name="player" value="{{ identity }}" placeholder="9529c571-9a2f-…" class="mono"><button class="small">Check</button></div>
+  <div class="row"><input name="player" aria-label="Player identity" value="{{ identity }}" placeholder="9529c571-9a2f-…" class="mono"><button class="small">Check</button></div>
   {% if report.player %}
   <ul class="evidence">{% for sql, result in report.player.items() %}<li><span class="mono muted">{{ sql }}</span><br><span class="mono">{{ result }}</span></li>{% endfor %}</ul>
   {% endif %}

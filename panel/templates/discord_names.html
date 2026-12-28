@@ -19,7 +19,7 @@
           {% set picked = (doc.get("logs") or {}).get(s.id, "") %}
           <div class="dc-name">
             <div><b>{{ s.id }}</b>{% if not s.enabled %} <span class="pill">not running</span>{% endif %}<br><span class="muted">Default: {{ s.default }}</span></div>
-            <input data-server="{{ s.id }}" data-default="{{ s.default }}" value="{{ doc.names.get(s.id, '') }}" placeholder="{{ s.default }}" maxlength="40">
+            <input aria-label="Name for {{ s.id }}" data-server="{{ s.id }}" data-default="{{ s.default }}" value="{{ doc.names.get(s.id, '') }}" placeholder="{{ s.default }}" maxlength="40">
             <label class="check"><input type="checkbox" data-show="{{ s.id }}" {% if s.id not in (doc.get("hidden") or []) %}checked{% endif %}> Show in SERVER STATUS</label>
             <label>Follows
               <select data-follow="{{ s.id }}">
