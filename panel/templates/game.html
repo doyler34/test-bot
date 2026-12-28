@@ -61,14 +61,14 @@
     <h2>Players</h2>
     <div class="body">
     {% if game.players %}
-    <table>
+    <table class="stack game-players">
       <thead><tr><th>Name</th>{% if can("ips") %}<th>IP</th>{% endif %}<th>On</th><th class="num">K</th><th class="num">D</th><th class="num">TK</th></tr></thead>
       <tbody>
       {% for p in game.players %}
       <tr><td><a href="/player/{{ p.identity }}">{{ p.name }}</a></td>
-          {% if can("ips") %}<td class="mono">{{ p.ip }}</td>{% endif %}
-          <td>{{ p.first|hms }}–{{ p.last|hms }}</td>
-          <td class="num">{{ p.kills }}</td><td class="num">{{ p.deaths }}</td><td class="num">{{ p.teamkills }}</td></tr>
+          {% if can("ips") %}<td class="mono" data-label="IP">{{ p.ip }}</td>{% endif %}
+          <td data-label="On">{{ p.first|hms }}–{{ p.last|hms }}</td>
+          <td class="num inline" data-label="K">{{ p.kills }}</td><td class="num inline" data-label="D">{{ p.deaths }}</td><td class="num inline" data-label="TK">{{ p.teamkills }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

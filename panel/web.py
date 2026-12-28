@@ -1503,6 +1503,13 @@ async def kick(request):
     state = server_or_404(request, request.match_info["id"])
     form = await request.post()
     player, name = form.get("player", ""), clean(form.get("name", ""), 64)
+    identity = form.get("identity", "").lower()
+    if identity:
+        # From a player's record, which can sit open for a while: look up the number they have right now.
+        player = next((p.get("id", "") for p in state.players if p.get("identity") == identity), "") if state.online else ""
+        if not player:
+            flash(request, f"{name or identity} isn't on {state.config.name} any more.", "error")
+            raise web.HTTPFound(f"/player/{identity}" if valid_identity(identity) else f"/server/{state.config.id}")
     reason = clean(form.get("reason", ""))
     reason = with_appeal(reason) if reason else ""
     try:
@@ -1923,7 +1930,10 @@ async def player_page(request):
         + [(b["created_at"], "ban", b) for b in bans] + [(i["at"], "incident", i) for i in incidents]
         + [(n["last_seen"], "name", n) for n in names[1:]],
         key=lambda e: e[0], reverse=True)
+    on_server = next(({"id": st.config.id, "name": st.config.name} for st in request.app[MANAGER].states.values()
+                      if st.online and any(p.get("identity") == identity for p in st.players)), None)
     return render(request, "player.html", identity=identity, player=db.player(identity), combat=fight,
+                  on_server=on_server,
                   timeline=timeline,
                   loadouts=kits, loadout_total=sum(k["times"] for k in kits),
                   average=combat_average(db),

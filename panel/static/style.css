@@ -227,7 +227,7 @@ body.has-full::after { content: ""; position: fixed; inset: 0; background: rgba(
 .feed a { color: inherit; border-bottom: 1px dotted var(--muted); }
 .feed a:hover { color: var(--gold); text-decoration: none; }
 .ctl-panel[data-expand] { position: relative; }
-.ctl-panel[data-expand] > .ctl-panel-head { padding-right: 40px; }
+.ctl-panel[data-expand] > .ctl-panel-head { padding-right: 44px; }
 .ctl-panel.full { position: fixed; inset: 12px; max-height: calc(100dvh - 24px); overflow: auto; z-index: 50; margin: 0; }
 .ctl-panel.full .ctl-feed-body, .ctl-panel.full .ctl-players, .full .joiner-results { max-height: none; }
 .joiner-summary { margin: 0 0 8px; font-size: .85rem; }
@@ -2006,7 +2006,6 @@ body.app.full main { max-width: none; padding: 0; }
   body.app.full main { padding: 0; }
   .live { height: calc(100dvh - var(--bar) - var(--dock) - env(safe-area-inset-bottom)); }
   .live-servers { padding: 8px 12px; }
-  body.app .live-servers .live-more { display: none; }
   .live-body { display: block; position: relative; }
   .live-map { position: absolute; inset: 0; }
   .live-map .ctl-panel-head { left: 52px; right: 10px; top: 10px; }
@@ -2113,7 +2112,9 @@ body.app { padding-left: 0; }
 .bar .bell { margin-left: 0; }
 body.app main { max-width: 1640px; margin: 0 auto; padding: 26px clamp(14px, 2.4vw, 32px) 64px; }
 @media (max-width: 1280px) { .bar-nav svg { display: none; } .bar-nav a { padding: 0 11px; } }
-@media (max-width: 1080px) { .bar-search { flex-basis: 44px; } .bar-search input { padding: 0; width: 44px; color: transparent; cursor: pointer; } .bar-search input:focus { width: 240px; padding: 0 12px 0 38px; color: inherit; } .pop-wrap.me .name { display: none; } }
+@media (max-width: 1080px) { .bar-search { flex: 1 1 44px; max-width: 300px; } .pop-wrap.me .name { display: none; } }
+@media (max-width: 940px) { .bar-search { flex: 0 1 44px; } .bar-search input { padding: 0; width: 44px; color: transparent; cursor: pointer; } .bar-search input:not(:focus)::placeholder { color: transparent; }
+  .bar-search input:focus { width: 240px; padding: 0 12px 0 38px; color: inherit; } }
 
 /* Home: a heading with the totals beside it, then big server cards */
 .home-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
@@ -2136,8 +2137,10 @@ body.app .dash .ctl-nums { margin-top: 14px; }
 @media (max-width: 760px) {
   .bar-nav, .bar-brand span { display: none; }
   .bar { height: calc(56px + env(safe-area-inset-top)); }
-  .bar-search { margin-left: 0; flex: 1 1 auto; }
+  .bar-search { margin-left: 0; flex: 1 1 auto; max-width: none; }
   .bar-search input { width: 100%; padding: 0 12px 0 38px; color: inherit; }
+  .bar-search input:not(:focus)::placeholder { color: var(--muted); }
+  .pop-wrap .pop { position: fixed; left: 8px; right: 8px; top: calc(var(--bar) + 6px); width: auto; }
   .home-totals { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-totals > * { min-width: 0; }
   body.app .dash .ctl-card { min-height: 210px; }
@@ -2160,10 +2163,10 @@ body.app .dash .ctl-nums { margin-top: 14px; }
   body.app .dash .ctl-card:hover { transform: none; }
   body.app .dash .ctl-card-top { grid-area: top; margin: 0; }
   body.app .dash .ctl-card-top .fav { display: none; }
-  body.app .dash .ctl-card .ctl-flag { display: none; }
   body.app .dash .ctl-card .ctl-state { font-size: .62rem; padding: 1px 6px; }
   body.app .dash .ctl-card h2 { grid-area: name; font-size: 1.45rem; margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body.app .dash .ctl-card .ctl-sub, body.app .dash .ctl-card .ctl-note { display: none; }
+  body.app .dash .ctl-card .ctl-sub { display: none; }
+  body.app .dash .ctl-card .ctl-note { grid-column: 1 / -1; margin: 2px 0 0; font-size: .8rem; }
   body.app .dash .ctl-nums { grid-area: nums; display: flex; gap: 6px; margin: 0; }
   body.app .dash .ctl-nums > div { min-width: 46px; padding: 4px 6px; text-align: center; }
   body.app .dash .ctl-nums > div:nth-child(2) { display: none; }
@@ -3138,7 +3141,8 @@ header.bar { overflow: visible; border-radius: 0; }
 .ctl-players::-webkit-scrollbar { width: 8px; }
 .ctl-players::-webkit-scrollbar-thumb { background: #33413d; border-radius: 8px; }
 .ctl-players::-webkit-scrollbar-track { background: transparent; }
-.roster .ctl-panel-head .ctl-search { min-width: 112px; }
+.roster .ctl-panel-head { flex-wrap: wrap; }
+.roster .ctl-panel-head .ctl-search { flex: 1 1 112px; }
 
 /* Game replay */
 .replay { display: grid; gap: 10px; margin-bottom: 16px; }
@@ -3309,4 +3313,51 @@ header.bar { overflow: visible; border-radius: 0; }
   body.app .set-top .cat-pick { margin: 0 0 4px; }
   body.app .set-search { margin-bottom: 6px; max-width: none; }
   body.app .set-section { scroll-margin-top: 190px; }
+}
+
+/* Kick on a player's record, there while they're on a server */
+body.app .rec-actions .kick-pick form p { margin: 0; }
+@media (max-width: 760px) {
+  body.app .rec-actions .kick-pick { flex: 1; }
+  body.app .rec-actions .kick-pick summary { width: 100%; }
+  body.app [data-tab-panel=connections] table.stack td.num { text-align: left; }
+}
+
+/* More Discord pages than one row holds: they wrap onto a second */
+@media (min-width: 761px) {
+  body.app .dc-strip .dc-pages { flex-wrap: wrap; overflow: visible; }
+}
+
+/* Page header on a phone, the same on servers, the manager, Discord and Admin:
+   the name on top, then one button for the page's tabs and one for power. */
+.hdr-bar { display: none; }
+@media (max-width: 760px) {
+  body.app main .hdr-bar { display: flex; gap: 8px; margin: 10px 0; }
+  body.app main .hdr-btn { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 44px; padding: 0 14px;
+    border: 1px solid #2f4a42; border-radius: 8px; background: rgba(11, 17, 20, .6); color: #e6ece9; font: 600 .95rem var(--body); text-transform: none; letter-spacing: 0; }
+  body.app main .hdr-btn.power { flex: 0 0 116px; }
+  body.app main .hdr-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+  body.app main .hdr-btn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s; }
+  body.app main .hdr-btn[aria-expanded=true] { border-color: #f2913f; color: #f2913f; }
+  body.app main .hdr-btn[aria-expanded=true] svg { transform: rotate(180deg); }
+  body.app main .hdr-menu:not(.open) { display: none; }
+  body.app main nav.hdr-menu.open { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; padding: 0; border: 0; }
+  body.app main nav.hdr-menu.open a { min-height: 44px; font-size: .92rem; }
+
+  body.app .mgr-strip-top, body.app .srv-strip-top { flex-wrap: nowrap; }
+  body.app .mgr-strip-top h1, body.app .srv-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  body.app .dc-strip .mgr-strip-top { flex-wrap: wrap; }
+  body.app .mgr-strip .dc-title { flex: 1 1 calc(100% - 52px); min-width: 0; }
+  body.app .mgr-back { flex: none; width: 40px; height: 40px; }
+  body.app .mgr-strip-top .switch-pick, body.app .srv-strip-top .switch-pick { flex: 0 1 auto; order: 0; width: auto; max-width: 38%; margin: 0; }
+
+  body.app .srv-strip { display: flex; flex-direction: column; }
+  body.app .srv-strip .srv-tabs { order: 1; }
+  body.app .srv-strip .srv-strip-mid { order: 2; margin: 0; gap: 0; }
+  body.app .srv-strip .srv-actions { order: -1; margin-bottom: 12px; }
+  body.app .srv-strip .srv-actions .ctl-btn { height: 44px; }
+  body.app .srv-strip .srv-ip { margin-bottom: 12px; }
+  body.app .srv-strip .srv-error { order: 2; margin: 0 0 12px; }
+  body.app .srv-strip .srv-stats { order: 3; margin-top: 0; }
+  body.app .srv-strip:has([data-tab].on:not([data-tab=overview])) :is(.srv-ip, .srv-stats) { display: none; }
 }

@@ -150,10 +150,32 @@ function showTab(name) {
   const panels = document.querySelectorAll("[data-tab-panel]");
   if (!panels.length) return;
   const link = document.querySelector(`[data-tab="${CSS.escape(name)}"]`);
-  if (![...panels].some((panel) => panel.dataset.tabPanel === name) || (link && !link.offsetParent)) name = panels[0].dataset.tabPanel;
+  if (![...panels].some((panel) => panel.dataset.tabPanel === name) || (link && !link.closest(".hdr-menu") && !link.offsetParent)) name = panels[0].dataset.tabPanel;
   for (const panel of panels) panel.hidden = panel.dataset.tabPanel !== name;
   for (const tab of document.querySelectorAll("[data-tab]")) tab.classList.toggle("on", tab.dataset.tab === name);
+  const label = document.querySelector("[data-menu-label]");
+  if (label && link) label.textContent = document.querySelector(`[data-tab="${CSS.escape(name)}"]`).textContent;
 }
+
+// Phone: a page's tabs and a server's power buttons each open from one button in its header.
+function closeMenus() {
+  for (const button of document.querySelectorAll("[data-menu-for]")) {
+    button.setAttribute("aria-expanded", "false");
+    document.getElementById(button.dataset.menuFor).classList.remove("open");
+  }
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-menu-for]");
+  if (!button) {
+    if (!event.target.closest(".hdr-menu") || event.target.closest(".hdr-menu a")) closeMenus();
+    return;
+  }
+  const opening = button.getAttribute("aria-expanded") !== "true";
+  closeMenus();
+  if (!opening) return;
+  button.setAttribute("aria-expanded", "true");
+  document.getElementById(button.dataset.menuFor).classList.add("open");
+});
 
 showTab(location.hash.slice(1));
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));

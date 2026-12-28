@@ -72,12 +72,12 @@
     <p><b>Player List</b> is everyone on now. {{ tap|safe }} a name for their record. <b>Live feed</b> is every kill, join and staff action as it happens. Its <b>TKs</b> and <b>Sus</b> buttons filter it down.</p>
   </section>
 {% elif path.startswith("/server/") %}
-  <section data-step data-chapter="{{ chapter }}" data-target=".srv-actions">
+  <section data-step data-chapter="{{ chapter }}" data-target=".srv-actions" data-phone-target="[data-menu-for=srv-power]">
     <h3>Power</h3>
     <p><b>Start</b>, <b>Restart</b> and <b>Stop</b> for this server, and <b>Update</b> after a game update. Restart and Stop kick everyone, so they ask first, and they go in the audit log and the staff Discord with your name.</p>
     <p>Restart when it's quiet, or when memory is well above a fresh start. Every 6–12 hours keeps it smooth.</p>
   </section>
-  <section data-step data-chapter="{{ chapter }}" data-target=".srv-tabs"{{ onward() }}>
+  <section data-step data-chapter="{{ chapter }}" data-target=".srv-tabs" data-phone-target="[data-menu-for=srv-tabs]"{{ onward() }}>
     <h3>Everything about one server</h3>
     <p><b>Live feed</b> has the player list with <b>Kick</b> and <b>Ban</b> on every row. <b>History</b> has every past game in full, <b>Health</b> its crashes and memory, and <b>Monitor</b> a reading every 15 seconds for when players say it was lagging.</p>
   </section>

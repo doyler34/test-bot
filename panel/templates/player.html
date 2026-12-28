@@ -22,13 +22,26 @@
     </div>
   </div>
   <div class="rec-actions">
+    {% if on_server and can("kick") %}
+    <details class="kick-pick">
+      <summary class="button ghost">Kick</summary>
+      <form method="post" action="/server/{{ on_server.id }}/kick" data-confirm="Kick {{ shown_name }} from {{ on_server.name }}?">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="identity" value="{{ identity }}">
+        <input type="hidden" name="name" value="{{ shown_name }}">
+        <p class="muted">On {{ on_server.name }} now</p>
+        <label>Reason <select name="reason"><option value="">No reason</option>{% for r in kick_reasons %}<option>{{ r }}</option>{% endfor %}</select></label>
+        <button class="small">Kick {{ shown_name }}</button>
+      </form>
+    </details>
+    {% endif %}
     {% if can("ban") and not active %}<a class="button danger" href="/bans?identity={{ identity }}&name={{ (player.name if player else '')|urlencode }}">Ban</a>{% endif %}
     {% if can("ips") %}<a class="button" href="/player/{{ identity }}/investigate" data-loading="Investigating">Investigate</a>{% endif %}
     {% if can("ips") and platform and platform.platform == "steam" %}<a class="button ghost" href="https://steamcommunity.com/profiles/{{ platform.steam_id }}" rel="noopener noreferrer" target="_blank">Steam</a>{% endif %}
   </div>
   <dl class="rec-facts">
     <div><dt>Played</dt><dd>{{ stats.playtime|span if stats else "—" }}</dd></div>
-    <div><dt>K/D</dt><dd>{{ "%.2f"|format(stats.kills / stats.deaths if stats.deaths else stats.kills) if stats else "—" }}</dd></div>
+    <div><dt>K/D</dt><dd>{{ "%.2f"|format(combat.kills / combat.deaths if combat.deaths else combat.kills) if combat.kills or combat.deaths else "—" }}</dd></div>
     <div{% if stats and stats.teamkills %} class="warn"{% endif %}><dt>Teamkills</dt><dd>{{ stats.teamkills if stats else "—" }}</dd></div>
     <div{% if past_bans %} class="bad"{% endif %}><dt>Past bans</dt><dd>{{ past_bans|length }}</dd></div>
     <div{% if incidents %} class="warn"{% endif %}><dt>Incidents</dt><dd>{{ incidents|length }}</dd></div>
@@ -108,24 +121,24 @@
 <section class="card">
   <h2>Connections</h2>
   {% if ips %}
-  <div class="scroll"><table>
+  <div class="scroll"><table class="stack">
     <thead><tr><th>IP</th><th>Name</th><th>Server</th><th class="num">Times</th><th>First</th><th>Last</th></tr></thead>
     <tbody>
     {% for c in ips %}
-    <tr><td class="mono"><a href="/players?q={{ c.ip|urlencode }}">{{ c.ip }}</a>{% if c.ip in banned_ips %} <span class="pill down">Banned IP</span>{% endif %}</td><td>{{ c.name }}</td><td>{{ c.server }}</td>
-        <td class="num">{{ c.times }}</td><td>{{ c.first_seen|ts }}</td><td title="{{ c.last_seen|ts }}">{{ c.last_seen|ago }}</td></tr>
+    <tr><td class="mono"><a href="/players?q={{ c.ip|urlencode }}">{{ c.ip }}</a>{% if c.ip in banned_ips %} <span class="pill down">Banned IP</span>{% endif %}</td><td data-label="Name">{{ c.name }}</td><td data-label="Server">{{ c.server }}</td>
+        <td class="num" data-label="Times">{{ c.times }}</td><td data-label="First">{{ c.first_seen|ts }}</td><td data-label="Last" title="{{ c.last_seen|ts }}">{{ c.last_seen|ago }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
   {% if ips[0].guid %}<p class="muted">BattlEye GUID <span class="mono">{{ ips[0].guid }}</span></p>{% endif %}
   <h3>Other accounts on the same IP</h3>
   {% if alts %}
-  <div class="scroll"><table>
+  <div class="scroll"><table class="stack">
     <thead><tr><th>Name</th><th>Shared IP</th><th>Last seen</th><th></th></tr></thead>
     <tbody>
     {% for a in alts %}
-    <tr><td><a href="/player/{{ a.identity }}">{{ a.name }}</a></td><td class="mono">{{ a.shared }}</td>
-        <td>{{ a.last_seen|ago }}</td><td>{% if a.banned %}<span class="pill down">Banned</span>{% endif %}</td></tr>
+    <tr><td><a href="/player/{{ a.identity }}">{{ a.name }}</a></td><td class="mono" data-label="Shared IP">{{ a.shared }}</td>
+        <td data-label="Last seen">{{ a.last_seen|ago }}</td><td>{% if a.banned %}<span class="pill down">Banned</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

@@ -48,6 +48,24 @@ class ControlPageTests(unittest.IsolatedAsyncioTestCase):
     async def login(self, who):
         await self.client.post("/login", data={"username": who, "password": f"{who}-password"})
 
+    async def test_kick_from_a_players_record(self):
+        await self.login("boss")
+        one = self.manager.states["one"]
+        one.players = [{"name": "Gaz", "identity": PERSON, "id": "4"}]
+        page = await (await self.client.get(f"/player/{PERSON}")).text()
+        self.assertIn('action="/server/one/kick"', page)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        form = {"csrf": csrf, "identity": PERSON, "name": "Gaz", "reason": ""}
+        self.manager.kick = mock.AsyncMock()
+        one.players[0]["id"] = "9"      # they rejoined while the page was open
+        await self.client.post("/server/one/kick", data=form)
+        self.manager.kick.assert_awaited_once_with("one", "9")
+        one.players = [{"name": "Dave", "identity": "", "id": "9"}]
+        gone = await (await self.client.post("/server/one/kick", data=form)).text()
+        self.manager.kick.assert_awaited_once()
+        self.assertIn("on Everon Tactical any more", gone)
+        self.assertNotIn('action="/server/one/kick"', gone)
+
     async def test_home_has_a_card_per_server_and_each_opens_its_page(self):
         await self.login("boss")
         home = await (await self.client.get("/")).text()
