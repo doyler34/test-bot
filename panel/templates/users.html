@@ -10,20 +10,6 @@
 </div>
 {% endif %}
 
-<form class="card" method="post" action="/users">
-  <h2>New admin</h2>
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="grid">
-    <label>Username <input name="username" maxlength="32" required></label>
-    <label>Role
-      <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == "moderator" %}selected{% endif %}>{{ r|rolename }}</option>{% endfor %}</select>
-    </label>
-  </div>
-  <button>Create account</button>
-  <p class="muted"><b>Moderator</b>: watch the servers, look players up (kill logs included), kick, add notes. <b>Admin</b>: also ban. <b>Senior admin</b>: everything else: unbanning, IPs and other accounts on the same IP, restarts, uploads, Discord, the website and admin accounts. <b>Manager</b>: all of that plus the Server manager and the audit log; the box console and deleting servers are ticked per person under <b>Edit access</b>. Only the panel's owners can make or change managers.</p>
-  <p class="muted">Need someone to have just one extra thing, like the Start here message in Discord? Give them the role, then use <b>Edit access</b> next to their name.</p>
-</form>
-
 <div class="scroll"><table class="stack">
   <thead><tr><th>Username</th><th>Role</th><th>Last login</th><th>Discord / in game</th><th>Access</th><th></th></tr></thead>
   <tbody>
@@ -36,7 +22,7 @@
       <form method="post" action="/users/{{ u.id }}" class="inline" data-confirm="Change {{ u.username }}'s role?">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="action" value="role">
-        <select name="role" data-autosubmit>{% for r in roles %}<option value="{{ r }}" {% if r == u.role %}selected{% endif %}>{{ r|rolename }}</option>{% endfor %}</select>
+        <select name="role" aria-label="Role for {{ u.username }}" data-autosubmit>{% for r in roles %}<option value="{{ r }}" {% if r == u.role %}selected{% endif %}>{{ r|rolename }}</option>{% endfor %}</select>
         <noscript><button class="small">Save</button></noscript>
       </form>
       {% endif %}
@@ -81,7 +67,7 @@
       <form method="post" action="/users/{{ u.id }}" data-confirm="Give {{ u.username }} a new temporary password? They'll be logged out.">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="action" value="reset">
-        <button class="small">Reset password</button>
+        <button class="small ghost">Reset password</button>
       </form>
       {% if u.id != user.id %}
       <form method="post" action="/users/{{ u.id }}"{% if not u.disabled %} data-confirm="Disable {{ u.username }}? They're logged out straight away."{% endif %}>
@@ -96,4 +82,20 @@
   {% endfor %}
   </tbody>
 </table></div>
+
+<form class="card" method="post" action="/users">
+  <h2>New admin</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid">
+    <label>Username <input name="username" maxlength="32" required></label>
+    <label>Role
+      <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == "moderator" %}selected{% endif %}>{{ r|rolename }}</option>{% endfor %}</select>
+    </label>
+  </div>
+  <button>Create account</button>
+  <details class="help-fold"><summary>What each role can do</summary>
+    <p class="muted"><b>Moderator</b>: watch the servers, look players up (kill logs included), kick, add notes. <b>Admin</b>: also ban. <b>Senior admin</b>: everything else: unbanning, IPs and other accounts on the same IP, restarts, uploads, Discord, the website and admin accounts. <b>Manager</b>: all of that plus the Server manager and the audit log; the box console and deleting servers are ticked per person under <b>Edit access</b>. Only the panel's owners can make or change managers.</p>
+    <p class="muted">Need someone to have just one extra thing, like the Start here message in Discord? Give them the role, then use <b>Edit access</b> next to their name.</p>
+  </details>
+</form>
 {% endblock %}

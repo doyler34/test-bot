@@ -62,16 +62,16 @@
 {% if actions %}
 <section class="card">
   <h2>Recent decisions</h2>
-  <div class="scroll"><table>
+  <div class="scroll"><table class="stack">
     <thead><tr><th>When</th><th>Who</th><th>What</th><th>Member</th><th>Result</th></tr></thead>
     <tbody>
     {% for a in actions %}
     <tr>
-      <td>{{ a.at|ago }}</td>
-      <td>{{ a.by }}</td>
-      <td>{{ action_labels[a.kind] }}</td>
-      <td>{{ names.get(a.target) or (a.target if a.kind == "unlink" else "") }}</td>
-      <td>{% if a.done is none %}<span class="pill gold">Waiting for the bot</span>{% elif a.done.ok %}<span class="pill on">Done</span> {{ a.done.text }}{% else %}<span class="pill down">Didn't happen</span> {{ a.done.text }}{% endif %}</td>
+      <td class="muted inline">{{ a.at|ago }}</td>
+      <td class="inline" data-label="By">{{ a.by }}</td>
+      <td class="strong">{{ action_labels[a.kind] }}</td>
+      <td data-label="Member">{{ names.get(a.target) or (a.target if a.kind == "unlink" else "") }}</td>
+      <td data-label="Result">{% if a.done is none %}<span class="pill gold">Waiting for the bot</span>{% elif a.done.ok %}<span class="pill on">Done</span> {{ a.done.text }}{% else %}<span class="pill down">Didn't happen</span> {{ a.done.text }}{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
@@ -82,20 +82,20 @@
 <section class="card">
   <div class="row">
     <h2>Linked accounts{% if linked %} ({{ linked|length }}){% endif %}</h2>
-    {% if linked|length > 10 %}<input type="search" placeholder="Filter by name or ID" data-filter-rows="#dc-linked" class="dc-filter">{% endif %}
+    {% if linked|length > 10 %}<input type="search" placeholder="Filter by name or ID" data-filter-rows="#dc-linked" aria-label="Filter linked accounts" class="dc-filter">{% endif %}
   </div>
   <p class="muted">Unlinking takes their rank roles away. Their playtime and XP stay with the game account, so they can link again later and keep it.</p>
   {% if linked %}
-  <div class="scroll"><table id="dc-linked">
+  <div class="scroll"><table id="dc-linked" class="stack">
     <thead><tr><th>Member</th><th>In game</th><th>Game account</th><th>Linked</th><th>How</th><th></th></tr></thead>
     <tbody>
     {% for l in linked %}
     <tr>
-      <td>{{ l.member or "(left the server)" }} <span class="muted mono">{{ l.discord_id }}</span></td>
-      <td>{{ l.name or "—" }}</td>
-      <td><a class="mono" href="/player/{{ l.identity }}">{{ l.identity[:8] }}…</a></td>
-      <td>{{ l.at|ago }}</td>
-      <td>{{ how(l.how) }}</td>
+      <td class="strong">{{ l.member or "(left the server)" }} <span class="muted mono">{{ l.discord_id }}</span></td>
+      <td data-label="In game">{{ l.name or "—" }}</td>
+      <td data-label="Game account"><a class="mono" href="/player/{{ l.identity }}">{{ l.identity[:8] }}…</a></td>
+      <td data-label="Linked">{{ l.at|ago }}</td>
+      <td data-label="How">{{ how(l.how) }}</td>
       <td>
         {% if l.discord_id in busy %}<span class="muted">Sent…</span>{% else %}
         <form method="post" action="/discord/links" class="inline" data-confirm="Unlink {{ l.member or l.discord_id }} from {{ l.name or l.identity }}?">

@@ -15,15 +15,15 @@
     <div class="pic-body">
       <h2>{{ r.name }}</h2>
       <form method="post" action="/settings/pictures/{{ r.id }}/picture/upload?csrf={{ csrf }}" enctype="multipart/form-data" class="pic-form">
-        <input type="file" name="picture" accept="image/jpeg,image/png,image/webp" required>
-        <button class="small">{{ "Change" if r.image else "Upload" }}</button>
+        <input type="file" name="picture" aria-label="Picture for {{ r.name }}" accept="image/jpeg,image/png,image/webp" required>
+        <button class="ghost">{{ "Change picture" if r.image else "Upload picture" }}</button>
       </form>
       {% if r.id != "default" %}
       <form method="post" action="/settings/pictures/{{ r.id }}/details" class="pic-details">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <label>Description <input name="description" value="{{ r.description or '' }}" maxlength="80" placeholder="Milsim / Daily Ops"></label>
         <label>Join address <input name="address" value="{{ r.address or '' }}" maxlength="270" placeholder="185.123.45.67:2001"></label>
-        <button class="small ghost">Save</button>
+        <button>Save</button>
       </form>
       {% endif %}
       {% if r.image %}

@@ -54,7 +54,7 @@
     </header>
     <h2><a href="{{ f.home }}">{{ f.friendly or (f.server_name.split("|")[0]|trim if f.server_name else f.name) }}</a></h2>
     {% if f.server_name %}<p class="mgr-browser" title="{{ f.server_name }}">{{ f.server_name }}</p>{% endif %}
-    {% if f.players is not none and f.max %}<i class="ctl-fill"><i style="width: {{ [100, (f.players / (f.max|int) * 100)|round]|min if f.max|int else 0 }}%"></i></i>{% endif %}
+    {% if f.players is not none and f.max %}<i class="ctl-fill"><i class="w{{ [20 * f.players / (f.max|int), 20]|min|round(0, "ceil")|int if f.max|int else 0 }}"></i></i>{% endif %}
     <dl class="mgr-stats">
       <div><dt>Players</dt><dd>{% if f.players is not none %}{{ f.players }}{% else %}—{% endif %}{% if f.max %}<small> / {{ f.max }}</small>{% endif %}</dd></div>
       <div><dt>Memory</dt><dd>{{ f.game.memory|filesize if f.game else "—" }}</dd></div>

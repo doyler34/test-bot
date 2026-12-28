@@ -396,3 +396,47 @@ document.addEventListener("submit", (event) => {
     }
   }
 }
+
+// Arsenal and vehicle rows: saving one reloads the page, so go back to it, open, with the message in view.
+{
+  const rows = [...document.querySelectorAll(".inv-row[data-row]")];
+  if (rows.length) {
+    document.addEventListener("submit", (event) => {
+      const row = event.target.closest(".inv-row");
+      if (event.defaultPrevented || !row) return;
+      try {
+        sessionStorage.setItem("inv-row", JSON.stringify({ row: row.dataset.row, open: !event.target.matches(".inv-toggle"), at: Date.now() }));
+      } catch (err) {}
+    });
+    let last = null;
+    try {
+      last = JSON.parse(sessionStorage.getItem("inv-row"));
+      sessionStorage.removeItem("inv-row");
+    } catch (err) {}
+    if (last && Date.now() - last.at < 60000) {
+      const row = rows.find((el) => el.dataset.row === last.row);
+      if (row) {
+        row.querySelector("details").open = last.open;
+        row.scrollIntoView({ block: "center" });
+        document.querySelectorAll("main .flash").forEach((el) => el.classList.add("toast"));
+      }
+    }
+  }
+}
+
+// Staff alerts and Sus checks on a phone: each rule folds down to its name until it's tapped.
+for (const rule of document.querySelectorAll(".rule-grid > .rule")) {
+  const head = rule.querySelector(".rule-head");
+  const title = head && head.querySelector("h2");
+  if (!title) continue;
+  const open = (on) => { rule.classList.toggle("open", on); title.setAttribute("aria-expanded", String(on)); };
+  rule.classList.add("folds");
+  title.tabIndex = 0;
+  title.setAttribute("role", "button");
+  open(false);
+  head.addEventListener("click", (event) => { if (!event.target.closest(".rule-switch")) open(!rule.classList.contains("open")); });
+  title.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(!rule.classList.contains("open")); }
+  });
+  rule.addEventListener("invalid", () => open(true), true);
+}

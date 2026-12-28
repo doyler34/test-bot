@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ inst }} arsenal · OYB Control{% endblock %}
+{% macro hid(action, prefab) %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="prefab" value="{{ prefab }}"><input type="hidden" name="back" value="{{ back }}">{% endmacro %}
 {% block body %}
 {% include "_manage_tabs.html" %}
-<p class="muted">What the OYB Arsenal offers on this server. Hide an item and it's gone from every arsenal; give it a price and that's what it costs and refunds. Tick the sides that get an item, so a US gun can be in the USSR arsenal too, or only there. Give an item a shorter name and players see it in the arsenal and their inventory; leave the box empty to go back to its own name. Items a mod forgot to list for any faction are found by a scan and can be added. The server picks changes up within a minute, no restart needed.</p>
+<p class="muted">What the OYB Arsenal offers on this server. Tap an item to change it. The server picks changes up within a minute, no restart needed.</p>
+<details class="help-fold"><summary>How it works</summary>
+  <p class="muted">Hide an item and it's gone from every arsenal; give it a price and that's what it costs and refunds. Tick the sides that get an item, so a US gun can be in the USSR arsenal too, or only there. Give an item a shorter name and players see it in the arsenal and their inventory; leave the box empty to go back to its own name. Items a mod forgot to list for any faction are found by a scan and can be added.</p>
+</details>
 {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
 
 {% if items is none %}
@@ -13,19 +17,8 @@
 </section>
 {% else %}
 <section class="card">
-  <h2>Refund limit</h2>
-  <p class="muted small">The most supplies one refund gives back, however much is packed into what's handed in (a full backpack counts as one refund), and the most a loadout swap gives back. Supplies the arsenal has no room for are thrown away, not dropped as crates. Each item can also get its own refund next to its price (empty means the game's normal refund).</p>
-  <form method="post" action="/arsenal/{{ inst }}" class="inline">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="refund_cap">
-    <input type="hidden" name="back" value="{{ back }}">
-    <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ refund_cap }}" aria-label="Refund limit" class="price">
-    <button class="small">Set</button>
-  </form>
-</section>
-
-<section class="card">
   <p class="muted small">{{ items|length }} items{% if listed_at %} · listed {{ listed_at }}{% endif %} · {{ hidden|length }} hidden · {{ prices|length }} with a changed price · {{ moved|length }} moved · {{ sides|length }} on changed sides · {{ renames|length }} renamed · {{ unlisted }} unlisted (found by scan) · {{ extras|length }} added</p>
-  <form method="get" action="/arsenal/{{ inst }}" class="grid">
+  <form method="get" action="/arsenal/{{ inst }}" class="grid filter-bar">
     <label>Search <input name="q" value="{{ filters.q }}" placeholder="Name, e.g. m16 carbine" maxlength="80" autocomplete="off"></label>
     <label>Category
       <select name="cat"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {% if c == filters.cat %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
@@ -36,13 +29,14 @@
     <label>Show
       <select name="show">{% for value, label in show_options.items() %}<option value="{{ value }}" {% if value == filters.show %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
     </label>
-    <button class="small">Filter</button>
+    <button>Filter</button>
   </form>
 </section>
 
 <section class="card">
   <h2>{{ found }} item{{ "s" if found != 1 }}{% if pages > 1 %} <span class="muted small">page {{ page }} of {{ pages }}</span>{% endif %}</h2>
   {% if found %}
+  <details class="bulk-fold"><summary>Change all {{ found }} at once</summary>
   <div class="row-actions">
     <form method="post" action="/arsenal/{{ inst }}" class="inline" data-confirm="Move the {{ found }} items that match this filter?">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="move_found">
@@ -67,114 +61,92 @@
     </form>
     {% endfor %}
   </div>
-  <div class="scroll"><table class="stack">
-    <thead><tr><th>Item</th><th>Category</th><th>Sides</th><th>Price</th><th></th></tr></thead>
-    <tbody>
+  </details>
+  <ul class="inv-list">
     {% for item in shown %}
     {% set is_hidden = item.prefab in hidden %}
     {% set added = extras.get(item.prefab) %}
-    <tr>
-      <td class="strong">{{ renames.get(item.prefab, item.name) }}{% if is_hidden %} <span class="pill down">Hidden</span>{% endif %}
-        {% if added %}<span class="pill on">Added</span>{% elif item.found %}<span class="pill alt">Unlisted</span>{% endif %}
-        {% if item.prefab in renames %}<div class="muted small">normally {{ item.name }}</div>{% endif %}
-        <div class="muted small mono">{{ item.prefab.rsplit("/", 1)[-1] }}</div>
-        <form method="post" action="/arsenal/{{ inst }}" class="inline rename">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="rename">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <input name="name" value="{{ renames.get(item.prefab, '') }}" placeholder="New name" maxlength="{{ max_name }}" aria-label="New name for {{ item.name }}">
-          <button class="small ghost">Rename</button>
-        </form></td>
-      <td data-label="Category">
-        {% if item.found and not added %}{{ item.category }}{% else %}
-        {% set current = added.category if added else moved.get(item.prefab, item.category) %}
-        <form method="post" action="/arsenal/{{ inst }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="move">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <select name="category" aria-label="Category for {{ item.name }}">{% for c in add_categories %}<option value="{{ c }}" {% if c == current %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
-          <button class="small ghost">Move</button>
-        </form>
-        {% if item.prefab in moved %}<div class="muted small">normally {{ item.category }}</div>{% endif %}
-        {% endif %}
-      </td>
-      <td data-label="Sides">
-        {% if added %}{{ added.factions or "All" }}{% elif item.found %}<span class="muted">none</span>{% else %}
-        {% set on = (sides.get(item.prefab) or item.factions).split(",") %}
-        <form method="post" action="/arsenal/{{ inst }}" class="inline sides">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="sides">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          {% for f in factions %}<label><input type="checkbox" name="side" value="{{ f }}" {% if f in on %}checked{% endif %}> {{ f }}</label>{% endfor %}
-          <button class="small ghost">Set</button>
-        </form>
-        {% if item.prefab in sides %}
-        <span class="muted small">normally {{ item.factions|replace(",", ", ") }}</span>
-        <form method="post" action="/arsenal/{{ inst }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="reset_sides">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <button class="small ghost">Reset</button>
-        </form>
-        {% endif %}
-        {% endif %}
-      </td>
-      <td data-label="Price">
-        {% if item.found and not added %}
-        <span class="muted small">not in the arsenal</span>
-        {% else %}
-        <form method="post" action="/arsenal/{{ inst }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="price">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ added.cost if added else prices.get(item.prefab, item.price) }}" aria-label="Price of {{ item.name }}" class="price">
-          <button class="small">Set</button>
-        </form>
-        <form method="post" action="/arsenal/{{ inst }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="refund">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ refunds.get(item.prefab, '') }}" placeholder="Refund" aria-label="Refund for {{ item.name }}" class="price">
-          <button class="small ghost">Refund</button>
-        </form>
-        {% if item.prefab in prices %}
-        <span class="muted small">normally {{ item.price }}</span>
-        <form method="post" action="/arsenal/{{ inst }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="reset">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <button class="small ghost">Reset</button>
-        </form>
-        {% endif %}
-        {% endif %}
-      </td>
-      <td>
-        {% if added %}
-        <form method="post" action="/arsenal/{{ inst }}" data-confirm="Take {{ item.name }} out of the arsenal?">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove_added">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <button class="small ghost">Remove</button>
-        </form>
-        {% endif %}
-        {% if not item.found or added %}
-        <form method="post" action="/arsenal/{{ inst }}">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ 'show' if is_hidden else 'hide' }}">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <button class="small {{ '' if is_hidden else 'ghost' }}">{{ "Show" if is_hidden else "Hide" }}</button>
-        </form>
-        {% endif %}
-      </td>
-    </tr>
-    {% if item.found and not added %}
-    <tr class="add-row">
-      <td colspan="5">
-        <form method="post" action="/arsenal/{{ inst }}" class="add-item">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
-          <input type="hidden" name="prefab" value="{{ item.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <label>Price <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="10" class="price"></label>
-          <label>Category <select name="category">{% for c in add_categories %}<option value="{{ c }}" {% if c == item.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
-          <label>Arsenals <select name="faction"><option value="">Every faction</option>{% for f in factions %}<option value="{{ f }}">{{ f }} only</option>{% endfor %}</select></label>
-          <button class="small">Add to arsenal</button>
-        </form>
-      </td>
-    </tr>
-    {% endif %}
+    {% set offered = added or not item.found %}
+    {% set category = added.category if added else moved.get(item.prefab, item.category) %}
+    {% set on = ((added.factions if added else sides.get(item.prefab) or item.factions) or "").split(",")|select|list %}
+    {% set price = added.cost if added else prices.get(item.prefab, item.price) %}
+    <li class="inv-row{{ ' is-hidden' if is_hidden }}" data-row="{{ item.prefab }}">
+      <details>
+        <summary>
+          <span class="inv-name">{{ renames.get(item.prefab, item.name) }}{% if is_hidden %} <span class="pill down">Hidden</span>{% endif %}{% if added %} <span class="pill on">Added</span>{% elif item.found %} <span class="pill alt">Unlisted</span>{% endif %}</span>
+          <span class="inv-sub">{{ category }} · {% if not offered %}not in the arsenal{% else %}{{ on|join(", ") or "every side" }}{% endif %}</span>
+          {% if offered %}<b class="inv-price" title="Price in supplies">{{ price }}</b>{% endif %}
+        </summary>
+        <div class="inv-edit">
+          <p class="muted small mono">{{ item.prefab.rsplit("/", 1)[-1] }}{% if item.prefab in renames %} · normally {{ item.name }}{% endif %}</p>
+          {% if not offered %}
+          <form method="post" action="/arsenal/{{ inst }}" class="add-item">
+            {{ hid("add", item.prefab) }}
+            <label>Price <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="10" class="price"></label>
+            <label>Category <select name="category">{% for c in add_categories %}<option value="{{ c }}" {% if c == item.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+            <label>Arsenals <select name="faction"><option value="">Every faction</option>{% for f in factions %}<option value="{{ f }}">{{ f }} only</option>{% endfor %}</select></label>
+            <button>Add to arsenal</button>
+          </form>
+          {% else %}
+          <div class="inv-field"><b>Price</b>
+            <form method="post" action="/arsenal/{{ inst }}">
+              {{ hid("price", item.prefab) }}
+              <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ price }}" aria-label="Price of {{ item.name }}" class="price">
+              <button class="ghost">Save</button>
+            </form>
+            {% if item.prefab in prices %}
+            <form method="post" action="/arsenal/{{ inst }}">{{ hid("reset", item.prefab) }}<button class="small ghost">Back to {{ item.price }}</button></form>
+            {% endif %}
+          </div>
+          <div class="inv-field"><b>Refund</b>
+            <form method="post" action="/arsenal/{{ inst }}">
+              {{ hid("refund", item.prefab) }}
+              <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ refunds.get(item.prefab, '') }}" placeholder="Refund" aria-label="Refund for {{ item.name }}" class="price">
+              <button class="ghost">Save</button>
+            </form>
+          </div>
+          <div class="inv-field"><b>Name</b>
+            <form method="post" action="/arsenal/{{ inst }}" class="rename">
+              {{ hid("rename", item.prefab) }}
+              <input name="name" value="{{ renames.get(item.prefab, '') }}" placeholder="New name" maxlength="{{ max_name }}" aria-label="New name for {{ item.name }}">
+              <button class="ghost">Save</button>
+            </form>
+          </div>
+          <div class="inv-field"><b>Category</b>
+            <form method="post" action="/arsenal/{{ inst }}">
+              {{ hid("move", item.prefab) }}
+              <select name="category" aria-label="Category for {{ item.name }}">{% for c in add_categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+              <button class="ghost">Save</button>
+            </form>
+            {% if item.prefab in moved %}<span class="muted small">normally {{ item.category }}</span>{% endif %}
+          </div>
+          {% if not added %}
+          <div class="inv-field"><b>Sides</b>
+            <form method="post" action="/arsenal/{{ inst }}" class="sides">
+              {{ hid("sides", item.prefab) }}
+              {% for f in factions %}<label><input type="checkbox" name="side" value="{{ f }}" {% if f in on %}checked{% endif %}> {{ f }}</label>{% endfor %}
+              <button class="ghost">Save</button>
+            </form>
+            {% if item.prefab in sides %}
+            <span class="muted small">normally {{ item.factions|replace(",", ", ") }}</span>
+            <form method="post" action="/arsenal/{{ inst }}">{{ hid("reset_sides", item.prefab) }}<button class="small ghost">Reset sides</button></form>
+            {% endif %}
+          </div>
+          {% else %}
+          <form method="post" action="/arsenal/{{ inst }}" data-confirm="Take {{ item.name }} out of the arsenal?">{{ hid("remove_added", item.prefab) }}<button class="ghost">Remove from the arsenal</button></form>
+          {% endif %}
+          {% endif %}
+        </div>
+      </details>
+      {% if offered %}
+      <form method="post" action="/arsenal/{{ inst }}" class="inv-toggle">
+        {{ hid("show" if is_hidden else "hide", item.prefab) }}
+        <button class="small ghost" aria-label="{{ 'Show' if is_hidden else 'Hide' }} {{ item.name }}">{{ "Show" if is_hidden else "Hide" }}</button>
+      </form>
+      {% endif %}
+    </li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
   <div class="row-actions">
     {% if prev_link %}<a class="button small ghost" href="{{ prev_link }}">Previous</a>{% endif %}
     {% if next_link %}<a class="button small ghost" href="{{ next_link }}">Next</a>{% endif %}
@@ -182,6 +154,16 @@
   {% else %}
   <p class="muted">Nothing matched.</p>
   {% endif %}
+</section>
+<section class="card">
+  <h2>Refund limit</h2>
+  <p class="muted small">The most supplies one refund gives back, however much is packed into what's handed in (a full backpack counts as one refund), and the most a loadout swap gives back. Supplies the arsenal has no room for are thrown away, not dropped as crates. Each item can also get its own refund next to its price (empty means the game's normal refund).</p>
+  <form method="post" action="/arsenal/{{ inst }}" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="refund_cap">
+    <input type="hidden" name="back" value="{{ back }}">
+    <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ refund_cap }}" aria-label="Refund limit" class="price">
+    <button>Save</button>
+  </form>
 </section>
 {% endif %}
 {% endblock %}
