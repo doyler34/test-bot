@@ -1,6 +1,9 @@
 document.addEventListener("submit", (event) => {
   const message = (event.submitter && event.submitter.dataset.confirm) || event.target.dataset.confirm;
-  if (message && !confirm(message)) event.preventDefault();
+  if (message && !confirm(message)) {
+    event.preventDefault();
+    if (event.target.querySelector("[data-autosubmit]")) event.target.reset();
+  }
 });
 
 document.addEventListener("change", (event) => {
@@ -9,7 +12,7 @@ document.addEventListener("change", (event) => {
   }
   if (event.target.matches("[data-autosubmit]")) {
     if (location.hash) event.target.form.action = location.pathname + location.hash;
-    event.target.form.submit();
+    event.target.form.requestSubmit();
   }
 });
 
@@ -313,7 +316,7 @@ window.addEventListener("pageshow", (event) => {
 
 // The bell and name menus close when you click anywhere else.
 document.addEventListener("click", (event) => {
-  for (const open of document.querySelectorAll(".top-pop[open]")) {
+  for (const open of document.querySelectorAll(".pop-wrap[open], .dock-more[open]")) {
     if (!open.contains(event.target)) open.removeAttribute("open");
   }
 });
@@ -357,3 +360,39 @@ document.querySelectorAll("[data-guide-search]").forEach((input) => {
     if (none) none.hidden = shown > 0;
   });
 });
+
+// When something you sent is turned down, the form comes back with what you typed still in it.
+const formKey = (form) => [form.getAttribute("action"), ...[...form.elements]
+  .filter((el) => el.type === "hidden" && !["csrf", "identity"].includes(el.name)).map((el) => `${el.name}=${el.value}`)].join("|");
+const isPost = (form) => form.getAttribute("method") === "post";
+const keepable = (el) => el.name && el.name !== "csrf" && !["password", "file", "submit", "button"].includes(el.type)
+  && !/password/.test(el.name);
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !isPost(form)) return;
+  const fields = [...form.elements].filter(keepable).map((el) => [el.name, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+  try {
+    sessionStorage.setItem("sent-form", JSON.stringify({ key: formKey(form), at: Date.now(), fields }));
+  } catch (err) {}
+});
+{
+  let sent = null;
+  try {
+    sent = JSON.parse(sessionStorage.getItem("sent-form"));
+    sessionStorage.removeItem("sent-form");
+  } catch (err) {}
+  const form = sent && Date.now() - sent.at < 60000 && document.querySelector(".flash.error")
+    && [...document.forms].find((f) => isPost(f) && formKey(f) === sent.key);
+  if (form) {
+    const fields = [...form.elements].filter(keepable);
+    if (fields.length === sent.fields.length && fields.every((el, i) => el.name === sent.fields[i][0])) {
+      fields.forEach((el, i) => {
+        const value = sent.fields[i][1];
+        if (typeof value === "boolean") el.checked = value;
+        else el.value = value;
+        if (el.matches("[data-ban-length]")) el.dispatchEvent(new Event("change"));
+      });
+      for (let el = form.closest("details"); el; el = el.parentElement.closest("details")) el.open = true;
+    }
+  }
+}

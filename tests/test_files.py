@@ -744,6 +744,9 @@ class FileManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((settings["hidden"], settings["members"]), (set(), {m998: "Jeeps"}))
         await bulk(change="hide")                                                  # nothing ticked
         self.assertEqual(files.vehicle_settings(self.root / "Plus01")["hidden"], set())
+        self.db.plan_vehicle("Plus01", mi8, 500, "boss")
+        await bulk(scope="found", show="planned", change="hide")
+        self.assertEqual(files.vehicle_settings(self.root / "Plus01")["hidden"], {mi8})
 
     def test_untranslated_vehicle_names_show_the_prefab(self):
         self.assertEqual(files.vehicle_name("#WCS-Vehicle_AH64D_US_Name - #WCS-Weapon_M261_Name", "{A}Prefabs/AH64D_AIM9_X2.et"),

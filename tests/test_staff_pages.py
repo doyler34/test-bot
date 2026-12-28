@@ -112,6 +112,15 @@ class StaffPagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cells[:4], ["1", "2", "1", "0"])  # days on, bans, kicks, warnings
         self.assertIn("Quiet", next(r for r in rows if ">mo<" in r))
 
+    async def test_a_failed_login_or_a_plain_login_is_not_activity(self):
+        await self.login("boss")
+        self.db.log("mo", "login failed", ok=False)
+        page = await (await self.client.get("/staff/activity?days=7")).text()
+        rows = re.findall(r"<tr[^>]*>\s*<td>.*?</tr>", page, re.S)
+        self.assertIn("Quiet", next(r for r in rows if ">mo<" in r))
+        boss = next(r for r in rows if ">boss<" in r)
+        self.assertRegex(boss, r'data-label="Other">0<')
+
     def bot_links(self, rows, names=()):
         links = sqlite3.connect(self.data / "account_links.sqlite3")
         links.execute("CREATE TABLE account_links (guild INTEGER, discord_id INTEGER, identity TEXT, linked_at REAL,"

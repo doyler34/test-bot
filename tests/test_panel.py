@@ -1111,6 +1111,7 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
         everything = await (await self.client.get(f"/player/{person(72)}?log=all&day=2026-09-26")).text()
         self.assertIn("All their kills and deaths · 2026-09-26 (3)", everything)
         self.assertIn("bullet, 120 m, hit in the head", everything)
+        self.assertEqual((await self.client.get(f"/player/{person(72)}?log=all&day=2026-02-31")).status, 200)
         victim = await (await self.client.get(f"/player/{person(5)}?log=tk_on&period=7")).text()
         self.assertIn("Who teamkilled them", victim)
         self.assertNotIn("Revenge?", victim.split("Kill log")[1].split("Rogue")[0])
@@ -1751,6 +1752,8 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(self.db.ban(ban)["expires_at"], now() + 2 * 86400, delta=5)
         await self.client.post(f"/bans/{ban}/edit", data={"csrf": token, "reason": "Mass TK again", "duration": "keep"})
         self.assertAlmostEqual(self.db.ban(ban)["expires_at"], now() + 2 * 86400, delta=5)
+        self.assertEqual(self.db.ban(ban)["reason"], "Mass TK again. Appeal: discord.gg/oyb")
+        await self.client.post(f"/bans/{ban}/edit", data={"csrf": token, "reason": "Not saved", "duration": "custom", "amount": "x"})
         self.assertEqual(self.db.ban(ban)["reason"], "Mass TK again. Appeal: discord.gg/oyb")
 
     async def test_admins_only_reword_their_own_bans(self):

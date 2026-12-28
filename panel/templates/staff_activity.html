@@ -11,7 +11,7 @@
 
 <div class="scroll"><table class="staff-activity">
   <thead><tr>
-    <th>Admin</th><th>Last on</th><th title="Days with the panel open or something done">Days on</th>
+    <th>Admin</th><th>Last on</th><th class="num" title="Days with the panel open or something done">Days on</th>
     <th class="num" title="Hours on the servers in this period, through their linked game accounts">In game</th><th>Last in game</th>
     {% for k in kinds %}<th class="num">{{ k|capitalize }}</th>{% endfor %}
     <th class="num" title="Everything else in the audit log: restarts, settings, files…">Other</th>
@@ -38,5 +38,5 @@
   {% endfor %}
   </tbody>
 </table></div>
-<p class="muted act-key"><i class="did"></i> did something &nbsp; <i class="on"></i> had the panel open &nbsp; <i></i> not on. Days on the panel are counted from today on, so the first weeks only show what's in the audit log.</p>
+<p class="muted act-key"><i class="did"></i> did something &nbsp; <i class="on"></i> had the panel open &nbsp; <i></i> not on.</p>
 {% endblock %}
