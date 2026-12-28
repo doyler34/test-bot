@@ -108,7 +108,7 @@ class StaffPagesTests(unittest.IsolatedAsyncioTestCase):
         page = await (await self.client.get("/staff/activity?days=7")).text()
         rows = re.findall(r"<tr[^>]*>\s*<td>.*?</tr>", page, re.S)
         self.assertIn("adam", rows[0])                     # busiest first
-        cells = re.findall(r'<td class="num[^"]*">(\d+)</td>', rows[0])
+        cells = re.findall(r'<td class="num[^"]*"[^>]*>(\d+)</td>', rows[0])
         self.assertEqual(cells[:4], ["1", "2", "1", "0"])  # days on, bans, kicks, warnings
         self.assertIn("Quiet", next(r for r in rows if ">mo<" in r))
 

@@ -3361,3 +3361,20 @@ body.app .rec-actions .kick-pick form p { margin: 0; }
   body.app .srv-strip .srv-stats { order: 3; margin-top: 0; }
   body.app .srv-strip:has([data-tab].on:not([data-tab=overview])) :is(.srv-ip, .srv-stats) { display: none; }
 }
+
+/* Staff activity on a phone: a card each instead of a table wider than the screen */
+@media (max-width: 760px) {
+  body.app .act-head { display: block; }
+  body.app .act-head h1 { margin-bottom: 10px; }
+  body.app main .act-head .section-pills { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 12px; }
+  body.app main .act-head .section-pills a { min-height: 40px; }
+  .staff-activity, .staff-activity tbody { display: block; }
+  .staff-activity thead { display: none; }
+  .staff-activity tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 4px; margin: 0 0 10px; padding: 12px; border: 1px solid #223832; background: rgba(11, 17, 20, .55); }
+  .staff-activity td, .staff-activity .num { min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
+  .staff-activity td:not([data-label]) { grid-column: 1 / -1; }
+  .staff-activity td[data-label]:not(.kind) { grid-column: span 3; }
+  .staff-activity td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 11px; }
+  .staff-activity .act-strip { display: flex; }
+  .staff-activity .act-strip i { flex: 1; width: auto; }
+}
