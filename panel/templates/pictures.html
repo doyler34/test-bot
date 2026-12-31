@@ -8,6 +8,19 @@
     <p>What each server's card on the dashboard shows: its picture (JPG, PNG or WebP, up to {{ limit }} MB, wide like 1280×720 works best), a short description and the address players join on.</p>
   </div>
 </header>
+{% if rows|length > 1 %}
+<section class="card">
+  <h2>Shown on Home</h2>
+  <p class="muted">Tick the servers you want on the Home page, for everyone. The rest stay in the Server manager. New servers stay off Home until you tick them here.</p>
+  <form method="post" action="/settings/pictures/home">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for r in rows if r.id != "default" %}
+    <p><label class="check"><input type="checkbox" name="server" value="{{ r.id }}"{% if picks is none or r.id in picks %} checked{% endif %}> {{ r.name }}</label></p>
+    {% endfor %}
+    <button>Save</button>
+  </form>
+</section>
+{% endif %}
 <div class="pic-list">
   {% for r in rows %}
   <section class="card pic-row">

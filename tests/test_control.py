@@ -239,6 +239,28 @@ class DashboardDetailTests(unittest.IsolatedAsyncioTestCase):
         await self.client.post("/login", data={"username": who, "password": f"{who}-password"})
         return re.search(r'name="csrf" value="([^"]+)"', await (await self.client.get("/")).text()).group(1)
 
+    async def test_only_the_picked_servers_show_on_home(self):
+        token = await self.login("boss")
+        self.assertIn('href="/server/two"', await (await self.client.get("/cards.part")).text())      # nobody has picked yet
+        await self.client.post("/settings/pictures/home", data={"csrf": token, "server": ["one", "nope"]})
+        for path in ("/", "/cards.part"):
+            home = await (await self.client.get(path)).text()
+            self.assertIn('href="/server/one"', home)
+            self.assertNotIn('class="ctl-card-link" href="/server/two"', home)
+        self.manager.states["one"].online = False       # a picked server that goes down stays
+        self.assertIn('href="/server/one"', await (await self.client.get("/cards.part")).text())
+        page = await (await self.client.get("/settings/pictures")).text()
+        self.assertIn('value="one" checked', page)
+        self.assertNotIn('value="two" checked', page)
+        self.assertEqual((await self.client.get("/server/two")).status, 200)
+        await self.client.post("/settings/pictures/home", data={"csrf": token})
+        self.assertIn("No servers are picked for Home", await (await self.client.get("/")).text())
+
+    async def test_picking_home_servers_needs_the_cards_permission(self):
+        token = await self.login("mod")
+        reply = await self.client.post("/settings/pictures/home", data={"csrf": token, "server": "one"})
+        self.assertEqual(reply.status, 403)
+
     async def test_card_details_show_on_the_dashboard(self):
         token = await self.login("boss")
         home = await (await self.client.get("/")).text()

@@ -493,10 +493,25 @@ def server_view(state):
     }
 
 
+def home_picks(db):
+    """The ids of the servers picked to show on Home, or None while nobody has picked (every server shows)."""
+    row = db.discord_doc("home_servers")
+    try:
+        saved = json.loads(row["published"]) if row and row["published"] else None
+    except ValueError:
+        return None
+    return saved if isinstance(saved, list) else None
+
+
+def home_cards(request):
+    db = request.app[DB]
+    picks, details = home_picks(db), card_details(db)
+    return [control_card(s, request.app[PICTURES], details) for s in request.app[MANAGER].states.values()
+            if picks is None or s.config.id in picks]
+
+
 async def dashboard(request):
-    live = list(request.app[MANAGER].states.values())
-    details = card_details(request.app[DB])
-    states = [control_card(s, request.app[PICTURES], details) for s in live]
+    states = home_cards(request)
     if request.query.get("server", "") in request.app[MANAGER].states:
         raise web.HTTPFound(f"/server/{request.query['server']}")
     db = request.app[DB]
@@ -591,9 +606,7 @@ async def guide_page(request):
 
 
 async def dashboard_part(request):
-    details = card_details(request.app[DB])
-    states = [control_card(s, request.app[PICTURES], details) for s in request.app[MANAGER].states.values()]
-    return render(request, "_cards.html", cards=states, amp=bool(request.app[AMP]))
+    return render(request, "_cards.html", cards=home_cards(request), amp=bool(request.app[AMP]))
 
 
 async def server_page(request):
@@ -2443,7 +2456,7 @@ async def pictures_page(request):
     rows += [{"id": st.config.id, "name": st.config.name, **(details.get(st.config.id) or {}),
               "image": server_image(folder, st.config.id) if picture_file(folder, st.config.id) else None}
              for st in request.app[MANAGER].states.values()]
-    return render(request, "pictures.html", rows=rows, limit=PICTURE_LIMIT // (1024 * 1024))
+    return render(request, "pictures.html", rows=rows, picks=home_picks(request.app[DB]), limit=PICTURE_LIMIT // (1024 * 1024))
 
 
 def picture_target(request):
@@ -2513,6 +2526,17 @@ async def save_card_details(request):
     request.app[DB].publish_discord_doc("cards", json.dumps(details), request[USER]["username"])
     audit(request, "card details", target, detail=f"{details[target]['description']} {address}".strip())
     flash(request, "Saved. It shows on the card straight away.")
+    raise web.HTTPFound("/settings/pictures")
+
+
+async def save_home_servers(request):
+    require(request, "cards")
+    form = await request.post()
+    ticked = form.getall("server", [])
+    picks = [sid for sid in request.app[MANAGER].states if sid in ticked]
+    request.app[DB].publish_discord_doc("home_servers", json.dumps(picks), request[USER]["username"])
+    audit(request, "servers on Home", detail=", ".join(picks) or "none")
+    flash(request, "Saved. Home shows the servers you ticked.")
     raise web.HTTPFound("/settings/pictures")
 
 
@@ -6036,6 +6060,7 @@ def create_app(config: PanelConfig, db: PanelDB | None = None, manager: ServerMa
     app.router.add_get("/data", data_page)
     app.router.add_get("/settings", settings_page)
     app.router.add_get("/settings/pictures", pictures_page)
+    app.router.add_post("/settings/pictures/home", save_home_servers)
     app.router.add_post("/settings/pictures/{id}/picture/upload", upload_picture)
     app.router.add_post("/settings/pictures/{id}/remove", remove_picture)
     app.router.add_post("/settings/pictures/{id}/details", save_card_details)
