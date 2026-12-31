@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Monitor · {{ s.name }} · OYB Control{% endblock %}
 {% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
-{% macro num(v) %}{% if v is none %}—{% elif v >= 100 or v == v|round %}{{ v|round|int }}{% elif v >= 10 %}{{ "%.1f"|format(v) }}{% else %}{{ "%.2f"|format(v) }}{% endif %}{% endmacro %}
+{% macro num(v) %}{% if v is undefined or v is none %}—{% elif v >= 100 or v == v|round %}{{ v|round|int }}{% elif v >= 10 %}{{ "%.1f"|format(v) }}{% else %}{{ "%.2f"|format(v) }}{% endif %}{% endmacro %}
 {% block body %}
 <p class="kicker"><a href="/server/{{ s.id }}">← {{ s.name }}</a></p>
 <h1>Monitor</h1>

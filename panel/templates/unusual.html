@@ -57,7 +57,7 @@
     {% endif %}
     <footer>
       <a class="button small ghost" href="/player/{{ p.identity }}">Open record</a>
-      <a class="button small ghost" href="/player/{{ p.identity }}/investigate">Investigate</a>
+      {% if can("ips") %}<a class="button small ghost" href="/player/{{ p.identity }}/investigate">Investigate</a>{% endif %}
     </footer>
   </article>
   {% endfor %}

@@ -25,6 +25,10 @@
     </select>
     {% endif %}
   </div>
+  <div class="hdr-bar">
+    <button type="button" class="hdr-btn" data-menu-for="srv-tabs" aria-controls="srv-tabs" aria-expanded="false"><span data-menu-label>Overview</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button type="button" class="hdr-btn power" data-menu-for="srv-power" aria-controls="srv-power" aria-expanded="false"><span>Power</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
   <div class="srv-strip-mid">
     {% if card.address %}
     <div class="srv-ip">
@@ -33,7 +37,7 @@
       <a class="join" href="steam://connect/{{ card.address }}">Join</a>
     </div>
     {% elif can("cards") %}<a class="muted small-link" href="/settings/pictures">Add the join address</a>{% endif %}
-    <div class="srv-actions">
+    <div class="srv-actions hdr-menu" id="srv-power">
       {% with c = card %}{% include "_power.html" %}{% endwith %}
       {% if can("power") and amp %}
       <form method="post" action="/server/{{ s.id }}/power/update" data-confirm="Update {{ s.name }}? AMP stops it to update the game.">
@@ -51,7 +55,7 @@
     <div><dt>Up</dt><dd>{{ info.up_for|span if info.up_for else "—" }}</dd></div>
   </dl>
   {% if not s.online %}<p class="srv-error">{{ s.error or "Connecting…" }}</p>{% endif %}
-  <nav class="tabs srv-tabs manage-tabs">
+  <nav class="tabs srv-tabs manage-tabs hdr-menu" id="srv-tabs">
     <a href="#overview" data-tab="overview">Overview</a>
     <a href="#live" data-tab="live">Live feed</a>
     <a href="#game" data-tab="game">This game</a>
@@ -119,22 +123,22 @@
     <div class="row">
       <h2>{{ "Games on " ~ day if day else "Games in the last 7 days" }}</h2>
       <form method="get" action="/server/{{ s.id }}#history" class="inline">
-        <input type="date" name="day" value="{{ day }}" max="{{ today }}" data-autosubmit>
-        {% if day %}<a class="button small" href="/server/{{ s.id }}#history">Last 7 days</a>{% endif %}
+        <input type="date" name="day" aria-label="Show games on" value="{{ day }}" max="{{ today }}" data-autosubmit>
+        {% if day %}<a class="button small ghost" href="/server/{{ s.id }}#history">Last 7 days</a>{% endif %}
       </form>
     </div>
     {% if games or live %}
-    <div class="scroll"><table>
-      <thead><tr><th>Started</th><th>Length</th><th class="num">Players</th><th class="num">Kills</th><th>Flags</th><th></th></tr></thead>
+    <div class="scroll"><table class="games">
+      <thead><tr><th>Started</th><th>Length</th><th class="num">Players</th><th class="num">Kills</th><th>Flags</th><th><span class="visually-hidden">Open</span></th></tr></thead>
       <tbody>
       {% if live %}
-      <tr><td>{{ live.started|ts }}</td><td><span class="pill on">In progress</span></td><td class="num">—</td><td class="num">—</td><td></td>
-          <td><a href="/server/{{ s.id }}/game/{{ live.folder }}">Open</a></td></tr>
+      <tr><td>{{ live.started|ts }}</td><td><span class="pill on">In progress</span></td><td class="num" data-label="Players">—</td><td class="num" data-label="Kills">—</td><td></td>
+          <td><a class="button small ghost" href="/server/{{ s.id }}/game/{{ live.folder }}">Open</a></td></tr>
       {% endif %}
       {% for g in games %}
-      <tr><td>{{ g.started|ts }}</td><td>{{ (g.ended - g.started)|span }}</td><td class="num">{{ g.players }}</td>
-          <td class="num">{{ g.kills }}</td><td>{% if g.flags %}<span class="pill down">{{ g.flags }} sus</span>{% endif %}</td>
-          <td><a href="/server/{{ s.id }}/game/{{ g.folder }}">Open</a></td></tr>
+      <tr><td>{{ g.started|ts }}</td><td>{{ (g.ended - g.started)|span }}</td><td class="num" data-label="Players">{{ g.players }}</td>
+          <td class="num" data-label="Kills">{{ g.kills }}</td><td>{% if g.flags %}<span class="pill down">{{ g.flags }} sus</span>{% endif %}</td>
+          <td><a class="button small ghost" href="/server/{{ s.id }}/game/{{ g.folder }}">Open</a></td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -142,15 +146,16 @@
     <p class="muted">{% if not s.log_dir %}Set <code>log_dir</code> for this server to keep its games.{% else %}No games {{ "that day" if day else "yet" }}. Each game is saved when the server next restarts.{% endif %}</p>
     {% endif %}
     {% if can("ips") %}
+    <details class="help-fold upload-fold"{% if upload_links %} open{% endif %}><summary>Add an old game or make an upload link</summary>
     <form method="post" action="/server/{{ s.id }}/history/upload?csrf={{ csrf }}" enctype="multipart/form-data" class="upload">
       <label>Add an old game <input type="file" name="log" accept=".log,.txt,text/plain" required></label>
-      <button class="small">Upload</button>
+      <button class="small ghost">Upload</button>
       <span class="muted">A console.log from a logs_&lt;date&gt; folder. It goes into History like any other game.</span>
     </form>
     <div class="upload">
       <form method="post" action="/server/{{ s.id }}/upload-links">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="small">Make an upload link</button>
+        <button class="small ghost">Make an upload link</button>
       </form>
       <span class="muted">A link anyone can open for 24 hours, with no login, to upload logs to this server's History. For someone without a panel account, like whoever runs the server box. The box report script can send to it too: <a href="/surveys">Box reports</a>.</span>
       {% for l in upload_links %}
@@ -161,6 +166,7 @@
       </form>
       {% endfor %}
     </div>
+    </details>
     {% endif %}
   </section>
 </div>

@@ -13,5 +13,6 @@
     </select>
     {% endif %}
   </div>
-  <nav class="tabs srv-tabs manage-tabs">{% for t in tabs %}<a href="{{ t.url }}" {% if t.on %}class="on"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
+  <div class="hdr-bar"><button type="button" class="hdr-btn" data-menu-for="mgr-tabs" aria-controls="mgr-tabs" aria-expanded="false"><span>{{ here.label if here else "Pages" }}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+  <nav class="tabs srv-tabs manage-tabs hdr-menu" id="mgr-tabs">{% for t in tabs %}<a href="{{ t.url }}" {% if t.on %}class="on"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
 </div>

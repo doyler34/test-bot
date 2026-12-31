@@ -7,34 +7,32 @@
 {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
 {% if not running %}<p class="muted">{{ inst }}'s AMP is off, so changes are saved straight into its settings file and used when it's started.</p>{% endif %}
 
+<nav class="row-actions jump-to" aria-label="On this page">
+  <a class="button small ghost" href="#find">Find a mod</a> <a class="button small ghost" href="#add">Add by ID</a>{% if spare %} <a class="button small ghost" href="#spare">Downloaded ({{ spare|length }})</a>{% endif %}
+</nav>
+
 <section class="card">
   <h2>Loaded ({{ mods|length }})</h2>
   {% if mods %}
-  <div class="scroll"><table class="stack">
-    <thead><tr><th>Mod</th><th>ID</th><th>On disk</th><th></th></tr></thead>
-    <tbody>
+  <ul class="mod-list">
     {% for m in mods %}
-    <tr>
-      <td class="strong">{{ m.name or "(no name)" }}{% if m.version %} <span class="muted">v{{ m.version }}</span>{% endif %}</td>
-      <td class="mono" data-label="ID">{{ m.modId }}</td>
-      <td data-label="On disk">{{ "Yes" if m.modId in on_disk else "Not yet" }}</td>
-      <td>
-        <form method="post" action="/mods/{{ inst }}" data-confirm="Take {{ m.name or m.modId }} off {{ inst }}?">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove">
-          <input type="hidden" name="mod_id" value="{{ m.modId }}"><input type="hidden" name="name" value="{{ m.name }}">
-          <button class="small ghost">Remove</button>
-        </form>
-      </td>
-    </tr>
+    <li>
+      <span><b>{{ m.name or "(no name)" }}</b>{% if m.version %} <span class="muted">v{{ m.version }}</span>{% endif %}
+        <small class="muted mono">{{ m.modId }}{% if m.modId not in on_disk %} · <span class="not-yet">not downloaded</span>{% endif %}</small></span>
+      <form method="post" action="/mods/{{ inst }}" data-confirm="Take {{ m.name or m.modId }} off {{ inst }}?">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove">
+        <input type="hidden" name="mod_id" value="{{ m.modId }}"><input type="hidden" name="name" value="{{ m.name }}">
+        <button class="small ghost" aria-label="Remove {{ m.name or m.modId }}">Remove</button>
+      </form>
+    </li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
   {% elif not error %}
   <p class="muted">No mods: this server runs vanilla.</p>
   {% endif %}
 </section>
 
-<section class="card">
+<section class="card" id="find">
   <h2>Find a mod</h2>
   <p class="muted small">Search the Workshop, then tap Add. It applies when {{ inst }} next starts.</p>
   <form method="get" action="/mods/{{ inst }}" class="find-mods">
@@ -130,7 +128,7 @@
   {% endif %}
 </section>
 
-<form class="card" method="post" action="/mods/{{ inst }}">
+<form class="card" id="add" method="post" action="/mods/{{ inst }}">
   <h2>Add a mod</h2>
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
   <div class="grid">
@@ -142,7 +140,7 @@
 </form>
 
 {% if spare %}
-<section class="card">
+<section class="card" id="spare">
   <h2>Downloaded but not loaded ({{ spare|length }})</h2>
   <p class="muted">Already on this server's disk from before, so they start straight away. Add puts one back on the list, or tick several and add them together.</p>
   <form id="pick-spare" class="pick-bar" method="post" action="/mods/{{ inst }}" data-pick>
@@ -152,24 +150,19 @@
     <button type="button" class="small ghost" data-pick-none>Clear</button>
     <button class="small" data-pick-go disabled>Add selected</button>
   </form>
-  <div class="scroll"><table class="stack">
-    <tbody>
+  <ul class="mod-list">
     {% for mod_id, info in spare %}
-    <tr>
-      <td><label class="pick"><input type="checkbox" name="pick" value="{{ mod_id }}:{{ info.name }}" form="pick-spare" aria-label="Select {{ info.name }}"></label></td>
-      <td class="strong">{{ info.name }}</td>
-      <td class="mono" data-label="ID">{{ mod_id }}</td>
-      <td>
-        <form method="post" action="/mods/{{ inst }}">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
-          <input type="hidden" name="mod_id" value="{{ mod_id }}"><input type="hidden" name="name" value="{{ info.name }}">
-          <button class="small">Add</button>
-        </form>
-      </td>
-    </tr>
+    <li>
+      <label class="pick"><input type="checkbox" name="pick" value="{{ mod_id }}:{{ info.name }}" form="pick-spare" aria-label="Select {{ info.name }}"></label>
+      <span><b>{{ info.name }}</b><small class="muted mono">{{ mod_id }}</small></span>
+      <form method="post" action="/mods/{{ inst }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+        <input type="hidden" name="mod_id" value="{{ mod_id }}"><input type="hidden" name="name" value="{{ info.name }}">
+        <button class="small ghost" aria-label="Add {{ info.name }}">Add</button>
+      </form>
+    </li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
 </section>
 {% endif %}
 {% endblock %}

@@ -35,7 +35,8 @@
                   + ([("/settings/amp", "AMP login")] if is_owner else []) + ([("/mortar", "Mortar")] if can("mortar") else []) %}
 {% endif %}
 {% if siblings|length > 1 %}
-<nav class="section-pills adm-pills" aria-label="Admin pages">
+<div class="hdr-bar"><button type="button" class="hdr-btn" data-menu-for="adm-tabs" aria-controls="adm-tabs" aria-expanded="false"><span>{{ "Data pages" if path in data_pages else "Settings pages" }}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+<nav class="section-pills adm-pills hdr-menu" id="adm-tabs" aria-label="Admin pages">
   {% for href, label in siblings %}<a href="{{ href }}"{% if path == href or path.startswith(href ~ "/") %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 {% endif %}

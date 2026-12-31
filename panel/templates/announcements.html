@@ -11,7 +11,7 @@
   <form method="post" action="/announcements/{{ inst }}">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="message">
     <label>Heading <input name="title" maxlength="60" value="Admins"></label>
-    <p><label>Message<br><input name="text" maxlength="{{ max_length }}" required placeholder="Base raids at Montignac are being watched."></label></p>
+    <p><label>Message <input name="text" maxlength="{{ max_length }}" required placeholder="Base raids at Montignac are being watched."></label></p>
     <button>Send</button>
   </form>
 </section>
@@ -29,7 +29,7 @@
   <p class="muted small">Players get on-screen warnings at 10, 5 and 1 minute, then the panel restarts the server. If the panel itself restarts first, the restart doesn't happen.</p>
   <form method="post" action="/announcements/{{ inst }}">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="restart">
-    <label>Restart in <input name="minutes" type="number" min="1" max="60" step="1" value="10" class="price"> minutes</label>
+    <label class="num-line">Restart in <input name="minutes" type="number" min="1" max="60" step="1" value="10" class="price"> minutes</label>
     <button>Start the countdown</button>
   </form>
   {% endif %}
@@ -40,11 +40,11 @@
   <h2>Announcements</h2>
   <form method="post" action="/announcements/{{ inst }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label>Heading <span class="muted small">the big line on every popup</span><br>
+    <label>Heading <span class="field-help">the big line on every popup</span>
       <input name="title" maxlength="{{ max_length }}" value="{{ found.title }}" placeholder="Welcome to OYB! Join our Discord: discord.gg/..."></label>
-    <p><label>Messages, one per line <span class="muted small">all shown under the heading, up to {{ max_messages }}; empty for no popups</span><br>
+    <p><label>Messages, one per line <span class="field-help">all shown under the heading, up to {{ max_messages }}; empty for no popups</span>
       <textarea name="messages" rows="6">{{ found.messages|join("\n") }}</textarea></label></p>
-    <p><label>Show again every <input name="every" type="number" min="1" max="240" step="1" value="{{ found.every }}" class="price"> minutes</label></p>
+    <p><label class="num-line">Show again every <input name="every" type="number" min="1" max="240" step="1" value="{{ found.every }}" class="price"> minutes</label></p>
     <button>Save</button>
   </form>
 </section>
@@ -53,13 +53,13 @@
   <h2>Rules, AFK kick and teamkills</h2>
   <form method="post" action="/announcements/{{ inst }}">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="players">
-    <p><label>Rules <span class="muted small">a box each player has to press OK on when they join; shown again only after you change them; empty for none</span><br>
+    <p><label>Rules <span class="field-help">a box each player has to press OK on when they join; shown again only after you change them; empty for none</span>
       <textarea name="rules" rows="8" maxlength="{{ rules_max }}">{{ players.rules }}</textarea></label></p>
-    <p><label>Kick players AFK for <input name="afk" type="number" min="0" max="240" step="1" value="{{ players.afk }}" class="price"> minutes</label>
+    <p><label class="num-line">Kick players AFK for <input name="afk" type="number" min="0" max="240" step="1" value="{{ players.afk }}" class="price"> minutes</label>
       <span class="muted small">0 is off. Not moving and not looking around counts as AFK, on the deploy screen too. They get a warning a minute before. Admins and Game Masters are never kicked.</span></p>
-    <p><label>Only when <input name="afk_players" type="number" min="0" max="256" step="1" value="{{ players.afk_players }}" class="price"> or more players are on</label>
+    <p><label class="num-line">Only when <input name="afk_players" type="number" min="0" max="256" step="1" value="{{ players.afk_players }}" class="price"> or more players are on</label>
       <span class="muted small">0 is always.</span></p>
-    <p><label>Teamkill popup <span class="muted small">shown to the killer straight away; empty for none</span><br>
+    <p><label>Teamkill popup <span class="field-help">shown to the killer straight away; empty for none</span>
       <input name="teamkill" maxlength="{{ max_length }}" value="{{ players.teamkill }}"></label></p>
     <button>Save</button>
   </form>
@@ -74,8 +74,8 @@
   <form method="post" action="/announcements/{{ inst }}">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ name }}">
     {% for key, label, value, low, high in core[name] %}
-    <p>{% if low is none %}<label><input type="checkbox" name="{{ key }}" value="1"{% if value %} checked{% endif %}> {{ label }}</label>
-       {% else %}<label>{{ label }} <input name="{{ key }}" type="number" min="{{ low }}" max="{{ high }}" step="1" value="{{ value }}" class="price"></label>{% endif %}</p>
+    <p>{% if low is none %}<label class="tick"><input type="checkbox" name="{{ key }}" value="1"{% if value %} checked{% endif %}> {{ label }}</label>
+       {% else %}<label class="num-line">{{ label }} <input name="{{ key }}" type="number" min="{{ low }}" max="{{ high }}" step="1" value="{{ value }}" class="price"></label>{% endif %}</p>
     {% endfor %}
     <button>Save</button>
   </form>

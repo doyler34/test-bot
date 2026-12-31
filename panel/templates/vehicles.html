@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ inst }} vehicles · OYB Control{% endblock %}
+{% macro hid(action, prefab) %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="prefab" value="{{ prefab }}"><input type="hidden" name="back" value="{{ back }}">{% endmacro %}
 {% block body %}
 {% include "_manage_tabs.html" %}
-<p class="muted">Every vehicle on this server, mods included (OYB Core mod). Set a limit per side for each category below; hide or group single vehicles in the list. Hiding just a variant only works at depots. Costs are always the game's own. The server picks changes up within a minute, no restart needed.</p>
+<p class="muted">Every vehicle on this server, mods included. Set a limit per side for each category, or tap a vehicle in the list to change just that one. Hiding just a variant only works at depots. The server picks changes up within a minute, no restart needed.</p>
 {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
 
 {% if vehicles is none %}
@@ -14,8 +15,9 @@
 {% else %}
 <section class="card">
   <h2>Limits by category</h2>
-  <p class="muted small">With Helicopters at 2, each side can have at most 2 live helicopters at once, all of them together (a vehicle's variants count as the vehicle). Empty is unlimited, 0 allows none. A vehicle counts for the side of the player who placed it, or of the depot that sold it, whoever drives it; wrecked or deleted ones stop counting. Game Master vehicles don't count, except that when the server starts every live vehicle already in the world counts once for its own side. Lowering a limit never removes vehicles.</p>
-  <div class="scroll"><table class="stack">
+  <p class="muted small">How many each side can have alive at once. Empty is unlimited, 0 allows none.</p>
+  <details class="help-fold"><summary>What counts</summary><p class="muted small">With Helicopters at 2, each side can have at most 2 live helicopters at once, all of them together (a vehicle's variants count as the vehicle). A vehicle counts for the side of the player who placed it, or of the depot that sold it, whoever drives it; wrecked or deleted ones stop counting. Game Master vehicles don't count, except that when the server starts every live vehicle already in the world counts once for its own side. Lowering a limit never removes vehicles.</p></details>
+  <div class="scroll"><table class="limit-table">
     <thead><tr><th>Category</th><th>Vehicles</th><th>Limit per side</th></tr></thead>
     <tbody>
     {% for category in categories_all %}
@@ -27,7 +29,7 @@
         <form method="post" action="/vehicles/{{ inst }}" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="category_limit">
           <input type="hidden" name="name" value="{{ category }}"><input type="hidden" name="back" value="{{ back }}">
-          <input name="count" type="number" min="0" max="{{ max_price }}" step="1" value="{{ '' if category_limit < 0 else category_limit }}" placeholder="Unlimited" aria-label="Limit for {{ category }}" class="price">
+          <input name="count" type="number" min="0" max="{{ max_price }}" step="1" value="{{ '' if category_limit < 0 else category_limit }}" placeholder="No limit" aria-label="Limit for {{ category }}" class="price">
           <button class="small ghost">Set</button>
         </form>
       </td>
@@ -47,7 +49,7 @@
     <button class="small ghost">{{ "Turn off" if settings.enabled else "Turn on" }}</button>
   </form>
   {% if settings.groups %}
-  <div class="scroll"><table class="stack">
+  <div class="scroll"><table class="limit-table">
     <thead><tr><th>Group</th><th>Vehicles</th><th>Limit per side</th><th></th></tr></thead>
     <tbody>
     {% for group_name, limit in settings.groups|dictsort %}
@@ -58,7 +60,7 @@
         <form method="post" action="/vehicles/{{ inst }}" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="group_limit">
           <input type="hidden" name="name" value="{{ group_name }}"><input type="hidden" name="back" value="{{ back }}">
-          <input name="count" type="number" min="0" max="{{ max_price }}" step="1" value="{{ '' if limit < 0 else limit }}" placeholder="Unlimited" aria-label="Limit for {{ group_name }}" class="price">
+          <input name="count" type="number" min="0" max="{{ max_price }}" step="1" value="{{ '' if limit < 0 else limit }}" placeholder="No limit" aria-label="Limit for {{ group_name }}" class="price">
           <button class="small ghost">Set</button>
         </form>
       </td>
@@ -78,7 +80,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="group_add">
     <input type="hidden" name="back" value="{{ back }}">
     <label>New group <input name="name" maxlength="30" placeholder="Helicopters" required></label>
-    <label>Limit per side <input name="count" type="number" min="0" max="{{ max_price }}" step="1" placeholder="Unlimited" class="price"></label>
+    <label>Limit per side <input name="count" type="number" min="0" max="{{ max_price }}" step="1" placeholder="No limit" class="price"></label>
     <button class="small">Add group</button>
   </form>
 </section>
@@ -87,7 +89,7 @@
   {% if stale %}<div class="flash error">This list is from before the server last started; the running server hasn't written its own yet. Wait a minute and reload. If it stays like this, check the OYB_CORE lines in the server log.</div>{% endif %}
   {% if list_info.scan_complete is false %}<p class="muted small">The server was still scanning its mods for vehicles when it wrote this list; reload in a minute for the rest.</p>{% endif %}
   <p class="muted small">{{ vehicles|length }} vehicles and variants{% if listed_at %} · listed {{ listed_at }}{% endif %}{% if list_info.build %} · OYB Core {{ list_info.build }}{% endif %} · {{ settings.hidden|length }} hidden · {{ settings.members|length }} in limit groups</p>
-  <form method="get" action="/vehicles/{{ inst }}" class="grid">
+  <form method="get" action="/vehicles/{{ inst }}" class="grid filter-bar">
     <label>Search <input name="q" value="{{ filters.q }}" placeholder="Name, e.g. m998" maxlength="80" autocomplete="off"></label>
     <label>Category
       <select name="cat"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {% if c == filters.cat %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
@@ -103,7 +105,7 @@
     <label>Show
       <select name="show">{% for value, label in show_options.items() %}<option value="{{ value }}" {% if value == filters.show %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
     </label>
-    <button class="small">Filter</button>
+    <button>Filter</button>
   </form>
 </section>
 
@@ -134,56 +136,53 @@
     <button class="small">Apply</button>
   </form>
   <p class="muted small">Tick vehicles in the list, or pick "All {{ found }} shown" to change everything the filter shows (a whole category, say). "Put in group" needs the group or "Their category".</p>
-  <div class="scroll"><table class="stack">
-    <thead><tr><th><input type="checkbox" data-check-all="pick" aria-label="Tick every vehicle on this page"></th><th>Vehicle</th><th>Category</th><th>Factions</th><th>Offered</th><th>Cost</th><th>Limit</th><th></th></tr></thead>
-    <tbody>
+  <label class="inv-all"><input type="checkbox" data-check-all="pick"> Tick every vehicle on this page</label>
+  <ul class="inv-list has-ticks">
     {% for v in shown %}
     {% set is_hidden = v.prefab in settings.hidden %}
     {% set group = vehicle_group(v, settings.members) %}
-    <tr>
-      <td><input type="checkbox" name="pick" value="{{ v.prefab }}" form="vehicle-bulk" aria-label="Tick {{ v.name }}"></td>
-      <td class="strong">{% if v.variant_of %}<span class="muted">↳</span> {% endif %}{{ v.name }}{% if is_hidden %} <span class="pill down">Hidden</span>{% endif %}
-        {% if v.variant_of %}<div class="muted small">variant of {{ names.get(v.variant_of, v.variant_of.rsplit("/", 1)[-1]) }}</div>{% endif %}
-        <div class="muted small mono">{{ v.prefab.rsplit("/", 1)[-1] }}</div></td>
-      <td data-label="Category">{{ v.category }}</td>
-      <td data-label="Factions">{{ v.factions|replace(",", ", ") }}</td>
-      <td data-label="Offered">{% if v.menus %}{{ v.menus|map("replace", "building", "building menu")|join(", ") }}{% else %}<span class="muted small">not in a menu (found in the server's mods)</span>{% endif %}</td>
-      <td data-label="Cost">
-        {% if v.build_cost is not none and not v.variant_of %}<div class="small">building menu: {{ v.build_cost }}</div>{% endif %}
-        {% if v.price is not none and not v.variant_of %}<div class="small">depot: {{ v.price }}</div>{% endif %}
-        {% if v.variant_of %}<span class="muted small">as its vehicle</span>{% elif v.build_cost is none and v.price is none %}<span class="muted small">{{ "the game's default" if v.menus else "not sold" }}</span>{% endif %}
-        {% if not v.variant_of %}
-        <form method="post" action="/vehicles/{{ inst }}" class="inline plan">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="plan">
-          <input type="hidden" name="prefab" value="{{ v.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ plans.get(v.prefab, '') }}" placeholder="New cost" aria-label="Cost of {{ v.name }} from the next game" class="price">
-          <button class="small ghost">Save</button>
-        </form>
-        {% endif %}
-      </td>
-      <td data-label="Limit">
-        <div class="muted small">{{ vehicle_limit_text(v, settings) }}</div>
-        {% if v.variant_of %}<span class="muted small">as its vehicle</span>
-        {% elif settings.groups %}
-        <form method="post" action="/vehicles/{{ inst }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="set_group">
-          <input type="hidden" name="prefab" value="{{ v.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <select name="group" aria-label="Limit group for {{ v.name }}"><option value="">Its category</option>{% for g in settings.groups|sort %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
-          <button class="small ghost">Set</button>
-        </form>
-        {% endif %}
-      </td>
-      <td>
-        <form method="post" action="/vehicles/{{ inst }}">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ 'show' if is_hidden else 'hide' }}">
-          <input type="hidden" name="prefab" value="{{ v.prefab }}"><input type="hidden" name="back" value="{{ back }}">
-          <button class="small {{ '' if is_hidden else 'ghost' }}">{{ "Show" if is_hidden else "Hide" }}</button>
-        </form>
-      </td>
-    </tr>
+    {% set plan = plans.get(v.prefab) %}
+    <li class="inv-row{{ ' is-hidden' if is_hidden }}" data-row="{{ v.prefab }}">
+      <label class="inv-tick"><input type="checkbox" name="pick" value="{{ v.prefab }}" form="vehicle-bulk" aria-label="Tick {{ v.name }}"></label>
+      <details>
+        <summary>
+          <span class="inv-name">{% if v.variant_of %}<span class="muted">↳</span> {% endif %}{{ v.name }}{% if is_hidden %} <span class="pill down">Hidden</span>{% endif %}{% if plan is not none %} <span class="pill on">New cost {{ plan }}</span>{% endif %}</span>
+          <span class="inv-sub">{{ v.category }}{% if v.factions %} · {{ v.factions|replace(",", ", ") }}{% endif %} · {{ vehicle_limit_text(v, settings) }}</span>
+          {% if not v.variant_of and (v.build_cost is not none or v.price is not none) %}<b class="inv-price" title="Its cost now">{{ v.build_cost if v.build_cost is not none else v.price }}</b>{% endif %}
+        </summary>
+        <div class="inv-edit">
+          <p class="muted small mono">{{ v.prefab.rsplit("/", 1)[-1] }}{% if v.variant_of %} · variant of {{ names.get(v.variant_of, v.variant_of.rsplit("/", 1)[-1]) }}{% endif %}</p>
+          <div class="inv-field"><b>Offered</b><span>{% if v.menus %}{{ v.menus|map("replace", "building", "building menu")|join(", ") }}{% else %}<span class="muted">not in a menu (found in the server's mods)</span>{% endif %}</span></div>
+          <div class="inv-field"><b>Cost</b>
+            {% if v.variant_of %}<span class="muted">as its vehicle</span>
+            {% else %}
+            <span>{% if v.build_cost is not none %}building menu: {{ v.build_cost }}{% endif %}{% if v.build_cost is not none and v.price is not none %} · {% endif %}{% if v.price is not none %}depot: {{ v.price }}{% endif %}{% if v.build_cost is none and v.price is none %}<span class="muted">{{ "the game's default" if v.menus else "not sold" }}</span>{% endif %}</span>
+            <form method="post" action="/vehicles/{{ inst }}" class="plan">
+              {{ hid("plan", v.prefab) }}
+              <input name="cost" type="number" min="0" max="{{ max_price }}" step="1" value="{{ plans.get(v.prefab, '') }}" placeholder="New cost" aria-label="Cost of {{ v.name }} from the next game" class="price">
+              <button class="ghost">Save</button>
+            </form>
+            {% endif %}
+          </div>
+          <div class="inv-field"><b>Limit</b>
+            {% if v.variant_of %}<span class="muted">as its vehicle</span>
+            {% elif settings.groups %}
+            <form method="post" action="/vehicles/{{ inst }}">
+              {{ hid("set_group", v.prefab) }}
+              <select name="group" aria-label="Limit group for {{ v.name }}"><option value="">Its category</option>{% for g in settings.groups|sort %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+              <button class="ghost">Save</button>
+            </form>
+            {% else %}<span>{{ vehicle_limit_text(v, settings) }}</span>{% endif %}
+          </div>
+        </div>
+      </details>
+      <form method="post" action="/vehicles/{{ inst }}" class="inv-toggle">
+        {{ hid("show" if is_hidden else "hide", v.prefab) }}
+        <button class="small ghost" aria-label="{{ 'Show' if is_hidden else 'Hide' }} {{ v.name }}">{{ "Show" if is_hidden else "Hide" }}</button>
+      </form>
+    </li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
   <div class="row-actions">
     {% if prev_link %}<a class="button small ghost" href="{{ prev_link }}">Previous</a>{% endif %}
     {% if next_link %}<a class="button small ghost" href="{{ next_link }}">Next</a>{% endif %}

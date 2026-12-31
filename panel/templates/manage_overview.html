@@ -38,7 +38,7 @@
     {% for action, label, confirm in [("start", "Start", "Start " ~ inst ~ "?"), ("restart", "Restart", "Restart " ~ inst ~ "? Everyone on it gets kicked."), ("stop", "Stop", "Stop " ~ inst ~ "? Everyone on it gets kicked."), ("update", "Update", "Update " ~ inst ~ "? It stops while the game updates.")] %}
     <form method="post" action="/manage/{{ inst }}/power/{{ action }}" class="inline" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="small {{ 'danger' if action == 'stop' else ('' if action == 'start' else 'ghost') }}"{% if busy %} disabled{% endif %}>{{ label }}</button>
+      <button class="small {{ 'danger' if action == 'stop' else ('' if action == 'start' and state != 'Running' else 'ghost') }}"{% if busy %} disabled{% endif %}>{{ label }}</button>
     </form>
     {% endfor %}
     <form method="post" action="/manage/{{ inst }}/newgame" class="inline" data-confirm="Start a new game on {{ inst }}? Everyone on it is kicked and its save is wiped (a copy is kept). It starts again by itself.">

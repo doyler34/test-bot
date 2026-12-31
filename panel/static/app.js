@@ -1,6 +1,9 @@
 document.addEventListener("submit", (event) => {
   const message = (event.submitter && event.submitter.dataset.confirm) || event.target.dataset.confirm;
-  if (message && !confirm(message)) event.preventDefault();
+  if (message && !confirm(message)) {
+    event.preventDefault();
+    if (event.target.querySelector("[data-autosubmit]")) event.target.reset();
+  }
 });
 
 document.addEventListener("change", (event) => {
@@ -9,7 +12,7 @@ document.addEventListener("change", (event) => {
   }
   if (event.target.matches("[data-autosubmit]")) {
     if (location.hash) event.target.form.action = location.pathname + location.hash;
-    event.target.form.submit();
+    event.target.form.requestSubmit();
   }
 });
 
@@ -150,10 +153,32 @@ function showTab(name) {
   const panels = document.querySelectorAll("[data-tab-panel]");
   if (!panels.length) return;
   const link = document.querySelector(`[data-tab="${CSS.escape(name)}"]`);
-  if (![...panels].some((panel) => panel.dataset.tabPanel === name) || (link && !link.offsetParent)) name = panels[0].dataset.tabPanel;
+  if (![...panels].some((panel) => panel.dataset.tabPanel === name) || (link && !link.closest(".hdr-menu") && !link.offsetParent)) name = panels[0].dataset.tabPanel;
   for (const panel of panels) panel.hidden = panel.dataset.tabPanel !== name;
   for (const tab of document.querySelectorAll("[data-tab]")) tab.classList.toggle("on", tab.dataset.tab === name);
+  const label = document.querySelector("[data-menu-label]");
+  if (label && link) label.textContent = document.querySelector(`[data-tab="${CSS.escape(name)}"]`).textContent;
 }
+
+// Phone: a page's tabs and a server's power buttons each open from one button in its header.
+function closeMenus() {
+  for (const button of document.querySelectorAll("[data-menu-for]")) {
+    button.setAttribute("aria-expanded", "false");
+    document.getElementById(button.dataset.menuFor).classList.remove("open");
+  }
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-menu-for]");
+  if (!button) {
+    if (!event.target.closest(".hdr-menu") || event.target.closest(".hdr-menu a")) closeMenus();
+    return;
+  }
+  const opening = button.getAttribute("aria-expanded") !== "true";
+  closeMenus();
+  if (!opening) return;
+  button.setAttribute("aria-expanded", "true");
+  document.getElementById(button.dataset.menuFor).classList.add("open");
+});
 
 showTab(location.hash.slice(1));
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
@@ -291,7 +316,7 @@ window.addEventListener("pageshow", (event) => {
 
 // The bell and name menus close when you click anywhere else.
 document.addEventListener("click", (event) => {
-  for (const open of document.querySelectorAll(".top-pop[open]")) {
+  for (const open of document.querySelectorAll(".pop-wrap[open], .dock-more[open]")) {
     if (!open.contains(event.target)) open.removeAttribute("open");
   }
 });
@@ -335,3 +360,97 @@ document.querySelectorAll("[data-guide-search]").forEach((input) => {
     if (none) none.hidden = shown > 0;
   });
 });
+
+// When something you sent is turned down, the form comes back with what you typed still in it.
+const formKey = (form) => [form.getAttribute("action"), ...[...form.elements]
+  .filter((el) => el.type === "hidden" && !["csrf", "identity"].includes(el.name)).map((el) => `${el.name}=${el.value}`)].join("|");
+const isPost = (form) => form.getAttribute("method") === "post";
+const keepable = (el) => el.name && el.name !== "csrf" && !["password", "file", "submit", "button"].includes(el.type)
+  && !/password/.test(el.name);
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !isPost(form)) return;
+  const fields = [...form.elements].filter(keepable).map((el) => [el.name, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+  try {
+    sessionStorage.setItem("sent-form", JSON.stringify({ key: formKey(form), at: Date.now(), fields }));
+  } catch (err) {}
+});
+{
+  let sent = null;
+  try {
+    sent = JSON.parse(sessionStorage.getItem("sent-form"));
+    sessionStorage.removeItem("sent-form");
+  } catch (err) {}
+  const form = sent && Date.now() - sent.at < 60000 && document.querySelector(".flash.error")
+    && [...document.forms].find((f) => isPost(f) && formKey(f) === sent.key);
+  if (form) {
+    const fields = [...form.elements].filter(keepable);
+    if (fields.length === sent.fields.length && fields.every((el, i) => el.name === sent.fields[i][0])) {
+      fields.forEach((el, i) => {
+        const value = sent.fields[i][1];
+        if (typeof value === "boolean") el.checked = value;
+        else el.value = value;
+        if (el.matches("[data-ban-length]")) el.dispatchEvent(new Event("change"));
+      });
+      for (let el = form.closest("details"); el; el = el.parentElement.closest("details")) el.open = true;
+    }
+  }
+}
+
+// Arsenal and vehicle rows: saving one reloads the page, so go back to it, open, with the message in view.
+{
+  const rows = [...document.querySelectorAll(".inv-row[data-row]")];
+  if (rows.length) {
+    document.addEventListener("submit", (event) => {
+      const row = event.target.closest(".inv-row");
+      if (event.defaultPrevented || !row) return;
+      try {
+        sessionStorage.setItem("inv-row", JSON.stringify({ row: row.dataset.row, open: !event.target.matches(".inv-toggle"), at: Date.now() }));
+      } catch (err) {}
+    });
+    let last = null;
+    try {
+      last = JSON.parse(sessionStorage.getItem("inv-row"));
+      sessionStorage.removeItem("inv-row");
+    } catch (err) {}
+    if (last && Date.now() - last.at < 60000) {
+      const row = rows.find((el) => el.dataset.row === last.row);
+      if (row) {
+        row.querySelector("details").open = last.open;
+        row.scrollIntoView({ block: "center" });
+        document.querySelectorAll("main .flash").forEach((el) => el.classList.add("toast"));
+      }
+    }
+  }
+}
+
+// Staff alerts and Sus checks on a phone: each rule folds down to its name until it's tapped.
+for (const rule of document.querySelectorAll(".rule-grid > .rule")) {
+  const head = rule.querySelector(".rule-head");
+  const title = head && head.querySelector("h2");
+  if (!title) continue;
+  const open = (on) => { rule.classList.toggle("open", on); title.setAttribute("aria-expanded", String(on)); };
+  rule.classList.add("folds");
+  title.tabIndex = 0;
+  title.setAttribute("role", "button");
+  open(false);
+  head.addEventListener("click", (event) => { if (!event.target.closest(".rule-switch")) open(!rule.classList.contains("open")); });
+  title.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(!rule.classList.contains("open")); }
+  });
+  rule.addEventListener("invalid", () => open(true), true);
+}
+
+// Discord editors: leaving with something typed and not saved asks first.
+{
+  const editor = document.getElementById("dc-editor");
+  if (editor) {
+    let dirty = false;
+    const touched = () => { dirty = true; };
+    editor.addEventListener("input", touched);
+    editor.addEventListener("change", touched);
+    editor.addEventListener("click", (event) => { if (event.target.closest(".dc-move button")) touched(); });
+    window.addEventListener("submit", (event) => { if (event.target === editor && !event.defaultPrevented) dirty = false; });
+    window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
+  }
+}

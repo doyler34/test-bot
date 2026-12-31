@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Access · OYB Control{% endblock %}
 {% block body %}
-<p class="kicker"><a href="/users">Admins</a></p>
+<p class="kicker"><a href="/users">← Admins</a></p>
 <h1>{{ target.username }}</h1>
 <form class="card access-form" method="post" action="/users/{{ target.id }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -9,9 +9,21 @@
   <h2>Access</h2>
   <p class="muted">{{ target.username }} is a <b>{{ target.role|rolename }}</b>. Ticked is what they can do: untick anything to take it off them,
     or tick something extra. Their menu and Guide only ever show what they can use.</p>
-  {% for key, label in grant_list %}
-  <label class="check"><input type="checkbox" name="grant" value="{{ key }}" {% if has(key) %}checked{% endif %}> {{ label }}{% if role_can(target.role, key) %} <span class="muted">· comes with {{ target.role|rolename }}</span>{% endif %}</label>
+  {% set groups = [
+    ("Players", ("kick", "notes", "edit_notes", "delete_notes", "ban", "warn", "unban", "edit_bans", "ips", "sus")),
+    ("Servers", ("power", "game_admins", "mods", "arsenal", "vehicles", "announcements", "files", "amp_settings", "delete_servers")),
+    ("Staff and Discord", ("audit", "staff_posts", "discord", "restart_bot")),
+    ("Website and tools", ("cards", "website", "mortar", "box", "console"))] %}
+  {% set placed = groups|map(attribute=1)|sum(start=()) %}
+  <div class="grant-groups">
+  {% for title, keys in groups + [("Other", grant_list|map("first")|reject("in", placed)|list)] if keys %}
+  <fieldset><legend>{{ title }}</legend>
+    {% for key, label in grant_list if key in keys %}
+    <label class="check"><input type="checkbox" name="grant" value="{{ key }}" {% if has(key) %}checked{% endif %}> <span>{{ label }}{% if role_can(target.role, key) %} <span class="muted">· comes with {{ target.role|rolename }}</span>{% endif %}</span></label>
+    {% endfor %}
+  </fieldset>
   {% endfor %}
+  </div>
   {% if not role_can(target.role, "discord") %}
   <div class="grant-pages">
     <p class="muted">Or only some Discord pages (ignored if "Every Discord page" is ticked):</p>
@@ -39,7 +51,7 @@
           <th scope="row" class="mono">{{ name }}</th>
           {% for perm, label in server_parts %}
           {% set everywhere = has(perm) %}
-          <td><input type="checkbox" name="server" value="{{ server_grant(name, perm) }}" aria-label="{{ label }} on {{ name }}"
+          <td data-label="{{ label }}"><input type="checkbox" name="server" value="{{ server_grant(name, perm) }}" aria-label="{{ label }} on {{ name }}"
             {% if everywhere or server_grant(name, perm) in mine %}checked{% endif %}{% if everywhere %} disabled{% endif %}></td>
           {% endfor %}
         </tr>

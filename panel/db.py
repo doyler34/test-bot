@@ -1753,7 +1753,8 @@ class PanelDB:
 
     def last_actions(self):
         """{username (lower case): when they last did anything in the audit log}."""
-        return {r["who"]: r["at"] for r in self.all("SELECT lower(username) AS who, MAX(at) AS at FROM audit GROUP BY who")}
+        return {r["who"]: r["at"] for r in self.all("SELECT lower(username) AS who, MAX(at) AS at FROM audit"
+                                                " WHERE ok = 1 GROUP BY who")}
 
     def actions_by(self, since: int):
         """[(username, action, day, count)] from the audit log since then."""

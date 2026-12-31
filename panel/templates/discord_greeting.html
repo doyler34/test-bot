@@ -32,7 +32,7 @@
 
       <section class="card">
         <h2>Message</h2>
-        <textarea name="text" rows="6" maxlength="2000">{{ doc.text }}</textarea>
+        <textarea name="text" aria-label="Message" rows="6" maxlength="2000">{{ doc.text }}</textarea>
         <p class="muted">Tap to add:
           {% for key, meaning in placeholders.items() %}<button type="button" class="chip dc-token" data-insert="{{ key }}" title="{{ meaning }}">{{ key }}</button> {% endfor %}
         </p>

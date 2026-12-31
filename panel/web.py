@@ -308,8 +308,11 @@ async def security(request, handler):
     try:
         response = await handler(request)
     except web.HTTPException as exc:
-        exc.headers.update(SECURITY_HEADERS)
-        raise
+        if exc.status not in (400, 403, 404, 413) or not request.get(USER) or "text/html" not in request.headers.get("Accept", ""):
+            exc.headers.update(SECURITY_HEADERS)
+            raise
+        response = render(request, "error.html", status=exc.status, message=exc.text)
+        response.set_status(exc.status)
     finally:
         took = time.monotonic() - started
         if took > 1:
@@ -1539,6 +1542,13 @@ async def kick(request):
     state = server_or_404(request, request.match_info["id"])
     form = await request.post()
     player, name = form.get("player", ""), clean(form.get("name", ""), 64)
+    identity = form.get("identity", "").lower()
+    if identity:
+        # From a player's record, which can sit open for a while: look up the number they have right now.
+        player = next((p.get("id", "") for p in state.players if p.get("identity") == identity), "") if state.online else ""
+        if not player:
+            flash(request, f"{name or identity} isn't on {state.config.name} any more.", "error")
+            raise web.HTTPFound(f"/player/{identity}" if valid_identity(identity) else f"/server/{state.config.id}")
     reason = clean(form.get("reason", ""))
     reason = with_appeal(reason) if reason else ""
     try:
@@ -1683,15 +1693,16 @@ async def edit_ban(request):
         raise web.HTTPFound("/bans")
     reason = with_appeal(reason)
     who = ban["name"] or ban["identity"]
+    new_length = any_ban and form.get("duration", "keep") != "keep"
+    seconds = ban_seconds(form) if new_length else None
+    if new_length and seconds is None:
+        flash(request, "Pick a length (a custom one needs a number, up to 10 years).", "error")
+        raise web.HTTPFound("/bans")
     changes = []
     if reason != ban["reason"]:
         db.set_ban_reason(ban["id"], reason)
         changes.append(f"reason: {ban['reason']} → {reason}")
-    if any_ban and form.get("duration", "keep") != "keep":
-        seconds = ban_seconds(form)
-        if seconds is None:
-            flash(request, "Pick a length (a custom one needs a number, up to 10 years).", "error")
-            raise web.HTTPFound("/bans")
+    if new_length:
         expires = now() + seconds if seconds else None
         db.set_ban_expiry(ban["id"], expires)
         results = await request.app[MANAGER].reban(db.ban(ban["id"]))
@@ -1813,8 +1824,11 @@ def kill_log(request, identity):
         return None
     period, day = request.query.get("period", "last"), request.query.get("day", "")
     db, names = request.app[DB], {s.id: s.name for s in request.app[CONFIG].servers}
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+    try:
         start = int(time.mktime(time.strptime(day, "%Y-%m-%d")))
+    except (ValueError, OverflowError):
+        start = None
+    if start is not None:
         rows, label = db.kill_log(identity, mode, start, start + 86400), day
     else:
         period = period if period in dict(KILL_PERIODS) else "last"
@@ -1959,7 +1973,10 @@ async def player_page(request):
         + [(b["created_at"], "ban", b) for b in bans] + [(i["at"], "incident", i) for i in incidents]
         + [(n["last_seen"], "name", n) for n in names[1:]],
         key=lambda e: e[0], reverse=True)
+    on_server = next(({"id": st.config.id, "name": st.config.name} for st in request.app[MANAGER].states.values()
+                      if st.online and any(p.get("identity") == identity for p in st.players)), None)
     return render(request, "player.html", identity=identity, player=db.player(identity), combat=fight,
+                  on_server=on_server,
                   timeline=timeline,
                   loadouts=kits, loadout_total=sum(k["times"] for k in kits),
                   average=combat_average(db),
@@ -2003,6 +2020,9 @@ async def add_note(request):
     if body:
         request.app[DB].add_note(identity, request[USER]["username"], body)
         audit(request, "note", target=identity, detail=clean(body, 200))
+        flash(request, "Note added.")
+    else:
+        flash(request, "Write something in the note first.", "error")
     raise web.HTTPFound(f"/player/{identity}")
 
 
@@ -3815,7 +3835,7 @@ async def manage_settings(request):
             flash(request, str(exc), "error")
         if changed:
             flash(request, f"Saved {', '.join(changed)}. Most take effect when the server next restarts.")
-        elif not error:
+        elif running and not error:
             flash(request, "Nothing was changed.")
         raise web.HTTPFound(f"/manage/{inst}/settings")
     admins_setting = next((st for _, items in groups for st in items if st["Node"].lower().endswith(".admins")), None)
@@ -4488,6 +4508,7 @@ async def vehicles_change(request):
         flash(request, f"Couldn't read the vehicle files: {exc}", "error")
         raise web.HTTPFound(back)
     hidden, groups, members = settings["hidden"], settings["groups"], settings["members"]
+    plans = request.app[DB].vehicle_plans(inst)
     by_prefab = {v["prefab"]: v for v in vehicles}
     prefab = form.get("prefab", "")
     if (action in ("hide", "show", "set_group")
@@ -4605,7 +4626,7 @@ async def vehicles_change(request):
             message = f"{name} counts in its category again."
     elif action == "group_found":
         group = read_group("to_group", allow_none=True)
-        found = [v["prefab"] for v in vehicle_matches(vehicles, vehicle_filters(form), settings) if not v["variant_of"]]
+        found = [v["prefab"] for v in vehicle_matches(vehicles, vehicle_filters(form), settings, plans) if not v["variant_of"]]
         for target in found:
             if group:
                 members[target] = group
@@ -4616,7 +4637,7 @@ async def vehicles_change(request):
     elif action == "bulk":
         # The ticked vehicles, or with "all" every vehicle the filter shows.
         if form.get("scope") == "found":
-            targets = [v["prefab"] for v in vehicle_matches(vehicles, vehicle_filters(form), settings)]
+            targets = [v["prefab"] for v in vehicle_matches(vehicles, vehicle_filters(form), settings, plans)]
         else:
             targets = [p for p in form.getall("pick", []) if p in by_prefab]
         if not targets:
@@ -4645,7 +4666,7 @@ async def vehicles_change(request):
         if skipped:
             message += f" {skipped} skipped: variants follow their vehicle."
     elif action in ("hide_found", "show_found"):
-        found = [v["prefab"] for v in vehicle_matches(vehicles, vehicle_filters(form), settings)]
+        found = [v["prefab"] for v in vehicle_matches(vehicles, vehicle_filters(form), settings, plans)]
         if action == "hide_found":
             hidden.update(found)
             message = f"Hid {len(found)} vehicle{'s' if len(found) != 1 else ''}."
@@ -5249,7 +5270,7 @@ async def set_page_channel(request):
         doc["channels"].pop(setting, None)
     doc, problems = welcome_doc.check_channels(doc)
     if problems:
-        flash(request, problems[0])
+        flash(request, problems[0], "error")
         raise web.HTTPFound(f"/discord/{key}")
     db.publish_discord_doc("channels", json.dumps(doc), request[USER]["username"], keep_draft=True)
     names = {c["id"]: c["name"] for c in bridge(request).get("channels", [])}
@@ -5386,7 +5407,7 @@ async def post_guide(request):
     form = await request.post()
     channel = form.get("channel", "").strip()
     if not channel.isdigit():
-        flash(request, "Pick a channel for the guide.")
+        flash(request, "Pick a channel for the guide.", "error")
         raise web.HTTPFound("/discord/posts")
     db, by = request.app[DB], request[USER]["username"]
     for post_id, doc in ballistics.posts(int(channel)):
@@ -5482,7 +5503,8 @@ async def link_action(request):
     else:
         ok = False
     if not ok:
-        flash(request, "Pick their game account from the list first." if kind == "link" else "That didn't make sense; nothing was done.")
+        flash(request, "Pick their game account from the list first." if kind == "link" else "That didn't make sense; nothing was done.",
+              "error")
         raise web.HTTPFound("/discord/links")
     request.app[DB].add_link_action(kind, target, identity if kind in ("link", "unlink") else None,
                                     request[USER]["username"])
@@ -5651,12 +5673,15 @@ async def staff_activity(request):
     if period not in dict(ACTIVITY_PERIODS):
         period = "30"
     days = int(period)
-    since = now() - days * 86400
+    # Whole days, counting today, so nobody can be on for 8 days out of 7.
+    since = (now() // 86400 - days + 1) * 86400
     db = request.app[DB]
     on_panel = db.active_days(since)
     counts = defaultdict(Counter)
     action_days = defaultdict(set)
     for r in db.actions_by(since):
+        if r["action"] == "login":      # being on the panel, not doing something
+            continue
         who = r["username"].lower()
         counts[who][r["action"]] += r["n"]
         action_days[who].add(r["day"])
@@ -5803,6 +5828,7 @@ async def change_user(request):
             audit(request, "changed access", target=target["username"],
                   detail=", ".join(sorted(chosen)) or "role only")
         flash(request, f"{target['username']}'s extra access saved.")
+        raise web.HTTPFound(f"/users/{target['id']}/access")
     elif action == "servers":
         ticked = set(form.getall("server", []))
         chosen = {auth.server_grant(name, perm) for name in files.instances(request.app[FILES_ROOT])

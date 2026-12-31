@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% set title = {403: "You can't open this", 404: "Not found"}.get(status, "That didn't work") %}
+{% block title %}{{ title }} · OYB Control{% endblock %}
+{% block body %}
+<h1>{{ title }}</h1>
+<section class="card">
+  <p>{{ "There's no page at this address." if message == "404: Not Found" else message }}</p>
+  <a class="button" href="/">Home</a>
+</section>
+{% endblock %}

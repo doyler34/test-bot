@@ -34,14 +34,14 @@
 <section class="card">
   <div class="row">
     <h2>{{ row.state.config.name }} {% if not row.error %}<span class="muted">{{ row.ids|length }}/{{ max_admins }}</span>{% endif %}</h2>
-    {% if row.waiting %}<span class="badge off">Restart to apply</span>{% elif row.waiting == false %}<span class="badge on">Live</span>{% endif %}
+    {% if row.waiting %}<span class="badge off">Restart to apply</span>{% elif row.waiting == false and not row.error %}<span class="badge on">Live</span>{% endif %}
   </div>
   {% if row.error %}
   <p class="warn">{{ row.error }}</p>
   {% else %}
   {% if row.waiting %}<p class="muted">The list below isn't what the server is using yet. It changes over when the server restarts.</p>{% endif %}
   {% if row.ids %}
-  <div class="scroll"><table class="stack">
+  <div class="scroll"><table class="stack admin-ids">
     <thead><tr><th>Player</th><th>ID</th><th></th></tr></thead>
     <tbody>
     {% for a in row.ids %}
