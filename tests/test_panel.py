@@ -1793,6 +1793,32 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(panel.headers["X-Robots-Tag"], "noindex, nofollow")
         self.assertIn("Disallow: /", await (await self.client.get("/robots.txt")).text())
 
+    async def test_the_website_repo_copy_replaces_the_built_in_pages(self):
+        self.config.site_hosts = ["oybgaming.com"]
+        host = {"Host": "oybgaming.com"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "site"
+            (root / "css").mkdir(parents=True)
+            for name in ("index", "servers", "server", "mortar"):
+                (root / f"{name}.html").write_text(f"repo {name}")
+            (root / "css" / "site.css").write_text("body{}")
+            (Path(tmp) / "private.txt").write_text("private")
+            with unittest.mock.patch("panel.website_files.SITE", root):
+                with unittest.mock.patch("panel.web.mortar_map", return_value=None):
+                    self.assertEqual((await self.client.get("/mortar", headers=host)).status, 503)
+                for path, body in (("/", "repo index"), ("/servers", "repo servers"), ("/servers/classic", "repo server"),
+                                   ("/mortar", "repo mortar"), ("/css/site.css", "body{}")):
+                    with unittest.mock.patch("panel.web.mortar_map", return_value=object()):
+                        reply = await self.client.get(path, headers=host)
+                    self.assertEqual((reply.status, await reply.text()), (200, body), path)
+                self.assertIn("style-src 'self' 'unsafe-inline'", reply.headers["Content-Security-Policy"])
+                self.assertEqual((await self.client.get("/api/v1/site", headers=host)).status, 200)
+                self.assertIn("Old Young", await (await self.client.get("/players", headers=host)).text())
+                for path in ("/login", "/bans", "/%2e%2e/private.txt", "/..%2fprivate.txt", "/nothing"):
+                    self.assertEqual((await self.client.get(path, headers=host)).status, 404, path)
+                self.assertNotIn("repo", await (await self.client.get("/login")).text())
+        self.assertIn("Old Young", await (await self.client.get("/", headers=host)).text())
+
     async def test_editing_the_website(self):
         await self.login("mod", "mod-password")
         self.assertEqual((await self.client.get("/website")).status, 403)

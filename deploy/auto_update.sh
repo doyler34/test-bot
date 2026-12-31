@@ -35,7 +35,7 @@ needs_restart() {
         case "$unit:$path" in
             oyb-panel.service:panel/*|oyb-panel.service:bot/*|oyb-panel.service:requirements.txt) return 0 ;;
             reforger-timer.service:panel/*|reforger-timer.service:docs/*|reforger-timer.service:tests/*) ;;
-            reforger-timer.service:dev/*|reforger-timer.service:*.md) ;;
+            reforger-timer.service:dev/*|reforger-timer.service:website/*|reforger-timer.service:*.md) ;;
             reforger-timer.service:*) return 0 ;;
         esac
     done <<< "$files"

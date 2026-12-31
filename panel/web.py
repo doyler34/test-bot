@@ -29,7 +29,7 @@ from bot.mortar.solution import OUT_OF_RANGE, apply_wind, bearing, parse_grid, p
 from bot.mortar.wind import Wind
 
 from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_KILL, XP_PER_MATCH, XP_PER_TEAMKILL
-from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, stall, steamage, whois, workshop, xlsx
+from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, stall, steamage, website_files, whois, workshop, xlsx
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
@@ -331,6 +331,10 @@ async def public_site(request, handler):
     if guide and request.host.split(":")[0].lower() == guide:
         return await dev_guide_host(request)
     if site.is_site_host(request.host, request.app[CONFIG].site_hosts):
+        page = website_files.find(request.path, website_files.SITE) if request.method in ("GET", "HEAD") else None
+        # the website's mortar page reloads itself forever without a map; the panel's says why
+        if page and not (page.name == "mortar.html" and mortar_map() is None):
+            return web.FileResponse(page, headers={"Content-Security-Policy": MAP_CSP, "Cache-Control": "no-cache"})
         if request.method == "GET" and request.path == "/":
             return site_page(request)
         if request.method == "GET" and request.path == "/status.json":
