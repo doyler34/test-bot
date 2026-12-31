@@ -1830,7 +1830,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         await self.client.post("/website", data={
             "csrf": token, "name": "OYB Gaming", "tagline": "Come play", "about": "Hi\nThere",
             "discord": "https://discord.gg/oyb123", "game_server-1": "Arma Reforger", "join_server-1": "Join via IP",
-            "show_server-1": "on", "name_server-1": "OYB Main"})
+            "show_server-1": "on", "name_server-1": "OYB Main", "name_server-2": ""})
         self.config.site_hosts = ["oybgaming.com"]
         html = await (await self.client.get("/", headers={"Host": "oybgaming.com"})).text()
         self.assertIn("OYB Gaming", html)
@@ -1839,7 +1839,8 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Server 2", html)
         servers = await (await self.client.get("/servers", headers={"Host": "oybgaming.com"})).text()
         self.assertIn("Join via IP", servers)
-        await self.client.post("/website", data={"csrf": token, "name": "OYB Gaming", "about": "Hi"})
+        await self.client.post("/website", data={
+            "csrf": token, "name": "OYB Gaming", "about": "Hi", "name_server-1": "OYB Main"})
         empty = await (await self.client.get("/", headers={"Host": "oybgaming.com"})).text()
         self.assertIn("No servers are listed right now", empty)
         self.assertNotIn('href="#servers"', empty)
@@ -1847,6 +1848,62 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
             "/servers", headers={"Host": "oybgaming.com"})).text())
         preview = await (await self.client.get("/website/preview")).text()
         self.assertIn("Preview of the public site", preview)
+
+    async def test_the_website_follows_amp_instances(self):
+        self.config.site_hosts = ["oybgaming.com"]
+        host = {"Host": "oybgaming.com"}
+        self.config.oyb_data = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.config.oyb_data)
+
+        def bot_sees(*servers):
+            Path(self.config.oyb_data, "panel_bridge.json").write_text(json.dumps({"servers": [
+                {"id": i, "label": label, "log_dir": f"/amp/instances/{inst}/a/b/c/logs"} for i, label, inst in servers]}))
+
+        def amp_has(*names):
+            self.manager.states.clear()
+            for name in names:
+                self.manager.states[name.lower()] = ServerState(ServerConfig(
+                    id=name.lower(), name=f"AMP {name}", amp_instance=name))
+
+        async def on_site():
+            servers = (await (await self.client.get("/api/v1/servers", headers=host)).json())["servers"]
+            return {s["id"]: s["name"] for s in servers}
+
+        await self.login("boss", "boss-password")
+        token = await self.csrf("/website")
+        was = dict(self.manager.states)
+        try:
+            # settings saved for the old fixed list don't get in the way of what AMP has now
+            self.db.publish_discord_doc("site", json.dumps({"servers": {"server-1": {"show": True, "name": "Old one"}}}), "boss")
+            amp_has("Classic01", "Ever01")
+            bot_sees(("server-1", "Classic", "Classic01"), ("server-3", "3x", "Ever01"))
+            self.assertEqual(await on_site(), {"server-1": "Classic", "server-3": "3x"})
+            page = await (await self.client.get("/website")).text()
+            self.assertIn("isn't in AMP any more", page)
+            self.assertIn("AMP Ever01 (Ever01)", page)
+
+            form = {"csrf": token, "name": "OYB", "show_server-1": "on", "name_server-1": "Old one",
+                    "follows_server-1": "Ever01", "show_classic01": "on", "name_classic01": "",
+                    "follows_classic01": "Classic01", "show_ever01": "on", "name_ever01": "", "follows_ever01": "Ever01"}
+            await self.client.post("/website", data=form)
+            self.assertEqual(await on_site(), {"server-1": "Classic", "server-3": "Old one"})
+
+            amp_has("Classic01", "Ever02")          # remade under a new name: the old link goes, the new one shows
+            self.assertEqual(await on_site(), {"server-1": "Classic", "ever02": "AMP Ever02"})
+            amp_has("Classic01", "Ever01")          # remade under the same name: linked again by itself
+            self.assertEqual(await on_site(), {"server-1": "Classic", "server-3": "Old one"})
+            self.assertEqual((await self.client.get("/api/v1/servers/server-3/history", headers=host)).status, 200)
+
+            same = await (await self.client.post("/website", data={
+                "csrf": token, "name": "OYB", "name_server-1": "a", "follows_server-1": "Classic01",
+                "name_classic01": "b", "follows_classic01": "Ever01"})).text()
+            self.assertNotIn("same AMP instance", same)
+            amp_has("Classic01")
+            await self.client.post("/website", data={"csrf": token, "name": "OYB", "show_classic01": "on"})
+            self.assertNotIn("Ever01", json.dumps(await on_site()))
+        finally:
+            self.manager.states.clear()
+            self.manager.states.update(was)
 
     async def test_pages_need_a_login(self):
         response = await self.client.get("/bans", allow_redirects=False)

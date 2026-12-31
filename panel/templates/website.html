@@ -27,16 +27,27 @@
 
   <section class="card">
     <h2>Servers</h2>
-    <p class="muted">Servers are grouped by game on the site, so a new game just gets its own group. Untick one to keep it off the site.</p>
+    <p class="muted">The list follows AMP: a new instance shows up here and on the site by itself, and a deleted one comes off the site. Untick one to keep it off the site. Servers are grouped by game.</p>
+    <p class="muted"><b>Follows</b> is the AMP instance a server shows. If you remake a server under a new instance name, pick the new one here and it keeps its name and settings.</p>
     <div class="dc-names">
       {% for s in site_servers %}
-      {% set look = doc.servers[s.id] %}
+      {% set look = s.look %}
       <div class="site-server">
-        <label class="check"><input type="checkbox" name="show_{{ s.id }}" {% if look.show %}checked{% endif %}> <b>{{ s.name }}</b></label>
+        <label class="check"><input type="checkbox" name="show_{{ s.id }}" {% if look.show %}checked{% endif %}> <b>{{ s.name or look.name or s.id }}</b></label>
+        {% if instances or look.follows %}
+        <label>Follows
+          <select name="follows_{{ s.id }}">
+            {% if s.gone %}<option value="{{ look.follows }}" selected>{{ look.follows or "Nothing" }} (not in AMP)</option>
+            {% elif not s.instance %}<option value="" selected>Not an AMP server</option>{% endif %}
+            {% for i in instances %}<option value="{{ i.value }}" {% if i.value == s.instance %}selected{% endif %}>{{ i.label }}</option>{% endfor %}
+          </select></label>
+        {% endif %}
         <label>Name on the site <input name="name_{{ s.id }}" value="{{ look.name }}" maxlength="60" placeholder="{{ s.name }}"></label>
         <label>Game <input name="game_{{ s.id }}" value="{{ look.game }}" maxlength="60"></label>
         <label>How to join <input name="join_{{ s.id }}" value="{{ look.join }}" maxlength="200" placeholder="Leave blank for the steps: Multiplayer, search {{ doc.name }}, pick the server"></label>
+        {% if s.gone %}<p class="warn site-gone">Not on the site: its server isn't in AMP any more. Pick another under Follows, or untick it and save to remove it.</p>{% endif %}
       </div>
+      {% else %}<p class="muted">The panel has no servers right now.</p>
       {% endfor %}
     </div>
   </section>

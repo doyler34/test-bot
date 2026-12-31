@@ -7,8 +7,12 @@ messages; which servers show, and what game each is, too.
 """
 import re
 
+from .amp_cards import instance_in, linked_instance
+
 DISCORD_INVITE = re.compile(r"^https://(discord\.gg|discord\.com/invite)/[\w-]+/?$")
 OYB_DISCORD = "https://discord.gg/oyb"
+SERVER_KEY = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+MOST_SERVERS = 60
 
 
 def default_site():
@@ -37,13 +41,63 @@ def check_site(raw, server_ids):
         problems.append("The Discord invite should look like https://discord.gg/abc123.")
         doc["discord"] = ""
     servers = raw.get("servers") if isinstance(raw.get("servers"), dict) else {}
-    for server_id in server_ids:
-        given = servers.get(server_id) if isinstance(servers.get(server_id), dict) else {}
-        doc["servers"][server_id] = {"show": bool(given.get("show", True)),
-                                     "name": re.sub(r"\s+", " ", str(given.get("name", "") or "")).strip()[:60],
-                                     "game": str(given.get("game", "") or "").strip()[:60] or "Arma Reforger",
-                                     "join": str(given.get("join", "") or "").strip()[:200]}
+    saved = [key for key in servers if isinstance(key, str) and SERVER_KEY.match(key)]
+    for server_id in list(dict.fromkeys([*server_ids, *saved]))[:MOST_SERVERS]:
+        doc["servers"][server_id] = check_server(servers.get(server_id))
     return doc, problems
+
+
+def check_server(given=None):
+    """One server's settings on the site. `follows` is the AMP instance it shows."""
+    given = given if isinstance(given, dict) else {}
+    return {"show": bool(given.get("show", True)),
+            "name": re.sub(r"\s+", " ", str(given.get("name", "") or "")).strip()[:60],
+            "game": str(given.get("game", "") or "").strip()[:60] or "Arma Reforger",
+            "join": str(given.get("join", "") or "").strip()[:200],
+            "follows": str(given.get("follows", "") or "").strip()[:100]}
+
+
+def entries(doc, servers):
+    """[(key, settings, server or None)]: the site's saved servers with the panel server each one
+    follows, then any the panel has that the site doesn't know yet, such as a new AMP instance.
+    A saved server whose instance is gone has None until it's linked to another."""
+    by_id = {s.id: s for s in servers}
+    by_instance = {linked_instance(s): s for s in servers if linked_instance(s)}
+    claimed = {look["follows"] for look in doc["servers"].values() if look["follows"]}
+    found, used = [], set()
+    for key, look in doc["servers"].items():
+        if look["follows"]:
+            server = by_instance.get(look["follows"])
+        else:
+            server = by_id.get(key)
+            if server and linked_instance(server) in claimed:
+                server = None
+        if server and server.id in used:
+            server = None
+        if server:
+            used.add(server.id)
+        found.append((key, look, server))
+    keys = set(doc["servers"])
+    for server in servers:
+        if server.id not in used:
+            key, n = server.id, 2
+            while key in keys:
+                key, n = f"{server.id}-{n}", n + 1
+            keys.add(key)
+            found.append((key, check_server(), server))
+    return found
+
+
+def bots_record(server, reported):
+    """What the bot reports about a panel server: the one reading the same AMP instance's logs, else the same ID."""
+    mine = linked_instance(server)
+    for record in reported:
+        if mine and instance_in(record.get("log_dir")) == mine:
+            return record
+    for record in reported:
+        if record.get("id") == server.id and not (mine and instance_in(record.get("log_dir"))):
+            return record
+    return {}
 
 
 def is_site_host(host, hosts):
@@ -87,24 +141,30 @@ def rules(text):
 def view(doc, servers, states, bridge, live=None):
     """What the site shows: every shown server, the busiest first. No player names or
     anything else from the panel: just who's online, how many are playing, what the server
-    is running and the join address it lists. `live` is what the servers last reported."""
-    reported = {s.get("id"): s for s in bridge.get("servers", [])}
+    is running and the join address it lists. `live` is what the servers last reported, and
+    `watched` gives the panel's own ID for each server shown."""
+    reported = bridge.get("servers", [])
     live = live or {}
-    shown, online, playing = [], 0, 0
-    for config in servers:
-        look = doc["servers"].get(config.id) or {"show": True, "game": "Arma Reforger", "join": ""}
-        if not look["show"]:
+    shown, online, playing, watched = [], 0, 0, {}
+    for key, look, config in entries(doc, servers):
+        if not look["show"] or config is None:
             continue
         state = states.get(config.id)
         up = bool(state and state.online)
         count = len(state.players) if up else 0
         online += up
         playing += count
-        name = look.get("name") or (reported.get(config.id) or {}).get("label") or config.name
-        card = facts((reported.get(config.id) or {}).get("settings", ""))
+        record = bots_record(config, reported)
+        # the bot's own ID where it has one: the recorded kills and games are kept under it
+        public_id = record.get("id") or key
+        if public_id in watched:
+            public_id = key
+        watched[public_id] = config.id
+        name = look["name"] or record.get("label") or config.name
+        card = facts(record.get("settings", ""))
         mine = live.get(config.id) or {}
         shown.append({
-            "id": config.id, "name": name, "online": up, "players": count, "game": look["game"],
+            "id": public_id, "name": name, "online": up, "players": count, "game": look["game"],
             "slots": mine.get("slots") or None,
             "map": (mine.get("map") or card.get("map", "")) if up else card.get("map", ""),
             "mode": card.get("mode") or card.get("game mode", ""), "setup": card.get("setup", ""),
@@ -121,7 +181,7 @@ def view(doc, servers, states, bridge, live=None):
     health = ("unknown" if not shown else "healthy" if online == len(shown) else "partial" if online else "down")
     return {"servers": shown, "online": online, "playing": playing, "count": len(shown),
             "slots": sum(known) if known else None, "slots_all_known": len(known) == len(shown) and bool(shown),
-            "health": health}
+            "health": health, "watched": watched}
 
 
 def status(view_data):

@@ -16,9 +16,11 @@ SERVERCONFIG = "*/*/Configs/serverconfig.json"
 
 def linked_instance(config: ServerConfig) -> str:
     """The AMP instance a server belongs to: amp_instance, or the instances/<name>/ folder its logs are in."""
-    if config.amp_instance:
-        return config.amp_instance
-    parts = [p for p in str(config.log_dir).split("/") if p]
+    return getattr(config, "amp_instance", "") or instance_in(getattr(config, "log_dir", ""))
+
+
+def instance_in(log_dir) -> str:
+    parts = [p for p in str(log_dir or "").split("/") if p]
     if "instances" in parts and parts.index("instances") + 1 < len(parts):
         return parts[parts.index("instances") + 1]
     return ""

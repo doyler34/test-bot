@@ -30,6 +30,7 @@ from bot.mortar.wind import Wind
 
 from bot.ranks.rank_rules import RANKS, SECONDS_PER_XP, XP_PER_KILL, XP_PER_MATCH, XP_PER_TEAMKILL
 from . import archive, attacks, auth, ballistics, builds, campaign_save, console, files, inbox, investigate, joiners, loadouts, maptiles, memory, mobs, monitor, netcheck, outliers, save_world, site, stall, steamage, website_files, whois, workshop, xlsx
+from .amp_cards import linked_instance
 from .amp import GAME_NODE, MAX_ADMINS, Amp, AmpError, instance_name as amp_instance_name, parse_ids
 from .alerts import GOLD, GREEN, RED
 from .config import PanelConfig
@@ -885,7 +886,12 @@ async def surveys_page(request):
 def site_doc(request):
     row = request.app[DB].discord_doc("site")
     raw = json.loads(row["published"]) if row and row["published"] else site.default_site()
-    return site.check_site(raw, [s.id for s in request.app[CONFIG].servers])[0]
+    return site.check_site(raw, [])[0]
+
+
+def site_servers_now(request):
+    """The servers the panel has right now. They follow AMP, unlike the list in panel.local.json."""
+    return [state.config for state in request.app[MANAGER].states.values()]
 
 
 # The public site asks every 30 seconds from each visitor's page, so what it reads from the
@@ -919,7 +925,7 @@ def site_live(request):
 
 
 def site_view(request, doc=None):
-    return site.view(doc or site_doc(request), request.app[CONFIG].servers, request.app[MANAGER].states,
+    return site.view(doc or site_doc(request), site_servers_now(request), request.app[MANAGER].states,
                      bridge(request), site_live(request))
 
 
@@ -1083,7 +1089,7 @@ def site_api(request):
         if not server:
             return missing("No such server.")
         hours = api_number(request, "hours", 24, 168)
-        samples = request.app[DB].server_samples(server["id"], now() - hours * 3600)
+        samples = request.app[DB].server_samples(view["watched"][server["id"]], now() - hours * 3600)
         return reply({"server": server["id"], "hours": hours,
                       "samples": [{"at": r["at"], "players": r["players"]} for r in samples]})
     if parts == ["leaderboard"]:
@@ -1167,20 +1173,46 @@ async def website_page(request):
 
 
 def website_form(request, doc, problems):
-    labels = {s.get("id"): s.get("label") for s in bridge(request).get("servers", [])}
-    servers = [{"id": s.id, "name": labels.get(s.id) or s.name} for s in request.app[CONFIG].servers]
-    return render(request, "website.html", doc=doc, problems=problems, site_servers=servers,
-                  hosts=request.app[CONFIG].site_hosts)
+    reported = bridge(request).get("servers", [])
+    rows, instances = [], []
+    for key, look, server in site.entries(doc, site_servers_now(request)):
+        instance = linked_instance(server) if server else ""
+        name = (site.bots_record(server, reported).get("label") or server.name) if server else ""
+        rows.append({"id": key, "look": look, "name": name, "instance": instance, "gone": server is None})
+        if instance:
+            instances.append({"value": instance, "label": f"{server.name} ({instance})"})
+    return render(request, "website.html", doc=doc, problems=problems, site_servers=rows,
+                  instances=sorted(instances, key=lambda i: i["label"].lower()), hosts=request.app[CONFIG].site_hosts)
 
 
 async def website_save(request):
     require(request, "website")
     form = await request.post()
     raw = {key: form.get(key, "") for key in ("name", "tagline", "about", "discord")}
-    raw["servers"] = {s.id: {"show": f"show_{s.id}" in form, "name": form.get(f"name_{s.id}", ""),
-                             "game": form.get(f"game_{s.id}", ""),
-                             "join": form.get(f"join_{s.id}", "")} for s in request.app[CONFIG].servers}
-    doc, problems = site.check_site(raw, [s.id for s in request.app[CONFIG].servers])
+    rows, moved, before = {}, [], site_doc(request)
+    for key, look, server in site.entries(before, site_servers_now(request)):
+        if f"name_{key}" not in form:           # added since the page was opened
+            if key in before["servers"]:
+                rows[key] = look
+            continue
+        linked = linked_instance(server) if server else look["follows"]
+        follows = form.get(f"follows_{key}", linked)
+        rows[key] = {"show": f"show_{key}" in form, "name": form.get(f"name_{key}", ""),
+                     "game": form.get(f"game_{key}", ""), "join": form.get(f"join_{key}", ""), "follows": follows}
+        if follows != linked:
+            moved.append((key, follows))
+        elif server is None and not rows[key]["show"]:
+            del rows[key]
+    # a server linked to another instance takes the place of whichever one was showing it
+    for key, follows in moved:
+        for other in [k for k, row in rows.items() if k != key and follows and row["follows"] == follows]:
+            if other not in dict(moved):
+                del rows[other]
+    raw["servers"] = rows
+    doc, problems = site.check_site(raw, [])
+    picked = [row["follows"] for row in doc["servers"].values() if row["follows"]]
+    if len(picked) != len(set(picked)):
+        problems.append("Two servers follow the same AMP instance. Pick a different one for each.")
     if problems:
         return website_form(request, {**doc, "discord": raw["discord"]}, problems)
     request.app[DB].publish_discord_doc("site", json.dumps(doc), request[USER]["username"])
@@ -5242,7 +5274,6 @@ def discord_context(key, **extra):
 
 def amp_log_choices(request):
     """The game servers the panel follows (AMP instances), for Discord > Server names' "Follows" lists."""
-    from .amp_cards import linked_instance
     found = []
     for state in request.app[MANAGER].states.values():
         name = linked_instance(state.config)
