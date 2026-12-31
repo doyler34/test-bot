@@ -17,6 +17,6 @@
 <div class="ctl-cards" data-refresh="/cards.part" data-favourites>
 {% include "_cards.html" %}
 </div>
-{% if not cards %}<p class="muted">No servers are set up yet.</p>{% endif %}
+{% if not cards %}<p class="muted">{% if nav_servers %}No servers are picked for Home.{% if can("cards") %} <a href="/settings/pictures">Pick some</a>{% endif %}{% else %}No servers are set up yet.{% endif %}</p>{% endif %}
 </div>
 {% endblock %}
